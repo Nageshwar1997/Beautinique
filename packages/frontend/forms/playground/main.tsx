@@ -253,12 +253,18 @@ function LongForm() {
     <Form
       form={form}
       aria-label="Store details"
-      onSubmit={async () => {
+      onSubmit={async (values) => {
+        if (values.name.toLowerCase() === 'taken') {
+          const error = serverError('There is a store with this name already. Choose another.');
+          applyServerErrors(form, await answer(error, 500));
+          return;
+        }
         await answer(null, 500);
         toasts.add({ title: 'Store details saved (mock)', tone: 'success' });
       }}
     >
       <ErrorSummary />
+      <FormError />
       <div className="grid gap-5 md:grid-cols-2">
         <TextFormField control={form.control} name="name" label="Store name" />
         <TextFormField
@@ -286,7 +292,8 @@ function App() {
               Password <code className="font-mono">wrong</code> or an email starting with{' '}
               <code className="font-mono">locked</code> fails; code{' '}
               <code className="font-mono">000000</code> is refused, and so is a recovery code
-              starting with <code className="font-mono">USED</code>. Anything else signs in.
+              starting with <code className="font-mono">USED</code>. Anything else signs in. In the
+              longer form, the store name <code className="font-mono">taken</code> is refused.
             </Alert>
             <SignInMock />
           </div>

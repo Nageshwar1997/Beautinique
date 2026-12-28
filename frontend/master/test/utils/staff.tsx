@@ -49,7 +49,8 @@ export const owner = {
 export const page = (...staff: unknown[]) => ({ staff, next: null });
 
 const area = (code: number, name: string, gaps: string[] = []) => ({ code, name, gaps });
-export const PLACES: Partial<Record<RouteName, Reply>> = {
+const PLACES: Partial<Record<RouteName, Reply>> = {
+  myAreas: () => Promise.resolve({ wide: true, subDistricts: [] }),
   areaStates: () =>
     Promise.resolve({ items: [area(27, 'Maharashtra'), area(99, 'Old State', ['retired'])] }),
   areaState: () => Promise.resolve({ districts: [area(490, 'Pune')] }),
@@ -68,6 +69,7 @@ export function openStaff(
     replies: {
       staff: () => Promise.resolve(page(asha(), owner)),
       subRoles: () => Promise.resolve(roles()),
+      givenRoles: () => Promise.resolve(given()),
       ...PLACES,
       ...replies,
     },
@@ -80,11 +82,11 @@ export const card = async (name: string) => within(await screen.findByRole('regi
 /** Types into a combo box and takes the option. */
 export async function choose(
   app: App,
-  scope: Pick<typeof screen, 'getByRole'>,
+  scope: Pick<typeof screen, 'findByRole'>,
   name: RegExp,
   option: string,
 ) {
-  const box = scope.getByRole('combobox', { name });
+  const box = await scope.findByRole('combobox', { name });
   await waitFor(() => {
     expect(box).toBeEnabled();
   });
@@ -130,4 +132,9 @@ export const CHOICES = {
   superAdmin: ['logistics.warehouse.manage', 'logistics.pincode.look'],
   admin: ['logistics.hub.manage', 'logistics.pincode.look'],
 };
+/** What Master may give: every role of an area, and those that Master made. */
+export const given = (...subRoles: unknown[]) => ({
+  roles: ['stateAdmin', 'superAdmin', 'admin'],
+  subRoles,
+});
 export const roles = (...subRoles: unknown[]) => ({ subRoles, choices: CHOICES });

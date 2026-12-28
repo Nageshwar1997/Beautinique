@@ -209,6 +209,26 @@ describe('a timer that fires before its moment on the page clock', () => {
   });
 });
 
+describe('an end further away than the longest wait of a timer, about 24 days', () => {
+  const LONGEST = 2 ** 31 - 1;
+
+  it('is not looked at every millisecond, and the warning and the end still come', async () => {
+    const setTimer = vi.spyOn(window, 'setTimeout');
+    const { onIdleTimeout } = renderIdle({ idleExpiresAt: START + LONGEST + 3 * MINUTE });
+    const waits = () => setTimer.mock.calls.map(([, wait]) => wait);
+    expect(waits()).toContain(LONGEST);
+    setTimer.mockClear();
+    await tick(1000);
+    expect(waits()).toEqual([]);
+    await tick(LONGEST);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await tick(MINUTE);
+    expect(screen.getByRole('alertdialog', { name: 'Are you still there?' })).toBeInTheDocument();
+    await tick(2 * MINUTE);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a computer that slept: its timers stood still, the clock went on', () => {
   it('back in the last two minutes: the warning comes within 10 seconds, with the time left', async () => {
     const { onIdleTimeout } = renderIdle();

@@ -11,6 +11,7 @@ import {
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
+  AREA_ROLES,
   CONTRACT_ROUTES,
   identityRoutes,
   permissionsByApp,
@@ -29,6 +30,7 @@ import type { AuthenticatorFlows, OwnStep } from './authenticator-flows.ts';
 import { DEVICE_COOKIE_SECONDS, type Devices } from './devices.ts';
 import type { EndAll } from './end-all.ts';
 import { signedOutElsewhere } from './errors.ts';
+import { rolesGivenBy, type AreaOf } from './grants.ts';
 import type { Invites } from './invites.ts';
 import type { DeviceOwner, MyDevices } from './my-devices.ts';
 import type { PasswordReset } from './reset.ts';
@@ -36,8 +38,8 @@ import { emailOrRefuse, proofOf } from './reset.ts';
 import type { SessionRecord, Sessions, SessionTokens } from './sessions.ts';
 import type { Setup } from './setup.ts';
 import type { SignIn } from './sign-in.ts';
-import type { AreaOf } from './staff-places.ts';
-import type { Appointer, Staff } from './staff.ts';
+import type { StaffWatch } from './staff-watch.ts';
+import type { Appointer, Staff, StaffReader } from './staff.ts';
 import type { SubRoles } from './sub-roles.ts';
 
 export { BROWSER_MAX, type RequestPlace } from './audit-trail.ts';
@@ -60,6 +62,8 @@ export interface IdentityRoutesOptions {
   /** The staff with their roles in places, and the invites to one (D-545). */
   staff: Staff;
   invites: Invites;
+  /** Who answers for the places of a state or a district, for its page (D-547). */
+  staffWatch: StaffWatch;
   /** The sub-roles that Master makes (D-546). */
   subRoles: SubRoles;
   /** A sign-in that took a recovery code: the account's security email (D-491). */
@@ -158,6 +162,7 @@ function ownStepOf(ctx: {
 // audit entry has the grant that reached it, not just any of theirs.
 function appointerOf(ctx: {
   actor: Actor | undefined;
+  grants: readonly Grant[];
   requestId: string;
   ip: string | null;
   userAgent: string | null;
@@ -165,6 +170,7 @@ function appointerOf(ctx: {
 }): Appointer {
   return {
     accountId: (ctx.actor as Actor).accountId,
+    grants: ctx.grants,
     reach: (area) => ctx.authorize({ area }),
     contextWith: (grant) => ({
       ...contextOf(ctx, auditActorOf(ctx.actor, [grant])),
@@ -176,6 +182,17 @@ function appointerOf(ctx: {
 
 // The call's request, for a question to another service.
 const callOf = (ctx: { requestId: string }) => ({ actor: undefined, requestId: ctx.requestId });
+
+// Who reads the staff: what they see of it is by their grants (D-547 rule 1).
+const readerOf = (ctx: {
+  actor: Actor | undefined;
+  grants: readonly Grant[];
+  requestId: string;
+}): StaffReader => ({
+  accountId: (ctx.actor as Actor).accountId,
+  grants: ctx.grants,
+  call: callOf(ctx),
+});
 
 const deviceOwnerOf = (actor: Actor | undefined): DeviceOwner => {
   const { accountId, sessionId } = actor as Actor;
@@ -212,7 +229,7 @@ export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] 
 export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
   const { kit, clock, accounts, allowlist, reset, signIn, sessions, devices, setup, flows } =
     options;
-  const { myDevices, staff, invites, subRoles } = options;
+  const { myDevices, staff, staffWatch, invites, subRoles } = options;
   const routes = identityRoutes;
   // The signed-in account's email: what an entry must not lock out (D-521).
   const ownEmail = async (actor: Actor | undefined): Promise<string> => {
@@ -317,7 +334,9 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       setSession(setCookie, signedIn.tokens);
       return { recoveryCodesLeft: signedIn.recoveryCodesLeft };
     }),
-    kit.route(routes.setup.authenticator, async ({ body }) => setup.start(body.token, body.app)),
+    kit.route(routes.setup.authenticator, async (ctx) =>
+      setup.start(ctx.body.token, ctx.body.app, callOf(ctx)),
+    ),
     kit.route(routes.setup.finish, async ({ body, ip, userAgent, requestId }) => {
       const place = { ip, userAgent, requestId };
       const done = await setup.finish({
@@ -384,9 +403,21 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       clearSession(setCookie);
       if (ended !== undefined) await options.onSignedOut(ended);
     }),
-    kit.route(routes.staff.list, (ctx) =>
-      staff.list(ctx.query, {
-        accountId: (ctx.actor as Actor).accountId,
+    kit.route(routes.staff.list, (ctx) => staff.list(ctx.query, readerOf(ctx))),
+    kit.route(routes.staff.roles, async ({ grants }) => {
+      const given = new Set(grants.flatMap((grant) => rolesGivenBy(grant.role)));
+      const roles = AREA_ROLES.filter((role) => given.has(role));
+      return { roles, subRoles: await subRoles.under(roles) };
+    }),
+    kit.route(routes.staff.ofState, (ctx) =>
+      staffWatch.ofState(ctx.params.stateCode, {
+        reach: (area) => ctx.authorize({ area }),
+        call: callOf(ctx),
+      }),
+    ),
+    kit.route(routes.staff.ofDistrict, (ctx) =>
+      staffWatch.ofDistrict(ctx.params.districtCode, {
+        reach: (area) => ctx.authorize({ area }),
         call: callOf(ctx),
       }),
     ),
@@ -397,7 +428,7 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       staff.change({ ...ctx.params, ...ctx.body }, appointerOf(ctx)),
     ),
     kit.route(routes.staff.removeRole, (ctx) => staff.remove(ctx.params, appointerOf(ctx))),
-    kit.route(routes.invites.list, (ctx) => invites.list(callOf(ctx))),
+    kit.route(routes.invites.list, (ctx) => invites.list(readerOf(ctx))),
     kit.route(routes.invites.create, (ctx) => invites.create(ctx.body, appointerOf(ctx))),
     kit.route(routes.invites.sendAgain, (ctx) =>
       invites.sendAgain(ctx.params.inviteId, appointerOf(ctx)),

@@ -311,7 +311,13 @@ describe.skipIf(!runs)('AC-MASTER-6: the sub-roles that Master makes (D-017, D-5
         const stale = actorOf(owner, { stepUpUntil: clock.now().getTime() });
         expect(await as(stale), path).toEqual([403, 'STEP_UP_REQUIRED']);
       }
-      expect(refusal(await call('GET', '/sub-roles', { as: await actorOf(stateAdmin) }))).toEqual([
+      // Its own app does not have the list: it is given the names alone (`/staff/roles`, D-547).
+      const inOwnApp = await actorOf(stateAdmin, { app: 'super-admin' });
+      expect(refusal(await call('GET', '/sub-roles', { as: inOwnApp }))).toEqual([
+        403,
+        'FORBIDDEN',
+      ]);
+      expect(refusal(await call('GET', '/sub-roles', { as: await actorOf(holder) }))).toEqual([
         403,
         'FORBIDDEN',
       ]);

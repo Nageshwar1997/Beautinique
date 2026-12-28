@@ -39,6 +39,27 @@ test('signs in through both steps, and shows the server errors where they belong
   ).toBeVisible();
 });
 
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`a refused long form shows why, though its button is far below (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    // Low enough for the button and the top of the form not to fit together.
+    await page.setViewportSize({ width: 390, height: 400 });
+    await page.goto('/');
+    await page.getByRole('textbox', { name: 'Store name' }).fill('taken');
+    await page.getByRole('textbox', { name: 'Contact email' }).fill('care@store.in');
+    await page.getByRole('textbox', { name: 'City' }).fill('Pune');
+    await page.getByRole('textbox', { name: 'PIN code' }).fill('411001');
+    const save = page.getByRole('button', { name: 'Save details' });
+    await save.scrollIntoViewIfNeeded();
+    await expect(page.getByRole('textbox', { name: 'Store name' })).not.toBeInViewport();
+    await save.click();
+    await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('alert')).toContainText('There is a store with this name already.');
+  });
+}
+
 test('the error summary links to each wrong field', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');

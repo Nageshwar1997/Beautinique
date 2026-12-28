@@ -1,6 +1,6 @@
 # LinkedIn posts — Beautinique
 
-> **Status:** v1.13.9 (2026-12-27). Project ke build-in-public LinkedIn posts: har post ka text, hashtags,
+> **Status:** v1.13.10 (2026-12-28). Project ke build-in-public LinkedIn posts: har post ka text, hashtags,
 > PDF carousel ki slides ka image prompt aur 30 second ke video ka prompt yahan date ke folder me rehte hain. Post insaan khud
 > LinkedIn pe karta hai; koi API ya browser automation nahi.
 
@@ -22,8 +22,8 @@ linkedin-posts/
     video.md      30 second ke video ke 3 prompts (10-10 second ki clips)
     film.js       video ke scenes ki drawing (`/linkedin-video` banata hai; sirf jis post ka video ban chuka ho)
     slides/       images (1.jpg, 2.jpg ...) aur carousel.pdf — git me nahi (.gitignore)
-    video/        video.mp4 aur cover.jpg (LinkedIn pe thumbnail), aur khada version vertical.mp4 aur
-                  vertical-cover.jpg (sirf jab banaya ho) — git me nahi (.gitignore)
+    video/        horizontal-v.mp4 (video) aur horizontal-c.jpg (cover, LinkedIn pe thumbnail), aur khada version
+                  vertical-v.mp4 aur vertical-c.jpg (sirf jab banaya ho) — git me nahi (.gitignore)
     P1/, P2/ ...  sirf jis din 2 ya zyada posts hon: tab upar ki chaaron cheezein har post ke apne P<k>/ me
   D<N>-YYYY-MM-DD/  pehli series (D1 se D7); isme video.md nahi
 ```
@@ -114,10 +114,10 @@ linkedin-posts/
 - Video ka text us post ki slides se hi, akshar-dar-akshar; naya daava nahi. Scene me kya hilta hai, ye saaf likho;
   log, asli logo, music aur awaaz nahi.
 - **Poora video ek hi file me `/linkedin-video` skill banata hai** (owner, 2026-12-27): `video.md` ka text aur scenes
-  lekar code se 30 second ka ek MP4, bina video AI aur bina credits ke. Post ke `video/` me `video.mp4` aur
-  `cover.jpg` bante hain (owner, 2026-12-27). 10-10 second ki clips jodni nahi padti.
+  lekar code se 30 second ka ek MP4, bina video AI aur bina credits ke. Post ke `video/` me
+  `horizontal-v.mp4` (video) aur `horizontal-c.jpg` (cover) bante hain (owner, 2026-12-28). 10-10 second ki clips jodni nahi padti.
 - **Khada version (1080 × 1920)** YouTube Shorts aur Instagram story ke liye, usi `film.js` se: text upar, picture neeche
-  (owner, 2026-12-27). LinkedIn pe 16:9 wala hi jaata hai.
+  (owner, 2026-12-27); files `vertical-v.mp4` aur `vertical-c.jpg`. LinkedIn pe 16:9 wala hi jaata hai.
 - Banane aur LinkedIn pe daalne ke steps: [VIDEO.md](VIDEO.md).
 
 ## 5. Process (`/linkedin-post` skill)
@@ -161,3 +161,4 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 | v1.12.2 se v1.12.4 | 2026-12-22 | §1: ek din = ek folder `R1-D<N>-YYYY-MM-DD`, 2+ posts hon tabhi `P1/`, `P2/`. §3: post me kaam ki taakat. §4: carousel ka theme project ke DESIGN se. §3: `work_date` (owner ke faisle).                                                                                                                                                                   |
 | v1.13.1 se v1.13.3 | 2026-12-26 | §4: carousel ab 4:5 portrait (1280 × 1600), text upar, picture neeche; har post ka 30 second ka 16:9 video, prompt `video.md` me; D1 se D7 waise hi (owner ke faisle).                                                                                                                                                                                     |
 | v1.13.4 se v1.13.9 | 2026-12-27 | §1, §4: poora video ek hi file me `/linkedin-video` skill banata hai, `film.js` post ke saath (owner ka faisla). §1: folder ka udaharan nayi date se; din ka number lagataar serial me (owner). §4: `carousel.pdf` ab `npm run linkedin:pdf` se; PDF title 58 characters tak; video aur cover `video/` me; Shorts aur story ke liye khada version (owner). |
+| v1.13.10           | 2026-12-28 | §1, §4: video ki files ke naye naam: `horizontal-v.mp4`, `horizontal-c.jpg`, `vertical-v.mp4`, `vertical-c.jpg` (`v` = video, `c` = cover; owner).                                                                                                                                                                                                         |

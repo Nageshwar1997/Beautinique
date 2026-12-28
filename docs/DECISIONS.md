@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.269 (2026-12-27). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.270 (2026-12-28). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -561,6 +561,7 @@
 | D-544 | Poore repo ka QA audit (D-539 ka scope badla): teen chakkar, aur uske faisle: refresh token aur recovery codes ke niyam wapas security rules jaise, chalta hua alert har ghante phir push, emails ki umar ki seema, Ops page pe Security ke khule alerts, live me restore ka raasta asli users se pehle. | Security     | 2026-12-24 |
 | D-545 | Charan 3 ka kram aur pehle PR ka roop: invite pehle PR me, area ke teeno roles ke saath; Master teeno ko seedha appoint kare, baaki sirf apne se theek neeche wale ko; ek jagah pe kai log; grant zyada se zyada 1 saal; har account sirf apne role ki app me; staff ka naam zaroori.                    | Security     | 2026-12-26 |
 | D-546 | Sub-roles: har ek Admin, Super Admin ya State Admin ke neeche, usi ki app, level aur kaam ke hisse se; sirf naye account ko invite se; Master ke alawa State Admin aur Super Admin bhi apne area me dein; badlav sab pe turant, hatana tabhi jab kisi ke paas na ho. | Security | 2026-12-27 |
+| D-547 | State Admin aur Super Admin ki appointments: "Staff" page sirf apne logon ka; allowlist aur authenticator reset Master ke paas; har jagah ka zimmedar page pe aur state ki escalations; invite tabhi chale jab bhejne wale ka haq abhi bhi ho. | Security | 2026-12-28 |
 
 ## 2. Record
 
@@ -6918,6 +6919,20 @@
 - **Kisne, kab:** owner, 2026-12-27. **Nishaan:** Salah maani.
 - **Asar (Claude):** code ke chhote faisle: (a) mool role sub-role ki id me hi, isliye baad me badla nahi ja sakta. (b) grants aur invites alag collections (`sub_role_grants`, `sub_role_invites`) aur API me alag list, taaki pichhla release aur khuli purani app na toote. (c) mana permission pe 400, chupchap hataana nahi; padhte waqt bhi code ki list lagti hai. (d) hata hua role record me rehta hai, naam phir khaali; uske purane account ko nayi jagah nahi. (e) do naam sirf space, nishaan ya chhote-bade akshar se alag hon to ek hi gine jaate hain. (f) State Admin ke neeche ka sub-role bina kanooni checklist ke State ka page nahi kholta, sirf districts aur sub-districts. (g) `identity.grant.changed` ki entry me role aur jagah bhi.
 
+### D-547. State Admin aur Super Admin ki appointments, nigrani aur escalations
+
+- **Faisla:** ([tasks/19-app-super-admin/TASK.md](tasks/19-app-super-admin/TASK.md) §3 niyam 3, 5 aur 6, [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §3.19, sawal Q-579 se Q-583; D-545 niyam 1 ka teesra PR):
+  1. **Kaun kise dekhe (Q-580, Q-583):** Super Admin app me "Staff" page, "People" aur "Invites", Master jaisa. State Admin ko apne state ke Super Admins, Super Admin ko apne district ke Admins, dono ko unke neeche ke sub-role wale bhi; jo pehle yahan the wo bhi. Area ke bahar bhi jagah ho to sirf "Also works elsewhere", jagah ka naam nahi.
+  2. **Allowlist aur reset Master ke (Q-579, Q-582):** allowlist se bahar ka email ho to invite ruke, "This email is not on the allowlist. Ask the Master to add it.", form bhara rahe. Authenticator ka reset sirf Master.
+  3. **Nigrani aur escalations (Q-581):** district ke page pe har sub-district ka Admin, kab se, aur "No Admin"; state ke page pe Super Admins ka column. "Escalations" tab bane hue data se khud: district bina Super Admin ke, chalu sub-district bina Admin ke, aur Super Admin ya Admin ka role jo 30 din me khatam hoga. Har row pe theek karne wale page ka link; theek hote hi row khud hat-ti hai. Orders, delivery aur returns apni rows apne PR me jodenge.
+  4. **Bhejne wale ka haq dobara (owner ka kaam, 2026-12-28):** invite accept hote waqt dekha jaata hai ki bhejne wala wo role us jagah pe abhi bhi de sakta hai. Haq ja chuka ho to code nahi chalta.
+- **Wajah:** Claude ki salah, owner ne paanchon maani. Naya email sirf Master ki haan se aata hai; har koi utna hi dekhta hai jitna uska kaam; escalation kabhi purani nahi padti; aur hataye gaye staff ka bheja code baad me darwaza nahi kholta.
+- **Trade-off (owner ko bataya):** allowlist ke liye Master ko app ke bahar batana padta hai; State Admin ko Admin ka naam dikhta hai, email nahi; phone khone pe Master ka intezaar; naye state me shuru me har district escalation me.
+- **Chhode vikalp:** (1) State Admin ko Admins bhi, ya area ka har staff. (2) "Waiting for the Master" wala invite, ya invite se hi allowlist; reset role dene wala bhi kare. (3) escalations baad me, ya haath se likhi hui. (4) appointments district aur state ki rows ke andar.
+- **Kab dobara khulega:** Master ko allowlist ke liye baar-baar kehna pade, ya owner khud khole.
+- **Kisne, kab:** owner, 2026-12-28. **Nishaan:** Salah maani.
+- **Asar (Claude):** code se pehle owner ko bataye chhote faisle: (a) State Admin apne state ke har Super Admin ko badal ya hata sakta hai, Master ke lagaye hue ko bhi; Super Admin apne district ke Admins ke saath bhi yahi. (b) jiske bhejne wale ka haq gaya wo invite list me "Stopped" ke saath rehta hai; jiska haq ho wo "Send again" kare to invite uska ho jaata hai. (c) email ka account ya khula invite kisi aur area me ho to bas "Ask the Master about it", kahan hai ye nahi. (d) sub-district me sirf sub-role wala ho to bhi "No Admin"; ye nishaan switch ko nahi rokta. (e) sub-role walon ko na "Staff" page, na nigrani ke columns. (f) screens naye saajhe package `frontend-staff` me, Master bhi wahi dikhata hai (CR-25).
+
 ## Change log
 
 | Version                | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -6953,3 +6968,4 @@
 | v1.14.262 | 2026-12-25 | D-544: niyam 11 (naya field do release me, owner) aur chakkar 2 ke chhote faisle; D-462 aur D-487 me "Badla" ki line. |
 | v1.14.263 se v1.14.267 | 2026-12-26 | D-544: niyam 12 se 15 (owner) aur chakkar 3 ke chhote faisle; D-182, D-298, D-462, D-473, D-528 aur D-531 me "Badla" ki line. D-545 (charan 3 ka kram aur pehle PR ka roop, owner); D-426 aur D-017 me "Jod" ki line. D-545 ke Asar me pehle PR ke code ke chhote faisle. |
 | v1.14.268 se v1.14.269 | 2026-12-27 | D-546: sub-roles ka roop, owner ne paanchon salah maani (Q-574 se Q-578); D-017 me "Jod" ki line. D-546 ke Asar me code ke chhote faisle. |
+| v1.14.270 | 2026-12-28 | D-547: State Admin aur Super Admin ki appointments, nigrani aur escalations, owner ne paanchon salah maani (Q-579 se Q-583). |

@@ -90,6 +90,8 @@ export interface Accounts {
   create(account: NewAccount, session?: ClientSession): Promise<AccountRecord>;
   byEmail(emailNorm: string, family: AccountFamily): Promise<AccountRecord | undefined>;
   byId(accountId: string): Promise<AccountRecord | undefined>;
+  /** The names of these accounts, by their ids; `null` for one from before names were asked for. */
+  namesOf(accountIds: readonly string[]): Promise<ReadonlyMap<string, string | null>>;
   /** Where the account's emails go (notify's resolver): `undefined` when there is no such account. */
   emailOf(accountId: string): Promise<string | undefined>;
   /** The accounts, of every family, whose email the allowlist entry lets in (SR-018). */
@@ -145,6 +147,13 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
       return (await accounts.findOne({ emailNorm, family }, timeOf())) ?? undefined;
     },
     byId,
+    async namesOf(accountIds: readonly string[]) {
+      const found = await accounts
+        .find({ _id: { $in: accountIds.map((id) => new ObjectId(id)) } }, timeOf())
+        .project<Pick<AccountRecord, '_id' | 'name'>>({ name: 1 })
+        .toArray();
+      return new Map(found.map(({ _id, name }) => [_id.toHexString(), name ?? null]));
+    },
     async emailOf(accountId: string) {
       return (await byId(accountId))?.emailNorm;
     },

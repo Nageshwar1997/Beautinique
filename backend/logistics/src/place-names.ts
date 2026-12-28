@@ -2,6 +2,7 @@ import { timeOf } from '@beautinique/backend-mongo';
 import type { AreaLevel } from '@beautinique/shared-contracts';
 import type { Db } from 'mongodb';
 
+import { AREA_SWITCHES, type SwitchRecord } from './areas.ts';
 import {
   DISTRICTS,
   STATES,
@@ -26,6 +27,12 @@ export interface NamedPlace extends PlaceRef {
   area: { state: string; district?: string; subDistrict?: string };
 }
 
+/** A place inside another, with its own switch: what identity asks for the staff of an area (D-547). */
+export interface PlaceInside extends NamedPlace {
+  /** Its own switch is on: not whether it is live, which those above it decide too (D-015). */
+  on: boolean;
+}
+
 type Named = ReadonlyMap<number, { name: string }>;
 
 const byCode = <T extends { _id: number }>(records: readonly T[]): Map<number, T> =>
@@ -37,6 +44,32 @@ const within = (...above: [Named, number][]): string =>
     .map(([records, code]) => records.get(code)?.name)
     .filter((name) => name !== undefined)
     .join(', ');
+
+const districtPlace = (district: DistrictRecord, states: Named): NamedPlace => ({
+  level: 'district',
+  code: district._id,
+  name: district.name,
+  within: within([states, district.stateCode]),
+  retired: district.retired,
+  area: { state: String(district.stateCode), district: String(district._id) },
+});
+
+const subDistrictPlace = (
+  subDistrict: SubDistrictRecord,
+  districts: Named,
+  states: Named,
+): NamedPlace => ({
+  level: 'subDistrict',
+  code: subDistrict._id,
+  name: subDistrict.name,
+  within: within([districts, subDistrict.districtCode], [states, subDistrict.stateCode]),
+  retired: subDistrict.retired,
+  area: {
+    state: String(subDistrict.stateCode),
+    district: String(subDistrict.districtCode),
+    subDistrict: String(subDistrict._id),
+  },
+});
 
 /**
  * The places asked for that the location master has, each once, with those above it by name: one
@@ -102,32 +135,10 @@ export async function namedPlaces(db: Db, places: readonly PlaceRef[]): Promise<
     }
     if (level === 'district') {
       const district = districts.get(code);
-      return (
-        district && {
-          level,
-          code,
-          name: district.name,
-          within: within([states, district.stateCode]),
-          retired: district.retired,
-          area: { state: String(district.stateCode), district: String(code) },
-        }
-      );
+      return district && districtPlace(district, states);
     }
     const subDistrict = subDistricts.get(code);
-    return (
-      subDistrict && {
-        level,
-        code,
-        name: subDistrict.name,
-        within: within([districts, subDistrict.districtCode], [states, subDistrict.stateCode]),
-        retired: subDistrict.retired,
-        area: {
-          state: String(subDistrict.stateCode),
-          district: String(subDistrict.districtCode),
-          subDistrict: String(code),
-        },
-      }
-    );
+    return subDistrict && subDistrictPlace(subDistrict, districts, states);
   };
 
   const named = new Map<string, NamedPlace>();
@@ -136,4 +147,51 @@ export async function namedPlaces(db: Db, places: readonly PlaceRef[]): Promise<
     if (found !== undefined) named.set(`${place.level}.${String(place.code)}`, found);
   }
   return [...named.values()];
+}
+
+/**
+ * Every place of a level inside these states and districts, by its code, those that the last import
+ * did not have too: a role may still be of one. One query for each level and one for the switches,
+ * however many there are.
+ */
+export async function placesInside(
+  db: Db,
+  { level, within: above }: { level: 'district' | 'subDistrict'; within: readonly PlaceRef[] },
+): Promise<PlaceInside[]> {
+  const codes = (at: AreaLevel) =>
+    above.filter((place) => place.level === at).map((place) => place.code);
+  const districts = await db
+    .collection<DistrictRecord>(DISTRICTS)
+    .find(
+      { $or: [{ stateCode: { $in: codes('state') } }, { _id: { $in: codes('district') } }] },
+      timeOf(),
+    )
+    .sort({ _id: 1 })
+    .toArray();
+  const stateCodes = [...new Set(districts.map((district) => district.stateCode))];
+  const [subDistricts, states, switches] = await Promise.all([
+    level === 'district'
+      ? []
+      : db
+          .collection<SubDistrictRecord>(SUB_DISTRICTS)
+          .find({ districtCode: { $in: districts.map((district) => district._id) } }, timeOf())
+          .sort({ _id: 1 })
+          .toArray(),
+    db
+      .collection<StateRecord>(STATES)
+      .find({ _id: { $in: stateCodes } }, timeOf())
+      .toArray(),
+    db
+      .collection<SwitchRecord>(AREA_SWITCHES)
+      .find({ stateCode: { $in: stateCodes }, level, on: true }, timeOf())
+      .toArray(),
+  ]);
+  const stateNames = byCode(states);
+  const districtNames = byCode(districts);
+  const on = new Set(switches.map((one) => one.code));
+  const places =
+    level === 'district'
+      ? districts.map((district) => districtPlace(district, stateNames))
+      : subDistricts.map((one) => subDistrictPlace(one, districtNames, stateNames));
+  return places.map((place) => ({ ...place, on: on.has(place.code) }));
 }

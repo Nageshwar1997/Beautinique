@@ -69,7 +69,10 @@ export interface GrantRecord {
   createdAt: Date;
   /** When its account and Master were told that it ends soon (D-545 rule 4). */
   remindedAt?: Date;
-  /** How often another place of the account was taken away while this one stayed (`anyLeft`). */
+  /**
+   * How often this one had to stay as it was for another change: another place of the account taken
+   * away (`anyLeft`), or an invite that its account sent accepted (`stillGives`).
+   */
   kept?: number;
 }
 
@@ -155,6 +158,8 @@ const grantsNamed = (
         unique: true,
         partialFilterExpression: { 'scope.id': { $exists: true } },
       },
+      // Who has, or had, a role in the places of an area: a State Admin's and a Super Admin's list.
+      { name: 'place', key: { 'scope.id': 1, 'scope.type': 1 } },
       ...more,
     ],
     // It says which role the account has (D-017), so it is as old as the account; audit has its history.

@@ -1,7 +1,8 @@
 // Makes the 30-second video of one LinkedIn post from its video.md (text) and film.js (pictures).
 //   node film.mjs <post folder> --look [seconds,...]   a contact sheet of single moments, in seconds
-//   node film.mjs <post folder>                        the whole film: video/video.mp4 and video/cover.jpg
-// Add --tall for the 1080x1920 film (Shorts, stories): video/vertical.mp4 and video/vertical-cover.jpg
+//   node film.mjs <post folder>                        the whole film: video/horizontal-v.mp4 (the video) and
+//                                                      video/horizontal-c.jpg (its cover)
+// Add --tall for the 1080x1920 film (Shorts, stories): video/vertical-v.mp4 and video/vertical-c.jpg
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -38,9 +39,11 @@ const FILES = {
     'plus-jakarta-sans/PlusJakartaSans-VariableFont_wght.ttf',
   ),
 };
+const way = tall ? 'vertical' : 'horizontal';
+/** What the tools page calls a file → where it goes. */
 const SAVED = new Map([
-  ['video.mp4', join(video, tall ? 'vertical.mp4' : 'video.mp4')],
-  ['cover.jpg', join(video, tall ? 'vertical-cover.jpg' : 'cover.jpg')],
+  ['video.mp4', join(video, `${way}-v.mp4`)],
+  ['cover.jpg', join(video, `${way}-c.jpg`)],
   ['film-look.jpg', join(sheets, tall ? 'film-look-tall.jpg' : 'film-look.jpg')],
   ['film-sheet.jpg', join(sheets, tall ? 'film-sheet-tall.jpg' : 'film-sheet.jpg')],
 ]);

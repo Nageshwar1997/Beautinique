@@ -1,10 +1,11 @@
 import { AreasProvider } from '@beautinique/frontend-areas';
-import { createContext, useContext, type ReactNode } from 'react';
+import { StaffProvider } from '@beautinique/frontend-staff';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
 import type { SuperAdminClient } from './client.ts';
 
 // What Super Admin's own pages need besides the staff session: its API client, which the shared
-// pages of the areas use too.
+// pages of the areas and of the staff use too.
 
 const SuperAdminContext = createContext<SuperAdminClient | null>(null);
 
@@ -14,9 +15,18 @@ export interface SuperAdminProviderProps {
 }
 
 export function SuperAdminProvider({ client, children }: SuperAdminProviderProps) {
+  // The pages of a state and of a district say who answers for their places.
+  const alsoRead = useMemo(
+    () => [client.stateStaff.routeKey, client.districtStaff.routeKey],
+    [client],
+  );
   return (
     <SuperAdminContext value={client}>
-      <AreasProvider client={client}>{children}</AreasProvider>
+      <AreasProvider client={client}>
+        <StaffProvider client={client} alsoRead={alsoRead}>
+          {children}
+        </StaffProvider>
+      </AreasProvider>
     </SuperAdminContext>
   );
 }

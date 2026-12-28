@@ -1,6 +1,6 @@
 # TESTING: Common (saare apps)
 
-> **Status:** v1.0.25 (2026-12-25). Owner ki haath ki testing ke saajhe niyam. Har app ki apni file isi folder me; feature bante hi Claude usi PR me us app ki file update karta hai (D-440).
+> **Status:** v1.0.26 (2026-12-28). Owner ki haath ki testing ke saajhe niyam. Har app ki apni file isi folder me; feature bante hi Claude usi PR me us app ki file update karta hai (D-440).
 
 ## 1. Har app ki file
 
@@ -34,7 +34,7 @@ Kis app ki file me kya "Test ke liye taiyar" hai, wahi is round me test hota hai
 1. Light, dark, aur jahan hai wahan high contrast (Delivery, sign-in, checkout) ([DESIGN.md](../DESIGN.md) §3).
 2. Mobile chaudai (320 aur 360 px) pe koi side-scroll nahi, aur desktop pe layout theek (DD-8).
 3. Keyboard se poora kaam: Tab ka kram, dikhne wala focus, Enter aur Esc ([DESIGN.md](../DESIGN.md) DS-8.1).
-4. Galti ke sandesh saaf, aur galat input pe kya karna hai wo dikhe.
+4. Galti ke sandesh saaf aur nazar me (lambe form me neeche ka button dabane pe page galti tak khud sarke), aur galat input pe kya karna hai wo dikhe.
 5. Server soya ho to pehle "server jaag raha hai" ka parda, phir app (D-028); parda hatne se pehle kuch na dabayein. App 40 minute chhod ke (doosra tab ya band laptop) lauto aur server so gaya ho to pehle ya doosre click pe yahi parda aaye, sirf "The server took too long to answer" nahi. Parde pe tairta compact, app ka naam, progress aur badhta "Waiting" ka samay (D-511). Khule dialog ke beech server so jaye to parda dialog ke bhi upar aaye, aur jaagne pe dialog usi likhe hue ke saath mile. Network band ho to parda na aaye: "You're offline" ke saath aakhri data dikhta rahe.
 6. Paisa aur tareekh `en-IN` roop me (misaal ₹1,229.00).
 7. Session aur version (gateway, D-492): sign-out ya doosre device se session band hone ke baad agli request sign-in pe le jaaye (401); kam se kam version se purana app reload ka saaf sandesh dikhaye (426); ek app ki cookie se doosre app ka kaam na ho. Bahut tez baar-baar ek hi kaam (jaise galat sign-in) pe "thodi der baad koshish karein" ka saaf sandesh aur ulti ginti (429, `Retry-After`; sign-in, setup, reset, "Confirm it's you" aur naye recovery codes, sab pe), ginti ke beech poora code likhne pe bhi kuch na jaaye, aur us ke baad kaam phir chale. Backend bana, screens apne app ke saath.
@@ -80,3 +80,4 @@ Har round ki ek line us app ki file ke "Record" me:
 | v1.0.9 se v1.0.10 | 2026-12-22 | Niyam 8: Security pe "My devices" (D-535). §3: niyam 9 niyam 8 ke neeche.                                                                                                                                                    |
 | v1.0.11 se v1.0.19 | 2026-12-24 | Niyam 8: naye recovery codes pe doosra session band. Kai tabs ek saath reload. Niyam 8: bina network ka sign-out, aur session ke ant pe toast band. Chetavni bina network ke. Niyam 5: khula dialog aur band network ke saath parda. Niyam 7: har form pe ulti ginti. Niyam 8: setup ka khoya jawab. Niyam 8: bina rakhe codes ka sawal. Niyam 8: naye codes ke baad "My devices". Niyam 9: release ke baad purana tab, "Load again". |
 | v1.0.20 se v1.0.25 | 2026-12-25 | Niyam 8: chetavni do tabs me, laptop ki neend ke baad, aur uska "Sign out" bina network ke. Niyam 5: der baad lautne pe parda. Niyam 8: reset aur naye codes ka khoya jawab. Niyam 10: badlav ka khoya jawab. Niyam 8: dheeme server pe sign-out aur 30 minute ka ant. Niyam 8: do tab, ek sign-in. |
+| v1.0.26 | 2026-12-28 | Niyam 4: form ki galti nazar me (DS-6.11). |

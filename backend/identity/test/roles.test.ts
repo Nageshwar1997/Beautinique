@@ -9,15 +9,17 @@ import {
 import { ObjectId } from 'mongodb';
 import { describe, expect, it, test } from 'vitest';
 
-import type { AreaGrantRecord } from '../src/grant-records.ts';
+import type { AreaGrantRecord, GrantRecord, PlaceRole } from '../src/grant-records.ts';
 import {
   appOfGrants,
   appointingGrant,
   endingId,
   endOf,
+  givingGrant,
   lastDayOf,
   MASTER_PERMISSIONS,
   opensApp,
+  rolesGivenBy,
   SYSTEM_ROLES,
 } from '../src/grants.ts';
 import { checkLastDay, endsSoon } from '../src/staff.ts';
@@ -37,6 +39,7 @@ const DISTRICT = [
   'logistics.pincode.look',
   'logistics.pincode.primary',
   'logistics.pincode.override',
+  'identity.staff.read',
   'identity.staff.appoint',
 ];
 
@@ -71,8 +74,9 @@ describe('the roles of an area (D-426, D-545)', () => {
   it('gives no role of an area what is Master’s alone', () => {
     for (const role of AREA_ROLES) {
       for (const name of [
-        'identity.staff.read',
+        'identity.allowlist.read',
         'identity.allowlist.change',
+        'identity.sub_role.manage',
         'identity.authenticator.reset',
         'logistics.state.switch',
         'logistics.staff_plan.change',
@@ -126,6 +130,39 @@ describe('the roles of an area (D-426, D-545)', () => {
     // A role that this version does not know, or no grant at all, appoints nobody.
     expect(() => appointingGrant([grantOf('later')], 'admin')).toThrow(/./);
     expect(() => appointingGrant([], 'admin')).toThrow(/./);
+  });
+
+  it('the roles that one gives, the highest first; a sub-role and one of a later version give none', () => {
+    expect(rolesGivenBy('master')).toEqual(['stateAdmin', 'superAdmin', 'admin']);
+    expect(rolesGivenBy('stateAdmin')).toEqual(['superAdmin']);
+    expect(rolesGivenBy('superAdmin')).toEqual(['admin']);
+    for (const role of ['admin', `superAdmin${'0'.repeat(24)}`, 'later', 'toString']) {
+      expect(rolesGivenBy(role), role).toEqual([]);
+    }
+  });
+
+  it('SR-037: who is not there may still give a role by one grant that is of the role and of the place', () => {
+    const held = (role: string, type: string, id?: string) =>
+      ({ role, scope: { type, ...(id === undefined ? {} : { id }) } }) as unknown as GrantRecord;
+    const area = { state: '27', district: '490', subDistrict: '4185' };
+    const gives = (role: string, ...grants: GrantRecord[]) =>
+      givingGrant(grants, { role: role as PlaceRole, area });
+    const right = held('superAdmin', 'district', '490');
+    expect(gives('admin', held('superAdmin', 'district', '459'), right)).toBe(right);
+    // A sub-role is given as the role it is under is (D-546 rule 2).
+    expect(gives(`admin${'0'.repeat(24)}`, right)).toBe(right);
+    const master = held('master', 'global');
+    expect(gives('stateAdmin', master)).toBe(master);
+    // Another role, another place, the same code at another level, and nothing at all.
+    expect(gives('superAdmin', right)).toBeUndefined();
+    expect(gives('admin', held('stateAdmin', 'state', '27'))).toBeUndefined();
+    expect(gives('admin', held('superAdmin', 'district', '27'))).toBeUndefined();
+    expect(gives('admin', held('superAdmin', 'state', '490'))).toBeUndefined();
+    expect(gives('admin')).toBeUndefined();
+    // Where the place is was not found: only a role of everywhere reaches it.
+    const lost = { role: 'admin' as PlaceRole, area: {} };
+    expect(givingGrant([right], lost)).toBeUndefined();
+    expect(givingGrant([right, master], lost)).toBe(master);
   });
 
   test.each<[string, App[]]>([

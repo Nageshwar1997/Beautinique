@@ -17,7 +17,9 @@ import {
   currentSessionSchema,
   deviceSessionSchema,
   deviceSessionsSchema,
+  districtStaffSchema,
   EMAIL_MAX,
+  givenRolesSchema,
   GRANT_DAYS_MAX,
   GRANT_ENDING_DAYS,
   IDENTITY_ROUTES,
@@ -31,6 +33,7 @@ import {
   PASSWORD_INPUT_MAX,
   PASSWORD_LENGTH,
   PERSON_NAME,
+  placeStaffSchema,
   RECOVERY_CODE_COUNT,
   SESSION_COOKIE_PATH,
   SESSION_COOKIES,
@@ -38,13 +41,16 @@ import {
   signInTicketSchema,
   STAFF_ACCOUNT_ROLES,
   STAFF_APPS,
+  STAFF_ESCALATIONS,
   STAFF_FIND_MAX,
   STAFF_ROLE_APPS,
+  staffEscalationSchema,
   staffGrantSchema,
   staffInviteSchema,
   staffInvitesSchema,
   staffMemberSchema,
   staffPageSchema,
+  stateStaffSchema,
   SUB_ROLE_NAME,
   subRoleSchema,
   subRolesSchema,
@@ -67,8 +73,8 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(31);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(31);
+    expect(IDENTITY_ROUTES).toHaveLength(34);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(34);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
@@ -90,6 +96,9 @@ describe("identity's routes (D-488)", () => {
       'identity.sessions.end_others',
       'identity.sessions.end_all',
       'identity.staff.list',
+      'identity.staff.roles',
+      'identity.staff.of_state',
+      'identity.staff.of_district',
       'identity.staff.give_role',
       'identity.staff.change_role',
       'identity.staff.remove_role',
@@ -123,6 +132,9 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/sessions/end-others',
         '/api/v1/identity/sessions/end-all',
         '/api/v1/identity/staff',
+        '/api/v1/identity/staff/roles',
+        '/api/v1/identity/staff/states/{stateCode}',
+        '/api/v1/identity/staff/districts/{districtCode}',
         '/api/v1/identity/staff/{accountId}/grants',
         '/api/v1/identity/staff/{accountId}/grants/{grantId}',
         '/api/v1/identity/invites',
@@ -160,6 +172,9 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/sessions/end-others write 200',
       'POST /api/v1/identity/sessions/end-all write 200',
       'GET /api/v1/identity/staff read 200',
+      'GET /api/v1/identity/staff/roles read 200',
+      'GET /api/v1/identity/staff/states/:stateCode read 200',
+      'GET /api/v1/identity/staff/districts/:districtCode read 200',
       'POST /api/v1/identity/staff/:accountId/grants write 201',
       'PUT /api/v1/identity/staff/:accountId/grants/:grantId write 200',
       'DELETE /api/v1/identity/staff/:accountId/grants/:grantId write 204',
@@ -204,7 +219,12 @@ describe("identity's routes (D-488)", () => {
       },
       sessionsEndAll: { name: 'identity.sessions.end_all', ...owner },
       settingsChange: { name: 'identity.settings.change', ...owner },
-      staffRead: { name: 'identity.staff.read', ...owner, stepUp: false },
+      staffRead: {
+        name: 'identity.staff.read',
+        ...owner,
+        scope: 'subDistrict',
+        stepUp: false,
+      },
       staffAppoint: { name: 'identity.staff.appoint', ...owner, scope: 'subDistrict' },
       subRoleManage: { name: 'identity.sub_role.manage', ...owner },
     });
@@ -523,11 +543,12 @@ describe("identity's authenticator routes (D-491)", () => {
       expect(route.apps, route.id).toEqual(STAFF_APPS);
     }
     const token = 't'.repeat(43);
-    expect(messages(authenticator.body, { token })).toBeUndefined();
-    expect(messages(authenticator.body, { token: 't'.repeat(65) })).toEqual([
+    const app = 'admin';
+    expect(messages(authenticator.body, { token, app })).toBeUndefined();
+    expect(messages(authenticator.body, { token: 't'.repeat(65), app })).toEqual([
       'token is 64 characters or less.',
     ]);
-    expect(messages(authenticator.body, {})).toEqual(['token is required.']);
+    expect(messages(authenticator.body, { app })).toEqual(['token is required.']);
     expect(
       messages(authenticator.response, { email: 'a@b', secret: 'S', otpauthUri: 'otpauth://x' }),
     ).toBeUndefined();
@@ -536,11 +557,12 @@ describe("identity's authenticator routes (D-491)", () => {
       IDENTITY_INVITE_OTHER_APP: 400,
       IDENTITY_NOT_ALLOWLISTED: 403,
     });
-    // The app comes with the release after this one (D-544 rule 11): with it or without, it is good.
-    expect(messages(authenticator.body, { token, app: 'admin' })).toBeUndefined();
-    expect(messages(authenticator.body, { token, app: 'customer' })).toEqual([
-      'app is one of the staff apps.',
-    ]);
+    // The apps send it since the release before this one, so now it is asked for (D-544 rule 11).
+    for (const wrong of [undefined, 'customer']) {
+      expect(messages(authenticator.body, { token, app: wrong }), String(wrong)).toEqual([
+        'app is one of the staff apps.',
+      ]);
+    }
     const done = { token, password: 'p', code: '000000', app: 'master' };
     expect(messages(finish.body, done)).toBeUndefined();
     expect(messages(finish.body, { ...done, code: undefined })).toEqual(['code is required.']);
@@ -768,9 +790,13 @@ describe('the staff and their invites (D-545)', () => {
     expect(Object.isFrozen(invites)).toBe(true);
   });
 
-  it('SR-037: every route is Master’s for now; each change asks for a fresh code, no read does', () => {
+  it('SR-037: Master’s app and the State and Super Admins’; each change asks for a fresh code, no read does', () => {
+    // The pages of a state and of a district are in one app alone.
+    const ofPages = new Set<string>([staff.ofState.id, staff.ofDistrict.id]);
     for (const route of [...Object.values(staff), ...Object.values(invites)]) {
-      expect(route.apps, route.id).toEqual(['master']);
+      expect(route.apps, route.id).toEqual(
+        ofPages.has(route.id) ? ['super-admin'] : ['super-admin', 'master'],
+      );
       const reads = route.method === 'GET';
       expect(route.permission, route.id).toBe(
         reads ? identityPermissions.staffRead : identityPermissions.staffAppoint,
@@ -799,6 +825,86 @@ describe('the staff and their invites (D-545)', () => {
     expect(messages(staffPageSchema, { staff: [member], next: ID })).toBeUndefined();
     expect(messages(staffPageSchema, { staff: [], next: null })).toBeUndefined();
     expect(staffPageSchema.safeParse({ staff: [] }).success).toBe(false);
+  });
+
+  it('what the State and Super Admins added is optional: an answer of before it still reads (D-544 rule 11)', () => {
+    for (const [schema, item, field] of [
+      [staffMemberSchema, member, 'elsewhere'],
+      [staffInviteSchema, invite, 'stopped'],
+    ] as const) {
+      expect(messages(schema, item), field).toBeUndefined();
+      expect(messages(schema, { ...item, [field]: true }), field).toBeUndefined();
+      expect(schema.safeParse({ ...item, [field]: null }).success, field).toBe(false);
+    }
+  });
+
+  it('the roles to give are of an area, and each sub-role is under one (D-547)', () => {
+    const subRole = { id: `admin${'0'.repeat(24)}`, name: 'Pincode Admin', base: 'admin' };
+    expect(staff.roles.response).toBe(givenRolesSchema);
+    const given = { roles: ['admin'], subRoles: [subRole] };
+    expect(messages(givenRolesSchema, given)).toBeUndefined();
+    expect(messages(givenRolesSchema, { roles: [], subRoles: [] })).toBeUndefined();
+    for (const wrong of [
+      { ...given, extra: 1 },
+      { ...given, roles: ['master'] },
+      { ...given, subRoles: [{ ...subRole, id: 'admin' }] },
+      { ...given, subRoles: [{ ...subRole, permissions: [] }] },
+    ])
+      expect(givenRolesSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+  });
+
+  it('who answers for a state’s and a district’s places: a name, never an email (D-547)', () => {
+    const one = {
+      placeCode: 490,
+      name: 'Kavya Iyer',
+      since: '2026-12-26T03:30:00.000Z',
+      lastDay: '2027-12-26',
+      endsSoon: false,
+    };
+    const escalation = {
+      kind: 'noAdmin',
+      role: 'admin',
+      district: { code: 490, name: 'Pune' },
+      subDistrict: { code: 4185, name: 'Haveli' },
+      name: null,
+      lastDay: null,
+    };
+    expect(STAFF_ESCALATIONS).toEqual(['noSuperAdmin', 'noAdmin', 'endsSoon']);
+    expect(staff.ofState.response).toBe(stateStaffSchema);
+    expect(staff.ofDistrict.response).toBe(districtStaffSchema);
+    const ofState = { superAdmins: [one], escalations: [escalation] };
+    expect(messages(stateStaffSchema, ofState)).toBeUndefined();
+    expect(messages(districtStaffSchema, { admins: [{ ...one, name: null }] })).toBeUndefined();
+    for (const wrong of [
+      { ...one, email: 'a@example.com' },
+      { ...one, placeCode: 0 },
+    ]) {
+      expect(placeStaffSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+    for (const wrong of [
+      { ...escalation, kind: 'late' },
+      { ...escalation, role: 'stateAdmin' },
+      { ...escalation, district: null },
+      { ...escalation, extra: 1 },
+    ])
+      expect(staffEscalationSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    const ofSuperAdmin = { ...escalation, kind: 'noSuperAdmin', role: 'superAdmin' };
+    expect(messages(staffEscalationSchema, { ...ofSuperAdmin, subDistrict: null })).toBeUndefined();
+    // Each names its place by the LGD code alone.
+    expect(messages(staff.ofState.params, { stateCode: '27' })).toBeUndefined();
+    expect(messages(staff.ofDistrict.params, { districtCode: '490' })).toBeUndefined();
+    for (const code of ['0', '027', '-1', 'pune', '']) {
+      expect(staff.ofState.params.safeParse({ stateCode: code }).success, code).toBe(false);
+      expect(staff.ofDistrict.params.safeParse({ districtCode: code }).success, code).toBe(false);
+    }
+    expect(messages(staff.ofState.params, { stateCode: 'pune' })).toEqual([
+      'stateCode is an LGD code.',
+    ]);
+    expect(messages(staff.ofState.params, {})).toEqual(['stateCode is text.']);
+    expect(messages(staff.ofDistrict.params, { districtCode: 'pune' })).toEqual([
+      'districtCode is an LGD code.',
+    ]);
+    expect(messages(staff.ofDistrict.params, {})).toEqual(['districtCode is text.']);
   });
 
   it('a member has a name, an email, one role and its places; Master’s is of no one place', () => {

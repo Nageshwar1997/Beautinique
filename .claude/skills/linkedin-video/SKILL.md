@@ -47,15 +47,15 @@ which → ask. The first series (`D1-2026-11-03` to `D7-2026-11-09`) has no vide
    node .claude/skills/linkedin-video/scripts/film.mjs <post>
    ```
 
-   It writes `video.mp4` and `cover.jpg` (a full picture for LinkedIn's thumbnail, since the film opens on an empty
-   background) into `<post>/video/` (not in git), over the ones there: a video that did not come from `film.js` cannot be
-   made again, so keep a copy first. `film-sheet.jpg`, taken from the finished file, goes to the temp folder.
+   It writes `horizontal-v.mp4` (the video) and `horizontal-c.jpg` (its cover: a full picture for LinkedIn's
+   thumbnail, since the film opens on an empty background) into `<post>/video/` (not in git), over the ones
+   there: a video that did not come from `film.js` cannot be made again, so keep a copy first. `film-sheet.jpg`, taken from the finished file, goes to the temp folder.
 
 5. The tool itself plays the file back and stops if a picture is missing or is not the drawn one. Check its report:
    30 seconds, `1920x1080`, `peak` below 0.5, and `loudness` (dB, one number a second)
    quiet but not silent: about -25 to -60, lower only in a pause between two movements and at the very end. Read
-   `film-sheet.jpg`. Then send the user `video.mp4` and say plainly that you checked frames and sound levels, but did
-   not hear it.
+   `film-sheet.jpg`. Then send the user `horizontal-v.mp4` and say plainly that you checked frames and sound
+   levels, but did not hear it.
 
 ## The tall film (Shorts, Instagram story)
 
@@ -67,7 +67,7 @@ node .claude/skills/linkedin-video/scripts/film.mjs <post> --tall --look
 node .claude/skills/linkedin-video/scripts/film.mjs <post> --tall
 ```
 
-It writes `vertical.mp4` and `vertical-cover.jpg` next to the wide film's files, and never touches those. Its sheets are
+It writes `vertical-v.mp4` and `vertical-c.jpg` next to the wide film's files, and never touches those. Its sheets are
 `film-look-tall.jpg` and `film-sheet-tall.jpg`. Look at every scene at rest: the picture's top (y = 0 of the canvas) is just
 under the text, and what rises above it is hidden. The report must say `1080x1920`. The sizes are in `kit/size.js` and at
 the end of `kit/film.css`.

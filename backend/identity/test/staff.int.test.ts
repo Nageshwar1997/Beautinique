@@ -22,6 +22,7 @@ import {
   HOUR,
   MAHARASHTRA,
   MULSHI,
+  NASHIK,
   PHRASE,
   PUNE,
   RETIRED,
@@ -88,7 +89,7 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
       const path = `/staff/${id}/grants`;
       expect(refusal(await call('POST', path, { body }))).toEqual([401, 'UNAUTHENTICATED']);
       expect(refusal(await call('GET', '/staff'))).toEqual([401, 'UNAUTHENTICATED']);
-      const other = await actorOf(owner, { app: 'super-admin' });
+      const other = await actorOf(owner, { app: 'admin' });
       expect(refusal(await call('POST', path, { as: other, body }))).toEqual([403, 'FORBIDDEN']);
       // An Admin appoints nobody, and does not read the staff.
       const ashas = await actorOf(asha);
@@ -136,7 +137,7 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
 
     test('AC-MASTER-6: a State Admin appoints Super Admins of the own state, and not its Admins', async () => {
       const meera = await member('meera@example.com', 'stateAdmin', [MAHARASHTRA]);
-      const kavya = await member('kavya@example.com', 'superAdmin', [SURAT]);
+      const kavya = await member('kavya@example.com', 'superAdmin', [NASHIK]);
       const asha = await member('asha@example.com', 'admin', [HAVELI]);
       const by = await actorOf(meera);
       expect((await give(by, kavya, PUNE)).status).toBe(201);
@@ -567,6 +568,7 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
             endsSoon: true,
           },
         ],
+        elsewhere: false,
       });
       // The owner's own, from before names were kept: all of India, and no place.
       expect(staff[2]).toMatchObject({ name: null, role: 'master', you: true });
@@ -691,6 +693,7 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
         sentAt: START.toISOString(),
         expiresAt: new Date(START.getTime() + 72 * HOUR).toISOString(),
         expired: false,
+        stopped: false,
       });
       expect(codes).toEqual([
         expect.objectContaining({
@@ -766,7 +769,9 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
       }
 
       // The code is spent.
-      const again = await call('POST', '/setup/authenticator', { body: { token: code } });
+      const again = await call('POST', '/setup/authenticator', {
+        body: { token: code, app: 'admin' },
+      });
       expect(refusal(again)).toEqual([400, 'IDENTITY_SETUP_INVALID']);
 
       // It signs in to its own app, and in no other after the same two right steps (D-545 rule 5).
@@ -938,8 +943,15 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
       });
       expect(refusal(elsewhere)).toEqual([400, 'IDENTITY_INVITE_OTHER_APP']);
       expect(messageOf(elsewhere)).toContain('for the Super Admin app');
-      // A page of before this release does not say where it is: its last step does.
-      const started = await call('POST', '/setup/authenticator', { body: { token } });
+      // A page always says where it is (D-544 rule 11), and the last step looks again.
+      expect(refusal(await call('POST', '/setup/authenticator', { body: { token } }))).toEqual([
+        400,
+        'VALIDATION_FAILED',
+        'body.app',
+      ]);
+      const started = await call('POST', '/setup/authenticator', {
+        body: { token, app: 'super-admin' },
+      });
       const code = totpCode(String(started.json['secret']), totpStep(clock.now().getTime()));
       const finish = (app: App) =>
         call('POST', '/setup/finish', { body: { token, password: PHRASE, code, app } });
@@ -1097,10 +1109,8 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
       expect(refusal(await call('DELETE', path, { as: near }))).toEqual([404, 'NOT_FOUND']);
       expect(refusal(await call('POST', `${path}/send`, { as: near }))).toEqual([404, 'NOT_FOUND']);
       const token = codes[0]?.code ?? '';
-      expect(refusal(await call('POST', '/setup/authenticator', { body: { token } }))).toEqual([
-        400,
-        'IDENTITY_SETUP_INVALID',
-      ]);
+      const spent = await call('POST', '/setup/authenticator', { body: { token, app: 'admin' } });
+      expect(refusal(spent)).toEqual([400, 'IDENTITY_SETUP_INVALID']);
       const entry = (await audited()).find((one) => one.action === 'identity.invite.cancelled');
       expect(entry).toMatchObject({ scope: { type: 'district', id: String(PUNE) } });
       expect(entry?.changes).toEqual(
@@ -1149,6 +1159,7 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
       const grants = await service.grants.of(owner._id.toHexString());
       return {
         accountId: owner._id.toHexString(),
+        grants,
         reach: () => grants,
         contextWith: () => context,
         call: { actor: undefined, requestId: 'test-staff' },
@@ -1252,9 +1263,9 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
           },
         },
       });
-      await expect(late.start(hashToken(codes[0]?.code ?? ''), 'admin')).rejects.toMatchObject({
-        code: 'IDENTITY_SETUP_INVALID',
-      });
+      const { call: asks } = await by();
+      const start = late.start(hashToken(codes[0]?.code ?? ''), 'admin', asks);
+      await expect(start).rejects.toMatchObject({ code: 'IDENTITY_SETUP_INVALID' });
     });
   });
 

@@ -1,4 +1,5 @@
-import { Alert, Link } from '@beautinique/frontend-components';
+import { Alert, Link, useReducedMotionWish } from '@beautinique/frontend-components';
+import { useEffect, useRef } from 'react';
 import {
   useFormContext,
   useFormState,
@@ -44,27 +45,44 @@ export function applyServerErrors<TValues extends FieldValues>(
 /**
  * What is wrong with the whole form, read out at once: the server's message, with the request's id so
  * support can find it ("Ref"), or a rule of the schema that belongs to no field. Nothing when there
- * is none.
+ * is none. The button is at the end of a long form and this at its top, so the page, or the dialog,
+ * scrolls just enough to show it, unless the focus went to a wrong field (DS-6.11).
  */
 export function FormError({ className }: { className?: string }) {
-  const { errors } = useFormState();
-  const message = errors.root?.server?.message ?? errors.root?.message;
+  const { errors, submitCount } = useFormState();
+  const isStill = useReducedMotionWish();
+  const box = useRef<HTMLDivElement>(null);
+  const server = errors.root?.server;
+  const message = server?.message ?? errors.root?.message;
+  const now = useRef({ isMissed: false, isStill });
+  now.current = { isMissed: message !== undefined && !isAtField(errors), isStill };
+  // For each new answer of the server, and each submit that a rule stops; not while someone types.
+  useEffect(() => {
+    if (!now.current.isMissed) return;
+    box.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: now.current.isStill ? 'auto' : 'smooth',
+    });
+  }, [server, submitCount]);
   if (message === undefined) return null;
   const requestId = errors.root?.requestId?.message;
   return (
-    <Alert tone="error" live title={message} {...(className === undefined ? {} : { className })}>
-      {requestId === undefined ? null : (
-        <span className="text-xs">
-          Ref: <span className="font-mono select-all">{requestId}</span>
-        </span>
-      )}
-    </Alert>
+    <div ref={box} className="scroll-my-4">
+      <Alert tone="error" live title={message} {...(className === undefined ? {} : { className })}>
+        {requestId === undefined ? null : (
+          <span className="text-xs">
+            Ref: <span className="font-mono select-all">{requestId}</span>
+          </span>
+        )}
+      </Alert>
+    </div>
   );
 }
 
 interface Problem {
   name: string;
   message: string;
+  error: FieldError;
 }
 
 /** Every field error, in the form's order, with its path (`address.city`). */
@@ -74,10 +92,19 @@ function problems(errors: FieldErrors, prefix = ''): Problem[] {
     if (key === 'root' || value === undefined) continue;
     const name = prefix ? `${prefix}.${key}` : key;
     const error = value as FieldError & FieldErrors;
-    if (typeof error.message === 'string') found.push({ name, message: error.message });
+    if (typeof error.message === 'string') found.push({ name, message: error.message, error });
     else found.push(...problems(error, name));
   }
   return found;
+}
+
+/**
+ * Whether the focus went to a wrong field, so its own message is what the person sees. A field that
+ * the server names and the form does not have takes no focus.
+ */
+function isAtField(errors: FieldErrors): boolean {
+  const first = problems(errors)[0]?.error;
+  return first !== undefined && (first.type !== 'server' || first.ref?.focus !== undefined);
 }
 
 const plural = (count: number) => (count === 1 ? '1 problem' : `${String(count)} problems`);
