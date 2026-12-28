@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.140 (2026-12-27). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.141 (2026-12-28). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10913,6 +10913,86 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (charan 3).
 - **Owner ka jawab (2026-12-27):** **(a)**: paanchon kaam har sub-role me apne aap, push samet. Record: [DECISIONS.md](DECISIONS.md) D-546.
 
+### Q-579. State Admin ya Super Admin aisa email invite kare jo allowlist me nahi, to kya ho?
+
+- **Status:** `Tay`. Topic: B2, SR-018, SR-025, D-133. Group G77.
+- **Sawal:** invite sirf allowlist ke email pe jaata hai, aur allowlist sirf Master badalta hai. State Admin ya Super Admin ka email us list me na ho to kya ho?
+- **Kyun zaroori:** iske bina wo log invite bhej hi nahi paate, aur unhe pata bhi nahi chalta ki aage kya karein.
+- **Vikalp:**
+  - **(a)** invite ruke, saaf sandesh ke saath: "This email is not on the allowlist. Ask the Master to add it." Form bhara rahe.
+  - **(b)** invite "Waiting for the Master" me rahe, Master ko alert jaaye, aur email judte hi code khud chala jaaye.
+  - **(c)** invite hi email ko allowlist me daal de.
+- **Salah:** **(a)**. Allowlist ka matlab hi yahi hai ki naya email sirf Master ki haan se aaye.
+- **Trade-off:**
+  - (a) me Master ko app ke bahar batana padta hai.
+  - (b) me ek aur halat, alert aur uska ant sambhalna padta hai.
+  - (c) me allowlist ki suraksha khatam: ek chori hua Super Admin account kisi ko bhi andar la sakta hai.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: invite ruke, sandesh Master se kehne ko bole, aur form bhara rahe. Record: [DECISIONS.md](DECISIONS.md) D-547.
+
+### Q-580. State Admin aur Super Admin ko Staff ki list me kaun dikhe?
+
+- **Status:** `Tay`. Topic: B2, SR-035, SR-039, D-545. Group G77.
+- **Sawal:** Master ko har staff dikhta hai. State Admin aur Super Admin ko kiska naam, email aur jagah dikhe?
+- **Kyun zaroori:** list me email hota hai, jo insaan ki jaankari hai; aur jo dikhe usi pe badalne aur hatane ka haq bhi chalta hai.
+- **Vikalp:**
+  - **(a)** sirf wo role jo khud de sakte hain, apne area me: State Admin ko Super Admins, Super Admin ko Admins, dono ko unke neeche ke sub-role wale bhi. Jo pehle yahan the wo bhi. Area ke bahar bhi jagah ho to sirf "Also works elsewhere".
+  - **(b)** (a), aur State Admin ko apne state ke Admins bhi, sirf padhne ke liye.
+  - **(c)** apne area ka har staff.
+- **Salah:** **(a)**. Jitna kaam, utni jaankari (SR-039).
+- **Trade-off:**
+  - (a) me State Admin ko Admin ka naam district ke page pe dikhta hai, par email nahi.
+  - (b) aur (c) me email un logon ko bhi dikhta hai jinka us pe koi kaam nahi.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: sirf wo role jo khud de sakte hain, apne area me. Naam, email, role, apne area ki jagahein, kab se, aakhri din aur khule invites; jo pehle yahan the wo bhi. Area ke bahar jagah ho to sirf "Also works elsewhere", jagah ka naam nahi. Record: [DECISIONS.md](DECISIONS.md) D-547.
+
+### Q-581. State ke page pe escalations abhi kis cheez ki hon?
+
+- **Status:** `Tay`. Topic: B2, D-541 niyam 7, D-022, D-529. Group G77.
+- **Sawal:** D-541 niyam 7 me state ke page pe escalations charan 3 ke liye rakhe the. Orders, delivery aur returns abhi bane nahi, to abhi kya dikhe?
+- **Kyun zaroori:** khaali page ka koi kaam nahi, aur State Admin ko abhi bhi pata hona chahiye ki kis jagah koi zimmedar nahi.
+- **Vikalp:**
+  - **(a)** "Escalations" tab, bane hue data se khud: district jiska koi Super Admin nahi, chalu sub-district jiska koi Admin nahi, aur Super Admin ya Admin ka role jo 30 din me khatam hoga. Theek hote hi row khud hat-ti hai.
+  - **(b)** tab baad me, jab orders aur returns ban jaayein.
+  - **(c)** log haath se escalation likhein aur band karein.
+- **Salah:** **(a)**. Data pehle se hai, aur koi row purani nahi padti.
+- **Trade-off:**
+  - (a) me naye state me shuru me har district ki row dikhti hai, jab tak uska Super Admin na ho.
+  - (b) me D-541 ka wada chhootta hai.
+  - (c) me naya data, naya flow aur bhoole hue escalations.
+- **R1 ya baad me:** R1, abhi (charan 3); orders (charan 8), delivery (charan 9) aur returns (charan 10) apni rows apne PR me jodenge.
+- **Owner ka jawab (2026-12-28):** **(a)**: teen tarah ki rows, bane hue data se khud, har ek pe theek karne wale page ka link. Record: [DECISIONS.md](DECISIONS.md) D-547.
+
+### Q-582. Authenticator ka reset State Admin aur Super Admin bhi kar saken?
+
+- **Status:** `Tay`. Topic: B2, D-200, SR-037. Group G77.
+- **Sawal:** kisi Admin ka phone kho jaaye aur recovery code bhi na ho, to kya uska Super Admin reset kar sake, ya sirf Master?
+- **Kyun zaroori:** reset karne wale ko setup token dikhta hai, yaani wo us account me ghus sakta hai.
+- **Vikalp:**
+  - **(a)** sirf Master, jaisa abhi hai.
+  - **(b)** jo role de sakta hai wahi reset bhi kare.
+- **Salah:** **(a)** (D-200, SR-037).
+- **Trade-off:**
+  - (a) me phone khone pe Master ka intezaar.
+  - (b) me ek chori hua Super Admin account apne saare Admins ke account le sakta hai.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: reset sirf Master. Record: [DECISIONS.md](DECISIONS.md) D-547.
+
+### Q-583. Super Admin app me appointments kahan hon?
+
+- **Status:** `Tay`. Topic: B2, CR-25, D-541. Group G77.
+- **Sawal:** appointments ka apna "Staff" page ho, Master jaisa, ya district aur state ke page ke andar?
+- **Kyun zaroori:** invite, aakhri din aur hatana teeno ek hi kaam ke hisse hain; bikhre to har page pe dobara banane padenge.
+- **Vikalp:**
+  - **(a)** sidebar me "Staff" page, "People" aur "Invites" tabs, Master jaisa, saajhe package se; district aur state ki rows se seedha link.
+  - **(b)** har row ke andar hi form aur buttons.
+- **Salah:** **(a)**. Ek hi screen dono apps me, ek hi test.
+- **Trade-off:**
+  - (a) me district ke page se invite ke liye ek page badalna padta hai; link role aur jagah pehle se chun deta hai.
+  - (b) me wahi code do jagah, aur phone pe bhari rows.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: "Staff" page, "People" aur "Invites", saajhe package se, rows se seedhe link ke saath. Record: [DECISIONS.md](DECISIONS.md) D-547.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -10938,3 +11018,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.125 se v1.8.133 | 2026-12-23               | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). `10-logistics` ST-5 aur `19-app-super-admin` ST-3 aur ST-4 ke sawal Q-548 (waitlist me abhi kaun jude), Q-549 (`07` ST-5 kis PR me), Q-550 (khabar kab nikle), Q-551 (Master ko sujhaav), Q-552 (area band karne ka kram), Q-553 (khule orders ka hisaab), Q-554 (State Admin ka page) aur Q-555 (kanooni checklist), G71, Khula. Q-548 se Q-555 `Tay`: owner ne aathon salah (a) maani (D-541). `16-app-customer` ST-1 aur ST-2 ke sawal Q-556 (170 KB ka JS budget, naap ke saath), Q-557 (Home aur tabs abhi kya dikhayein), Q-558 (pincode ki jaanch kahan, aur yaad), Q-559 (Home ki art), Q-560 (search engines) aur Q-561 (`03` ST-19 aur ST-10 kab), G72, aur Q-562 (teen level ki categories ka menu), G73, Khula. Q-556 se Q-562 `Tay`: owner ne saaton salah (a) maani; menu ka roop owner ka apna (D-542). `27-operations` ST-8 ke sawal Q-563 (backup ki key), Q-564 (Atlas ka user), Q-565 (laptop ka IP), Q-566 (record) aur Q-567 (restore ka smoke), G74, `Tay`: owner ne paanchon salah (a) maani (D-543).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | v1.8.134 se v1.8.139 | 2026-12-26               | Charan 3 ke sawal Q-568 (subtasks ka kram), Q-569 (Master kise seedha appoint kare), Q-570 (ek jagah pe kitne log), Q-571 (grant ka samay), Q-572 (kaunsa account kis app me) aur Q-573 (staff ka naam), group G75, `Tay` (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | v1.8.140 | 2026-12-27 | Sub-roles ke sawal Q-574 (dhaancha), Q-575 (kaun de), Q-576 (kis account ko), Q-577 (badle ya hate to) aur Q-578 (apne account ke paanch kaam), group G76, `Tay` (D-546). |
+| v1.8.141 | 2026-12-28 | State Admin aur Super Admin ki appointments ke sawal Q-579 (allowlist), Q-580 (list me kaun), Q-581 (escalations), Q-582 (authenticator reset) aur Q-583 (screen kahan), group G77, `Tay` (D-547). |

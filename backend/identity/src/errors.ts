@@ -60,6 +60,12 @@ export const setupInvalid = (): AppError =>
 export const NO_ROLE_HERE_MESSAGE = 'This account has no role in this app.';
 export const INVITE_NOT_ALLOWLISTED_MESSAGE =
   'This email is not on the allowlist. Add it on the Access page first.';
+/** The same, for a State Admin or a Super Admin: the allowlist is Master's alone (D-547 rule 2). */
+export const ASK_MASTER_ALLOWLIST_MESSAGE =
+  'This email is not on the allowlist. Ask the Master to add it.';
+/** An account or an invite that is not in the sender's own area: it says no more of it than this. */
+export const STAFF_ELSEWHERE_MESSAGE =
+  'This email is in use outside your area. Ask the Master about it.';
 export const STAFF_EXISTS_MESSAGE =
   'This email has a staff account already. Give that account the place from the staff list.';
 export const INVITE_EXISTS_MESSAGE =
@@ -93,8 +99,14 @@ const ofField = (code: keyof typeof identityErrors, path: string, message: strin
     details: { issues: [{ path, message }] },
   });
 
-export const inviteNotAllowlisted = (): AppError =>
-  ofField('IDENTITY_INVITE_NOT_ALLOWLISTED', 'email', INVITE_NOT_ALLOWLISTED_MESSAGE);
+export const inviteNotAllowlisted = (toMaster: boolean): AppError =>
+  ofField(
+    'IDENTITY_INVITE_NOT_ALLOWLISTED',
+    'email',
+    toMaster ? INVITE_NOT_ALLOWLISTED_MESSAGE : ASK_MASTER_ALLOWLIST_MESSAGE,
+  );
+export const staffElsewhere = (): AppError =>
+  ofField('IDENTITY_STAFF_EXISTS', 'email', STAFF_ELSEWHERE_MESSAGE);
 export const staffExists = (): AppError =>
   ofField('IDENTITY_STAFF_EXISTS', 'email', STAFF_EXISTS_MESSAGE);
 export const inviteExists = (): AppError =>

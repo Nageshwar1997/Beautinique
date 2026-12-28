@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.27 (2026-12-26). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.28 (2026-12-28). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -26,12 +26,13 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master, Admin, Super Admin | Sab               | 2026-12-15 (D-349, D-511)        |
 | [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin, Master | Staff             | 2026-12-24 (D-529, D-541)        |
 | [Badlav bheja aur jawab nahi aaya](#badlav-bheja-aur-jawab-nahi-aaya)               | Admin, Super Admin, Master | Staff             | 2026-12-25 (D-544)               |
+| [Staff: log, jagah aur invites](#staff-log-jagah-aur-invites) | Master, Super Admin | Master, State Admin, Super Admin | 2026-12-27 (D-545, D-547) |
 
 ## Features
 
 ### Pehli baar account (staff)
 
-- **Kab kaam aata hai:** naye staff account ka pehla din. Code do me se ek: invite ka code (Master ke invite pe aapke email me aata hai), ya setup token (dene wala khud deta hai: authenticator reset ke baad, ya Master ke pehle account ka laptop ka command, [master/MASTER.md](master/MASTER.md)).
+- **Kab kaam aata hai:** naye staff account ka pehla din. Code do me se ek: invite ka code (role dene wale ke invite pe aapke email me aata hai), ya setup token (dene wala khud deta hai: authenticator reset ke baad, ya Master ke pehle account ka laptop ka command, [master/MASTER.md](master/MASTER.md)).
 - **Kadam:** 1. Email me jis app ka naam likha hai use kholein, sign-in pe "Set up your account" (`/setup`). 2. "Invite code or setup token" me code paste karein, "Continue". 3. Authenticator app (Google Authenticator, Microsoft Authenticator jaisa) me QR scan karein, ya likhi hui key ("Copy key") daalein. 4. "New password" aur authenticator ka code, phir "Finish setup". 5. "Save these recovery codes now": 10 codes "Copy all", "Download" ya "Print" se kahin offline rakhein, phir "I saved them" aur "Continue to sign in". Bina rakhe page chhodne pe "Leave without saving your codes?": "Stay and save them" dabayein.
 - **Dhyaan rahe:** code ek hi baar aur 72 ghante chalta hai; purana ho ya naya code bhej diya gaya ho to "This code no longer works. Ask for a new one." Invite sirf apne role ki app me chalta hai: doosri app me sandesh sahi app ka naam batata hai. "Finish setup" pe network toota ho aur phir ye sandesh, ya sign-in pe "Your account may be ready", aaye to account shayad ban chuka hai: naye password aur authenticator se sign-in karein aur "Security" pe naye recovery codes banayein. Har recovery code ek hi baar chalta hai. Code kabhi URL me nahi daalna, aur kisi ko batana nahi.
 - **Niyam:** D-488, D-504, [RULES.md](../RULES.md) §4.5.
@@ -99,6 +100,23 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 - **Dhyaan rahe:** Master ka "End all sessions" gin nahi sakta ki kitne session bache, isliye jawab na aane pe hamesha "Not known whether the sessions ended": use dobara dabana theek hai.
 - **Niyam:** D-544, D-535.
 
+### Staff: log, jagah aur invites
+
+- **Kab kaam aata hai:** kisi ko role dena, uski jagah ya aakhri din badalna, ya kaam chhodne pe hatana (`/staff`, sidebar me "Staff"). Tabs "People" aur "Invites". Kaun kise role de sakta hai: Master sab ko, State Admin apne state ke Super Admins ko, Super Admin apne district ke Admins ko; aur in roles ke neeche Master ke banaye roles bhi.
+- **Naya insaan jodna:**
+  1. Uska email allowlist me hona chahiye. Allowlist sirf Master badalta hai (Master app, "Access").
+  2. "Invites": naam, email, role, jagah aur "Last day" (pehle se 1 saal, isse zyada nahi). "Send the invite", phir authenticator ka code.
+  3. Code seedha uske email pe jaata hai, 72 ghante chalta hai aur sirf uske role ki app me. Aapko code kabhi nahi dikhta.
+  4. Invite ka card: "Waiting" (intezaar), "Email not sent" (email nahi gaya), "Code ended" (samay nikal gaya) ya "Stopped" (bhejne wale ka haq ab nahi, isliye code nahi chalta). "Send again" naya code bhejta hai, purana band ho jaata hai, aur invite aapka ho jaata hai (server ka jawab na aaye to app list dobara padh ke batati hai ki naya code gaya ya nahi); "Cancel" invite hata deta hai.
+  5. Usne account bana liya to invite list se hat jaata hai aur wo "People" me dikhta hai. "Refresh" (gol teer) saare tabs dobara padhta hai.
+- **Bane hue staff:** "People" me har insaan ka card: naam, email, role, har jagah aur uska aakhri din; 30 din ya kam bache ho to "Ends soon". Upar role se chhantein, ya "Name or email" se dhoondhein.
+  - "Give a place": usi role me ek aur jagah. Ek account ka role nahi badalta; doosre role ke liye naya email aur naya invite.
+  - "Change the last day": aaj se 1 saal ke andar.
+  - "Take away": turant asar. Aakhri jagah hate to wo sab jagah se sign out, aur jagah milne tak sign-in nahi.
+- **Dhyaan rahe:** apne role pe koi button nahi, aur ek jagah pe kai log ho sakte hain. Har badlav Audit me, email ke bina. Kisi ke role ke 30 din bache ho to use email jaata hai.
+- **Har role ka farak:** [MASTER.md](master/MASTER.md), [STATE_ADMIN.md](super-admin/STATE_ADMIN.md) aur [SUPER_ADMIN.md](super-admin/SUPER_ADMIN.md) me.
+- **Niyam:** D-545, D-546, D-547, SR-025, SR-037.
+
 ## Change log
 
 | Version           | Date       | Badlav                                                                                                                                                                                                                                                        |
@@ -111,3 +129,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.11 se v1.1.19 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". "Leave without saving your codes?". "Security page (staff)" ke kadam page jaise. Toota page: "Load again". "Sign out of all other devices": adhoora sign-in bhi shuru se. |
 | v1.1.20 se v1.1.26 | 2026-12-25 | "Form khula tha aur kisi aur ne badal diya": Master ki staff list bhi. Session aur idle: chetavni ka "Sign out". Reset, naye recovery codes aur "My devices": jawab raaste me kho jaye to kya karein. "Sign in": reset poora hote hi sign-in ki rok hat jaati hai. Naya saajha feature: badlav bheja aur jawab nahi aaya. Session aur idle: "Sign out" dabate hi page band. Session aur idle: ek tab ka sign-in baaki tabs me bhi. |
 | v1.1.27            | 2026-12-26 | "Pehli baar account": invite ka code aur setup token ek hi page pe (D-545).                                                                                                                                                                                                                                                                                                                                                        |
+| v1.1.28 | 2026-12-28 | Naya saajha feature "Staff: log, jagah aur invites": Master aur Super Admin app me ek jaisa; invite ka "Stopped" (D-547). |

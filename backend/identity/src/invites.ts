@@ -1,7 +1,13 @@
 import { hashToken, newTotpSecret, randomToken, verifyTotp } from '@beautinique/backend-crypto';
 import type { Outbox } from '@beautinique/backend-events';
 import { isDuplicateKey, timeOf, withTransaction } from '@beautinique/backend-mongo';
-import { notFound, validationFailed } from '@beautinique/backend-server-kit';
+import {
+  notFound,
+  validationFailed,
+  type AppError,
+  type CallContext,
+  type Grant,
+} from '@beautinique/backend-server-kit';
 import { istDay, type Clock } from '@beautinique/shared-clock';
 import {
   AREA_ROLE_LEVELS,
@@ -33,14 +39,15 @@ import {
   inviteNotAllowlisted,
   inviteOtherApp,
   setupInvalid,
+  staffElsewhere,
   staffExists,
   subRoleNotFound,
 } from './errors.ts';
-import type { PlaceRole } from './grant-records.ts';
-import { appointingGrant, endOf, type Grants } from './grants.ts';
+import type { GrantRecord, PlaceRole } from './grant-records.ts';
+import { appointingGrant, endOf, givingGrant, type AreaOf, type Grants } from './grants.ts';
 import { INVITE_ATTEMPTS, INVITES, SUB_ROLE_INVITES, type InviteRecord } from './invite-records.ts';
 import { emailOrRefuse, notAllowlisted } from './reset.ts';
-import type { PlaceView, StaffPlaces } from './staff-places.ts';
+import type { KnownPlace, OwnStaff, PlaceView, StaffPlaces } from './staff-places.ts';
 import {
   checkLastDay,
   grantFields,
@@ -48,6 +55,7 @@ import {
   roleTextOf,
   type Appointer,
   type InPlace,
+  type StaffReader,
 } from './staff.ts';
 import type { SubRoleOf, SubRoles } from './sub-roles.ts';
 
@@ -69,6 +77,8 @@ export interface InviteView {
   sentAt: string | null;
   expiresAt: string;
   expired: boolean;
+  /** Its sender may not give the role any more: its code opens nothing until it is sent again. */
+  stopped: boolean;
 }
 
 export interface NewInvite {
@@ -89,19 +99,23 @@ export interface AcceptInvite {
 }
 
 export interface Invites {
-  /** The invites that wait, the newest first: those to a role of an area, and those to a sub-role. */
-  list(call: Appointer['call']): Promise<{ invites: InviteView[]; subRoleInvites: InviteView[] }>;
+  /**
+   * The invites that wait, the newest first: those to a role of an area, and those to a sub-role.
+   * A State Admin and a Super Admin see those of their own staff (D-547 rule 1).
+   */
+  list(reader: StaffReader): Promise<{ invites: InviteView[]; subRoleInvites: InviteView[] }>;
   /** Invites an email of the allowlist, and sends its code there (SR-025). */
   create(invite: NewInvite, by: Appointer): Promise<InviteView>;
   /** Sends a new code; the one before stops working. */
   sendAgain(inviteId: string, by: Appointer): Promise<InviteView>;
   cancel(inviteId: string, by: Appointer): Promise<void>;
   /** The first step of an accept: the invite's email, with a new authenticator secret kept for it. */
-  start(codeHash: string, app: App | undefined): Promise<{ email: string; secret: string }>;
+  start(codeHash: string, app: App, call: CallContext): Promise<{ email: string; secret: string }>;
   /**
    * The last step: the account with its name, its role in the place, the password, the
    * authenticator and ten recovery codes, with their audit events, all in one transaction that
-   * takes the invite away.
+   * takes the invite away. Whoever sent it may still give the role then, or nothing is written: an
+   * invite of staff who were taken away opens nothing (D-547 rule 4).
    */
   accept(input: AcceptInvite): Promise<{ accountId: string; recoveryCodes: string[] }>;
 }
@@ -169,6 +183,7 @@ export function createInvites(deps: InvitesDeps): Invites {
     invite: InviteRecord,
     subRole: SubRoleOf | null,
     place: PlaceView,
+    stopped = false,
   ): InviteView => ({
     id: invite._id.toHexString(),
     name: invite.name,
@@ -180,6 +195,7 @@ export function createInvites(deps: InvitesDeps): Invites {
     sentAt: invite.sentAt?.toISOString() ?? null,
     expiresAt: invite.expiresAt.toISOString(),
     expired: ended(invite, clock.now()),
+    stopped,
   });
 
   const newCode = (now: Date) => {
@@ -250,25 +266,78 @@ export function createInvites(deps: InvitesDeps): Invites {
   }
 
   const subRoleOf = async (role: PlaceRole) => (await subRoles.among([role]))(role);
-  const newest = (from: Collection<InviteRecord>) =>
-    from.find({}, timeOf()).sort({ _id: -1 }).limit(INVITES_MAX).toArray();
-
-  const refuseUnlessAllowed = async (emailNorm: string): Promise<void> => {
-    if (!(await allowlist.isAllowed(emailNorm))) throw inviteNotAllowlisted();
+  // The newest of a part, or of what the reader sees of it.
+  const newest = async (from: Collection<InviteRecord>, own: OwnStaff | undefined) => {
+    const ids = own === undefined ? {} : { 'scope.id': { $in: own.scopes.map(({ id }) => id) } };
+    const found = await from.find(ids, timeOf()).sort({ _id: -1 }).limit(INVITES_MAX).toArray();
+    // A state and a district may have the same code, so the level decides here.
+    return own === undefined ? found : found.filter(own.sees);
   };
 
+  const refuseUnlessAllowed = async (emailNorm: string, by: Grant): Promise<void> => {
+    if (await allowlist.isAllowed(emailNorm)) return;
+    throw inviteNotAllowlisted(by.scope.type === 'global');
+  };
+
+  // Why an email cannot be invited: it has an account or an invite. Of one that the sender does not
+  // see, the answer says only to ask Master (D-547 rule 2).
+  async function takenBy(emailNorm: string, by: Appointer): Promise<AppError | undefined> {
+    const seesOneOf = async (its: readonly Pick<GrantRecord, 'role' | 'scope'>[]) => {
+      const own = await places.ownStaff(by.grants, by.call);
+      return own === undefined || its.some(own.sees);
+    };
+    const account = await accounts.byEmail(emailNorm, 'staff');
+    if (account !== undefined) {
+      const its = await grants.ofAccounts([account._id.toHexString()]);
+      return (await seesOneOf(its)) ? staffExists() : staffElsewhere();
+    }
+    // Each of the two takes an email once by its index; this looks in the other too. Two made at
+    // the same moment, one in each, are both there to be cancelled: the first accepted has the email.
+    const invite = await inEither({ emailNorm });
+    if (invite === null) return undefined;
+    return (await seesOneOf([invite])) ? inviteExists() : staffElsewhere();
+  }
+
+  const grantsNow = async (accountIds: readonly string[]) =>
+    (await grants.ofAccounts(accountIds)).filter((grant) => grants.isNow(grant));
+
+  // Where the invite's place is, to ask whether its sender may still give the role there. Master's
+  // role reaches every place, so logistics is asked only for the others.
+  async function areaForSender({ invitedBy, role, scope }: InviteRecord, call: CallContext) {
+    const anywhere: AreaOf = {};
+    const held = await grantsNow([invitedBy]);
+    return givingGrant(held, { role, area: anywhere }) === undefined
+      ? { held, area: await places.areaOf(scope, call) }
+      : { held, area: anywhere };
+  }
+
   return Object.freeze({
-    async list(call: Appointer['call']) {
-      const [toAreas, toSubRoles] = await Promise.all([newest(ofAreas), newest(ofSubRoles)]);
-      const [placeOf, itsSubRole] = await Promise.all([
+    async list({ grants: its, call }: StaffReader) {
+      const own = await places.ownStaff(its, call);
+      const [toAreas, toSubRoles] = await Promise.all([
+        newest(ofAreas, own),
+        newest(ofSubRoles, own),
+      ]);
+      const all = [...toAreas, ...toSubRoles];
+      const [placeOf, itsSubRole, held] = await Promise.all([
         places.known(
-          [...toAreas, ...toSubRoles].map((invite) => invite.scope),
+          all.map((invite) => invite.scope),
           call,
         ),
         subRoles.among(toSubRoles.map((invite) => invite.role)),
+        grantsNow([...new Set(all.map((invite) => invite.invitedBy))]),
       ]);
-      const view = (invite: InviteRecord) =>
-        viewOf(invite, itsSubRole(invite.role), placeOf(invite.scope).view);
+      const heldBy = Map.groupBy(held, (grant) => grant.accountId);
+      const isStopped = ({ invitedBy, role }: InviteRecord, { area, found }: KnownPlace) => {
+        const ofSender = heldBy.get(invitedBy) ?? [];
+        // Where the place is could not be read now: only a sender with no role at all is sure.
+        if (!found && ofSender.length > 0) return false;
+        return givingGrant(ofSender, { role, area }) === undefined;
+      };
+      const view = (invite: InviteRecord) => {
+        const place = placeOf(invite.scope);
+        return viewOf(invite, itsSubRole(invite.role), place.view, isStopped(invite, place));
+      };
       return { invites: toAreas.map(view), subRoleInvites: toSubRoles.map(view) };
     },
 
@@ -277,13 +346,12 @@ export function createInvites(deps: InvitesDeps): Invites {
       const now = clock.now();
       checkLastDay(lastDay, now);
       const place = await places.forRole(baseRoleOf(role), placeCode, by.call);
-      const context = by.contextWith(appointingGrant(by.reach(place.area), role));
+      const lets = appointingGrant(by.reach(place.area), role);
+      const context = by.contextWith(lets);
       const subRole = await subRoleOf(role);
-      await refuseUnlessAllowed(emailNorm);
-      if ((await accounts.byEmail(emailNorm, 'staff')) !== undefined) throw staffExists();
-      // Each of the two takes an email once by its index; this looks in the other too. Two made at
-      // the same moment, one in each, are both there to be cancelled: the first accepted has the email.
-      if ((await inEither({ emailNorm })) !== null) throw inviteExists();
+      await refuseUnlessAllowed(emailNorm, lets);
+      const taken = await takenBy(emailNorm, by);
+      if (taken !== undefined) throw taken;
       const { code, fields } = newCode(now);
       const invite: InviteRecord = {
         _id: new ObjectId(),
@@ -304,8 +372,9 @@ export function createInvites(deps: InvitesDeps): Invites {
           await audit(session, 'invite.created', invite, subRole, context);
         },
         { clock },
-      ).catch((error: unknown) => {
-        if (isDuplicateKey(error)) throw inviteExists();
+      ).catch(async (error: unknown) => {
+        // Made by someone else since it was looked for.
+        if (isDuplicateKey(error)) throw (await takenBy(emailNorm, by)) ?? inviteExists();
         throw error;
       });
       return viewOf(await send(invite, code, by.call), subRole, place.view);
@@ -315,7 +384,8 @@ export function createInvites(deps: InvitesDeps): Invites {
       const before = await byId(inviteId);
       const now = clock.now();
       const place = await places.forRole(baseRoleOf(before.role), Number(before.scope.id), by.call);
-      const context = by.contextWith(appointingGrant(by.reach(place.area), before.role));
+      const lets = appointingGrant(by.reach(place.area), before.role);
+      const context = by.contextWith(lets);
       if (before.lastDay < istDay(now)) {
         throw validationFailed([
           {
@@ -325,7 +395,7 @@ export function createInvites(deps: InvitesDeps): Invites {
         ]);
       }
       const subRole = await subRoleOf(before.role);
-      await refuseUnlessAllowed(before.emailNorm);
+      await refuseUnlessAllowed(before.emailNorm, lets);
       const { code, fields } = newCode(now);
       const invite: InviteRecord = { ...before, ...fields, invitedBy: by.accountId };
       await withTransaction(
@@ -361,11 +431,13 @@ export function createInvites(deps: InvitesDeps): Invites {
       );
     },
 
-    async start(codeHash: string, app: App | undefined) {
+    async start(codeHash: string, app: App, call: CallContext) {
       const invite = await inEither(live(codeHash, clock.now()));
       if (invite === null) throw setupInvalid();
-      if (app !== undefined) checkApp(invite.role, app);
+      checkApp(invite.role, app);
       if (!(await allowlist.isAllowed(invite.emailNorm))) throw notAllowlisted();
+      const { held, area } = await areaForSender(invite, call);
+      if (givingGrant(held, { role: invite.role, area }) === undefined) throw setupInvalid();
       const secret = newTotpSecret();
       const pendingSecret = authenticators.sealPending(secret, {
         collection: nameOf(invite.role),
@@ -399,6 +471,10 @@ export function createInvites(deps: InvitesDeps): Invites {
         throw codeWrong();
       }
       const roleText = roleTextOf(role, await subRoleOf(role));
+      const { area } = await areaForSender(invite, {
+        actor: undefined,
+        requestId: context.requestId,
+      });
       const done = await withTransaction(
         client,
         async (session) => {
@@ -408,6 +484,9 @@ export function createInvites(deps: InvitesDeps): Invites {
             { session },
           );
           if (spent.deletedCount !== 1) throw setupInvalid();
+          // Asked here and not before: a sender taken away at this moment is one or the other.
+          const sender = { accountId: invite.invitedBy, role, area };
+          if (!(await grants.stillGives(sender, session))) throw setupInvalid();
           const account = await accounts.create(
             {
               family: 'staff',

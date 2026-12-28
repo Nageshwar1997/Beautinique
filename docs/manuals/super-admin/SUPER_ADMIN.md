@@ -1,17 +1,17 @@
 # MANUAL: Super Admin (Super Admin app)
 
-> **Status:** v1.0.8 (2026-12-27). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.9 (2026-12-28). Is role ke bane features ko kaise use karein.
 
 ## Role
 
-Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka switch, aur district ke sub-districts aur hubs ki nigrani ([PRODUCT.md](../../PRODUCT.md) §3.2).
+Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka switch, uske Admins banana, aur district ke sub-districts aur hubs ki nigrani ([PRODUCT.md](../../PRODUCT.md) §3.2).
 
 Is kaam ka ek hissa: Master aapko Super Admin ke neeche ka apna banaya role de sakta hai (D-546). Tab yahi app aur aapki apni jagah, par jo kaam aapka nahi uska button nahi dikhta. Master kaam badle to server pe turant asar; khule app ke button page dobara load karne pe, ya kaam karte hue 5 minute ke andar badalte hain.
 
 ## Shuru kaise karein
 
 - **App kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-super-admin` se `http://127.0.0.1:3004`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`). Live address `https://beautinique-super-admin.vercel.app`.
-- **Kaun sign in karta hai:** Super Admin ka apna account, Master ke invite se ([COMMON.md](../COMMON.md#pehli-baar-account-staff)); ek account sirf apne districts dekhta hai. Owner ka Master account bhi khulta hai (D-545). Role khatam hone se 30 din pehle email aata hai; aage badhane ke liye Master se kahein. Apne district ke Admins jodna is app me baad me aayega (`19` ST-5).
+- **Kaun sign in karta hai:** Super Admin ka apna account, State Admin ya Master ke invite se ([COMMON.md](../COMMON.md#pehli-baar-account-staff)); ek account sirf apne districts dekhta hai. Owner ka Master account bhi khulta hai (D-545). Role khatam hone se 30 din pehle email aata hai; aage badhane ke liye apne State Admin ya Master se kahein.
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
 
 ## Features
@@ -54,11 +54,22 @@ Is kaam ka ek hissa: Master aapko Super Admin ke neeche ka apna banaya role de s
 
 - **Kab kaam aata hai:** district ke kaunse hub taiyaar hain aur kiska kya bacha hai. Page ke neeche "Sub-districts" ki list.
 - **Kadam:**
-  1. Har row: sub-district, "On" ya "Off", "Live" ya "Not live", "Still needs" (jaise "No hub yet", "Its hub's staff list is short: Delivery Partner 1/2", "12 pincodes need a look") aur switch ka aakhri badlav (kab, aur "You" ya "an account").
+  1. Har row: sub-district, "On" ya "Off", "Live" ya "Not live", "Still needs" (jaise "No hub yet", "Its hub's staff list is short: Delivery Partner 1/2", "12 pincodes need a look") aur switch ka aakhri badlav (kab, aur "You" ya "an account"). "Admin" column: kaun aur kab se, 30 din ya kam bache ho to aakhri din bhi; koi na ho to "No Admin" aur uske saath "Invite", jo form me sub-district pehle se chun deta hai.
   2. "Falls short" (ginti ke saath) sirf wo dikhata hai jinka kuch bacha hai; "All" sab.
   3. Naam pe click se us sub-district ka page.
-- **Dhyaan rahe:** chalu sub-district ki kami peele nishaan ke saath hoti hai: hub chalta rehta hai, par staff bharna ya hub band karna Admin ka faisla hai (D-022).
-- **Niyam:** D-022, D-537 niyam 2 aur 4.
+- **Dhyaan rahe:** chalu sub-district ki kami peele nishaan ke saath hoti hai: hub chalta rehta hai, par staff bharna ya hub band karna Admin ka faisla hai (D-022). "No Admin" sirf nishaan hai: switch ko nahi rokta. Sub-district me sirf Master ke banaye role wala ho to bhi "No Admin". "Not known" dikhe to log abhi padhe nahi ja sake: upar "Try again".
+- **Niyam:** D-022, D-537 niyam 2 aur 4, D-547 niyam 3.
+
+### Admins banana aur hatana
+
+- **Kab kaam aata hai:** apne district ke kisi sub-district ka Admin banana, uska aakhri din badhana ya jagah hatana. Sidebar me "Staff". Kadam: [COMMON.md](../COMMON.md#staff-log-jagah-aur-invites).
+- **Aapka farak:**
+  - Sirf Admins (aur unke neeche ke Master ke banaye roles) aur sirf apne district ke sub-districts; Master ke lagaye hue Admin ko bhi aap badal ya hata sakte hain.
+  - Email allowlist me na ho to "Ask the Master to add it.": form bhara rehta hai, Master ke jodne ke baad phir bhejein.
+  - "This email is in use outside your area. Ask the Master about it.": is email ka account ya invite kisi doosri jagah ka hai; Master se kahein.
+  - "Also works elsewhere": is insaan ki jagah aapke district ke bahar bhi hai. Aap sirf apne district wali hata sakte hain.
+  - Phone kho gaya aur recovery code bhi nahi: authenticator ka reset sirf Master karta hai.
+- **Niyam:** D-545, D-547, SR-035, SR-037, AC-MASTER-6.
 
 ### Sub-district ka page
 
@@ -83,3 +94,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | v1.0.6           | 2026-12-24 | Warehouse ka form khula ho aur kisi aur ne warehouse badal diya ho: kya karein, ki link. |
 | v1.0.7           | 2026-12-26 | Super Admin ka apna account, Master ke invite se (D-545).                                |
 | v1.0.8 | 2026-12-27 | Super Admin ke neeche ka Master ka banaya role (D-546). |
+| v1.0.9 | 2026-12-28 | Admins banana aur hatana ("Staff") aur sub-districts ki list me "Admin" ka column (D-547). |

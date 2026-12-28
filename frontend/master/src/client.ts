@@ -6,6 +6,7 @@ import {
   STAFF_REFRESH_ROUTE,
   type SessionEvents,
 } from '@beautinique/frontend-auth-ui';
+import { STAFF_ROUTES } from '@beautinique/frontend-staff';
 import {
   auditRoutes,
   gatewayRoutes,
@@ -55,15 +56,8 @@ export const MASTER_ROUTES = Object.freeze({
   allowlistAdd: identityRoutes.allowlist.add,
   allowlistRemove: identityRoutes.allowlist.remove,
   endAllSessions: identityRoutes.sessions.endAll,
-  staff: identityRoutes.staff.list,
-  roleGive: identityRoutes.staff.giveRole,
-  roleChange: identityRoutes.staff.changeRole,
-  roleRemove: identityRoutes.staff.removeRole,
+  ...STAFF_ROUTES,
   authenticatorReset: identityRoutes.authenticator.reset,
-  invites: identityRoutes.invites.list,
-  inviteCreate: identityRoutes.invites.create,
-  inviteSendAgain: identityRoutes.invites.sendAgain,
-  inviteCancel: identityRoutes.invites.cancel,
   subRoles: identityRoutes.subRoles.list,
   subRoleCreate: identityRoutes.subRoles.create,
   subRoleChange: identityRoutes.subRoles.change,

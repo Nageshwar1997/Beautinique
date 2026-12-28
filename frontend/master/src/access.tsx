@@ -1,5 +1,6 @@
 import { NO_WORD_KINDS, outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
+import { ConfirmDialog, useFocusAfterChange } from '@beautinique/frontend-areas';
 import {
   isStepUpCancelled,
   useStaffAuth,
@@ -30,8 +31,6 @@ import { strictObject, string } from 'zod';
 
 import { who } from './audit-views.ts';
 import type { MasterClient } from './client.ts';
-import { ConfirmDialog } from './confirm-dialog.tsx';
-import { useFocusAfterChange } from './focus.ts';
 import { at } from './format.ts';
 import { useMasterClient } from './master.tsx';
 

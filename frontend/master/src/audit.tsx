@@ -1,4 +1,5 @@
 import { Choices, ReadProblem, type ReadProblemProps } from '@beautinique/frontend-app-shell';
+import { NextPageProblem } from '@beautinique/frontend-areas';
 import { usePermissions } from '@beautinique/frontend-authz';
 import {
   isStepUpCancelled,
@@ -67,7 +68,6 @@ import {
 } from './audit-views.ts';
 import { at, day, serviceName, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
-import { NextPageProblem } from './next-page.tsx';
 
 // The Audit page (D-517): the audit entries, the security events and the request logs as tabs, each
 // read with a reason (SR-100) and a fresh code (the step-up), in a window of time or of one request.

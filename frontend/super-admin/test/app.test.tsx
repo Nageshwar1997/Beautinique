@@ -6,8 +6,13 @@ import {
   createSessionEvents,
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
+import { STAFF_ROUTES } from '@beautinique/frontend-staff';
 import { renderUi } from '@beautinique/frontend-test-utils';
-import { logisticsPermissions, logsRoutes } from '@beautinique/shared-contracts';
+import {
+  identityPermissions,
+  logisticsPermissions,
+  logsRoutes,
+} from '@beautinique/shared-contracts';
 import { screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
@@ -26,6 +31,7 @@ import {
 } from '../src/pages.tsx';
 import { SUPER_ADMIN_PITCH } from '../src/pitch.tsx';
 import { superAdminRoutes } from '../src/routes.tsx';
+import { Staff } from '../src/staff.tsx';
 import { StatePage } from '../src/state.tsx';
 import { SubDistrictPage } from '../src/sub-district.tsx';
 
@@ -66,7 +72,7 @@ function sessionOf(all: RouteObject[]) {
   return { session, pages };
 }
 
-describe('Super Admin (19-app-super-admin ST-1 to ST-4, D-505, D-537, D-541)', () => {
+describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-547)', () => {
   it('is the super-admin app at its one address', () => {
     expect([APP, APP_NAME, HOST]).toEqual([
       'super-admin',
@@ -75,18 +81,22 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-4, D-505, D-537, D-541)', (
     ]);
   });
 
-  it("calls the staff sign-in and session routes, logs' client errors, the areas and a district's own, all open to Super Admin", () => {
+  it("calls the staff sign-in and session routes, logs' client errors, the areas, a district's own and the staff, all open to Super Admin", () => {
     expect(Object.keys(SUPER_ADMIN_ROUTES).sort()).toEqual(
       [
-        ...Object.keys(STAFF_AUTH_ROUTES),
-        ...Object.keys(AREA_ROUTES),
+        // The places are of the areas and of the staff both.
+        ...new Set(
+          [STAFF_AUTH_ROUTES, AREA_ROUTES, STAFF_ROUTES].flatMap((part) => Object.keys(part)),
+        ),
         'clientErrors',
         'deliveryDistrict',
+        'districtStaff',
         'districtSwitch',
         'legal',
         'legalAdd',
         'legalChange',
         'legalRemove',
+        'stateStaff',
         'warehouseSave',
       ].sort(),
     );
@@ -109,10 +119,11 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-4, D-505, D-537, D-541)', (
     expect(typeof elsewhere.signInPassword).toBe('function');
   });
 
-  it('the nav has the district, the state for whoever answers for a whole one, and Security (D-537, D-541)', () => {
+  it('the nav has the district, the state for whoever answers for a whole one, the staff for whoever appoints, and Security', () => {
     expect(NAV.map((item) => [item.label, item.href, item.permission])).toEqual([
       ['District', '/', logisticsPermissions.areaRead.name],
       ['State', '/states', logisticsPermissions.legalManage.name],
+      ['Staff', '/staff', identityPermissions.staffRead.name],
       ['Security', STAFF_AUTH_PATHS.security, undefined],
     ]);
   });
@@ -126,6 +137,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-4, D-505, D-537, D-541)', (
       screen.getByRole('heading', { level: 3, name: 'Turning a place off' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'State' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Staff' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/Ask the Master to reset your authenticator/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -183,6 +195,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-4, D-505, D-537, D-541)', (
       SubDistrictPage,
       ChooseState,
       StatePage,
+      Staff,
       SuperAdminHelp,
       Credits,
     ]);

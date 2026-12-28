@@ -1,4 +1,5 @@
 import { Choices, ReadProblem } from '@beautinique/frontend-app-shell';
+import { isReadAgain, NextPageProblem, useFocusAfterChange } from '@beautinique/frontend-areas';
 import { useCan, usePermissions } from '@beautinique/frontend-authz';
 import {
   Badge,
@@ -16,10 +17,8 @@ import { useSearchParams } from 'react-router';
 
 import { AlertDeviceCard } from './alert-device.tsx';
 import { BOXES, SEVERITY_TONES, boxRoutes, inboxHref, type Box, type InboxItem } from './boxes.ts';
-import { useFocusAfterChange } from './focus.ts';
 import { at, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
-import { isReadAgain, NextPageProblem } from './next-page.tsx';
 
 // The Inbox (D-508 rule 4): the owner's Ops and Security boxes as tabs, each "All" or "Open", both
 // in the address (DS-5.6). A row opens its detail in a side sheet and is read from then on.

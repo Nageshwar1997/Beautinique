@@ -1,3 +1,4 @@
+import type { Grant } from '@beautinique/backend-server-kit';
 import { describe, expect, it } from 'vitest';
 
 import type { AreaScope } from '../src/grant-records.ts';
@@ -68,12 +69,125 @@ describe('the places of the staff (D-545)', () => {
     expect((await failing)(subDistrict(4185))).toEqual({
       view: { level: 'subDistrict', code: 4185, name: '4185', within: '' },
       area: { subDistrict: '4185' },
+      found: false,
     });
+    // For a decision it is no answer: the question fails.
+    await expect(staffPlaces.areaOf(subDistrict(4185), CALL)).rejects.toThrow(
+      'logistics does not answer',
+    );
     expect(logged).toEqual([
       {
         fields: { err: expect.any(Error) as unknown, requestId: 'test-places' },
         message: 'The names of the staff’s places could not be read: their codes are shown.',
       },
     ]);
+  });
+});
+
+describe('the staff of an appointer’s own area (D-547 rule 1)', () => {
+  type Level = 'state' | 'district' | 'subDistrict';
+  const grant = (role: string, type: Level | 'global', id?: number): Grant => ({
+    role,
+    permission: 'identity.staff.read',
+    scope: { type, ...(id === undefined ? {} : { id: String(id) }) },
+  });
+  /** A logistics with two places of the level inside each place asked for: its code and 1, and 2. */
+  function inside() {
+    const asked: { level: string; within: { level: string; code: number }[] }[] = [];
+    const logistics = {
+      placesInside: (question: (typeof asked)[number]) => {
+        asked.push(question);
+        return Promise.resolve(
+          question.within.flatMap(({ code }) =>
+            [1, 2].map((one) => ({
+              level: question.level,
+              code: code * 10 + one,
+              name: `Place ${String(code * 10 + one)}`,
+              within: '',
+              retired: one === 2,
+              area: { state: '27' },
+              on: one === 1,
+            })),
+          ),
+        );
+      },
+    } as unknown as LogisticsClient;
+    const none = () => undefined;
+    const logger = { info: none, warn: none, error: none };
+    return { asked, staffPlaces: createStaffPlaces(logistics, logger) };
+  }
+  const seen = (role: string, type: Level | 'global', id?: number) => ({
+    role,
+    scope: { type, ...(id === undefined ? {} : { id: String(id) }) },
+  });
+
+  it('Master sees everyone, and logistics is not asked', async () => {
+    const { asked, staffPlaces } = inside();
+    const grants = [grant('stateAdmin', 'state', 27), grant('master', 'global')];
+    expect(await staffPlaces.ownStaff(grants, CALL)).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+
+  it('a State Admin sees Super Admins and their sub-roles in the districts of the state, and no other', async () => {
+    const { asked, staffPlaces } = inside();
+    const own = await staffPlaces.ownStaff(
+      [grant('stateAdmin', 'state', 27), grant('stateAdmin', 'state', 24)],
+      CALL,
+    );
+    expect(asked).toEqual([
+      {
+        level: 'district',
+        within: [
+          { level: 'state', code: 27 },
+          { level: 'state', code: 24 },
+        ],
+      },
+    ]);
+    expect(own?.scopes).toEqual(
+      ['271', '272', '241', '242'].map((id) => ({ type: 'district', id })),
+    );
+    expect(own?.sees(seen('superAdmin', 'district', 271))).toBe(true);
+    // A retired district is one still: somebody may have a role there.
+    expect(own?.sees(seen('superAdmin', 'district', 242))).toBe(true);
+    expect(own?.sees(seen('superAdmin0123456789abcdef01234567', 'district', 271))).toBe(true);
+    expect(own?.sees(seen('superAdmin', 'district', 273))).toBe(false);
+    // The same code at another level is another place, and another role is not theirs to see.
+    expect(own?.sees(seen('superAdmin', 'subDistrict', 271))).toBe(false);
+    expect(own?.sees(seen('admin', 'district', 271))).toBe(false);
+    expect(own?.sees(seen('master', 'global'))).toBe(false);
+  });
+
+  it('a Super Admin sees Admins in the sub-districts; one who appoints nobody sees nobody', async () => {
+    const { asked, staffPlaces } = inside();
+    const own = await staffPlaces.ownStaff([grant('superAdmin', 'district', 490)], CALL);
+    expect(asked).toEqual([{ level: 'subDistrict', within: [{ level: 'district', code: 490 }] }]);
+    expect(own?.sees(seen('admin', 'subDistrict', 4901))).toBe(true);
+    expect(own?.sees(seen('superAdmin', 'district', 490))).toBe(false);
+    asked.length = 0;
+    for (const role of ['admin', 'superAdmin0123456789abcdef01234567', 'zoneAdmin']) {
+      const nobody = await staffPlaces.ownStaff([grant(role, 'district', 490)], CALL);
+      expect(nobody?.scopes, role).toEqual([]);
+      expect(nobody?.sees(seen('admin', 'subDistrict', 4901)), role).toBe(false);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it('the places inside others: a question for every 200, each with its own switch', async () => {
+    const { asked, staffPlaces } = inside();
+    const within = Array.from({ length: PLACES_ASKED + 1 }, (_, index) => ({
+      type: 'district' as const,
+      id: String(index + 1),
+    }));
+    const found = await staffPlaces.inside('subDistrict', within, CALL);
+    expect(asked.map((one) => one.within.length)).toEqual([200, 1]);
+    expect(found).toHaveLength(402);
+    expect(found[1]).toEqual({
+      view: { level: 'subDistrict', code: 12, name: 'Place 12', within: '' },
+      area: { state: '27' },
+      found: true,
+      scope: { type: 'subDistrict', id: '12' },
+      retired: true,
+      on: false,
+    });
   });
 });

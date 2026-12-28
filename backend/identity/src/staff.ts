@@ -24,9 +24,9 @@ import { appendAudit, type AuditRecord, type ChangeContext } from './audit-trail
 import type { NotifyClient } from './authenticator-flows.ts';
 import { grantExists, subRoleDeleted } from './errors.ts';
 import type { AreaGrantRecord, AreaScope, GrantRecord, PlaceRole } from './grant-records.ts';
-import { appointingGrant, endOf, lastDayOf, type Grants } from './grants.ts';
+import { appointingGrant, endOf, lastDayOf, type AreaOf, type Grants } from './grants.ts';
 import { endSessionsOf, type Sessions } from './sessions.ts';
-import type { AreaOf, PlaceView, StaffPlaces } from './staff-places.ts';
+import type { PlaceView, StaffPlaces } from './staff-places.ts';
 import type { SubRoleOf, SubRoles } from './sub-roles.ts';
 
 /** The staff accounts of one page. */
@@ -35,6 +35,8 @@ export const STAFF_PAGE = 50;
 /** Who gives, changes or takes away a role, as the route's permission check knows them. */
 export interface Appointer {
   accountId: string;
+  /** Their grants that hold the permission of the change: whose staff they see (`ownStaff`). */
+  grants: readonly Grant[];
   /** The grants that reach a place; a 404 when none does (SR-033). */
   reach: (area: AreaOf) => readonly Grant[];
   /** What the change's audit entry says of them, with the grant that let them. */
@@ -60,6 +62,8 @@ export interface StaffMemberView {
   you: boolean;
   joinedAt: string;
   grants: StaffGrantView[];
+  /** It has a place now that the reader does not see: never which (D-547 rule 1). */
+  elsewhere: boolean;
 }
 
 export interface StaffListQuery {
@@ -91,14 +95,19 @@ export interface HeldRole {
   accountId: string;
   grantId: string;
 }
-/** Who reads the list, and in which request. */
+/** Who reads the list, with their grants that let them, and in which request. */
 export interface StaffReader {
   accountId: string;
+  grants: readonly Grant[];
   call: CallContext;
 }
 
 export interface Staff {
-  /** The staff accounts with their role and places, the newest first, a page at a time. */
+  /**
+   * The staff accounts with their role and places, the newest first, a page at a time: everyone for
+   * Master, and for a State Admin or a Super Admin those who have, or had, a role that they give in
+   * a place of their own area, with the places there alone (D-547 rule 1).
+   */
   list(
     query: StaffListQuery,
     reader: StaffReader,
@@ -165,9 +174,10 @@ const isArea = (grant: GrantRecord): grant is AreaGrantRecord => grant.scope.typ
 /**
  * The staff and their roles in places (TASK 08 §3.17, D-545). A change asks three things in turn: is
  * the place inside the caller's own area (404), does a role of theirs appoint this one, and is the
- * account another than their own (403, SR-037). Each change writes its audit event in its
- * transaction, and the session cache hears of it once it has committed, so the next call of the
- * account has its new roles.
+ * account another than their own (403, SR-037). One more place goes only to an account that the
+ * caller sees in the list (404): the others are Master's to place (D-547 rule 1). Each change writes
+ * its audit event in its transaction, and the session cache hears of it once it has committed, so the
+ * next call of the account has its new roles.
  */
 export function createStaff(deps: StaffDeps): Staff {
   const { client, db, clock, accounts, grants, sessions, places, subRoles, outbox } = deps;
@@ -218,10 +228,24 @@ export function createStaff(deps: StaffDeps): Staff {
   }
 
   return Object.freeze({
-    async list({ role, find, cursor }: StaffListQuery, { accountId: reader, call }: StaffReader) {
+    async list({ role, find, cursor }: StaffListQuery, reader: StaffReader) {
+      const { call } = reader;
+      const own = await places.ownStaff(reader.grants, call);
+      const amongOwn = async ({ scopes, sees }: NonNullable<typeof own>) => [
+        ...new Set(
+          (await grants.inPlaces(scopes))
+            .filter((grant) => sees(grant) && (role === undefined || grant.role === role))
+            .map((grant) => grant.accountId),
+        ),
+      ];
       const found: AccountRecord[] = await accounts.staff({
         find,
-        among: role === undefined ? undefined : await grants.accountsOf(role),
+        among:
+          own !== undefined
+            ? await amongOwn(own)
+            : role === undefined
+              ? undefined
+              : await grants.accountsOf(role),
         before: cursor,
         limit: STAFF_PAGE + 1,
       });
@@ -229,10 +253,12 @@ export function createStaff(deps: StaffDeps): Staff {
       const all = await grants.ofAccounts(page.map((account) => account._id.toHexString()));
       const now = all.filter((grant) => grants.isNow(grant));
       const allOf = Map.groupBy(all, (grant) => grant.accountId);
+      const seen = own === undefined ? now : now.filter(own.sees);
       const nowOf = Map.groupBy(now, (grant) => grant.accountId);
+      const seenOf = Map.groupBy(seen, (grant) => grant.accountId);
       const [placeOf, subRoleOf] = await Promise.all([
         places.known(
-          now.filter(isArea).map((grant) => grant.scope),
+          seen.filter(isArea).map((grant) => grant.scope),
           call,
         ),
         subRoles.among(all.map((grant) => grant.role)),
@@ -243,17 +269,19 @@ export function createStaff(deps: StaffDeps): Staff {
           const accountId = account._id.toHexString();
           const itsRole = roleOf(allOf.get(accountId));
           const isSub = isSubRoleId(itsRole);
+          const shown = seenOf.get(accountId) ?? [];
           return {
             accountId,
             name: account.name ?? null,
             email: account.emailNorm,
             role: isSub ? null : itsRole,
             subRole: isSub ? subRoleOf(itsRole) : null,
-            you: accountId === reader,
+            you: accountId === reader.accountId,
             joinedAt: account.createdAt.toISOString(),
-            grants: (nowOf.get(accountId) ?? []).map((grant) =>
+            grants: shown.map((grant) =>
               viewOf(grant, isArea(grant) ? placeOf(grant.scope).view : null),
             ),
+            elsewhere: (nowOf.get(accountId)?.length ?? 0) > shown.length,
           };
         }),
         next: last?._id.toHexString() ?? null,
@@ -263,7 +291,8 @@ export function createStaff(deps: StaffDeps): Staff {
     async give({ accountId, placeCode, lastDay }: GiveRole, by: Appointer) {
       checkLastDay(lastDay, clock.now());
       const account = await accounts.byId(accountId);
-      const role = roleOf(await grants.ofAccounts([accountId]));
+      const its = await grants.ofAccounts([accountId]);
+      const role = roleOf(its);
       if (account?.family !== 'staff' || account.status !== 'active' || role === null) {
         throw notFound();
       }
@@ -271,6 +300,8 @@ export function createStaff(deps: StaffDeps): Staff {
       if (role === 'master') throw forbidden();
       const place = await places.forRole(baseRoleOf(role), placeCode, by.call);
       const context = by.contextWith(mayAppoint(by, accountId, role, place.area));
+      const own = await places.ownStaff(by.grants, by.call);
+      if (own !== undefined && !its.some(own.sees)) throw notFound();
       const roleText = await textOf(role);
       // The same place given twice at once: the database lets one of them in, and the other runs again
       // and finds its record.

@@ -71,11 +71,15 @@ export const MULSHI = 4186;
 export const GUJARAT = 24;
 export const SURAT = 459;
 export const CHORYASI = 3990;
+export const NASHIK = 487;
+export const NIPHAD = 4160;
 export const RETIRED = 4999;
 const PLACES = [
   place('state', MAHARASHTRA, 'Maharashtra', '', []),
   place('state', GUJARAT, 'Gujarat', '', []),
   place('district', PUNE, 'Pune', 'Maharashtra', [MAHARASHTRA]),
+  place('district', NASHIK, 'Nashik', 'Maharashtra', [MAHARASHTRA]),
+  place('subDistrict', NIPHAD, 'Niphad', 'Nashik, Maharashtra', [MAHARASHTRA, NASHIK]),
   place('district', SURAT, 'Surat', 'Gujarat', [GUJARAT]),
   place('subDistrict', HAVELI, 'Haveli', 'Pune, Maharashtra', [MAHARASHTRA, PUNE]),
   place('subDistrict', MULSHI, 'Mulshi', 'Pune, Maharashtra', [MAHARASHTRA, PUNE]),
@@ -137,6 +141,8 @@ export function staffBench(name: string) {
   let meanwhile: (() => Promise<unknown>) | undefined;
   /** What does not answer now. */
   const down = { codes: false, security: false, alerts: false, logistics: false };
+  /** The places whose own switch is on. */
+  const switchedOn = new Set<number>();
   const actors = new Map<string, Actor>();
   let admin: MongoClient;
   /** The service's own client: a transaction of its parts is a session of it. */
@@ -193,6 +199,24 @@ export function staffBench(name: string) {
           await happens?.();
           return PLACES.filter((one) =>
             places.some(({ level, code }) => one.level === level && one.code === code),
+          );
+        },
+        placesInside: ({
+          level,
+          within,
+        }: {
+          level: string;
+          within: { level: string; code: number }[];
+        }) => {
+          if (down.logistics) return Promise.reject(new Error('logistics does not answer'));
+          return Promise.resolve(
+            PLACES.filter(
+              ({ level: its, area }) =>
+                its === level &&
+                within.some(
+                  (above) => area[above.level as keyof typeof area] === String(above.code),
+                ),
+            ).map((one) => ({ ...one, on: switchedOn.has(one.code) })),
           );
         },
       }),
@@ -397,6 +421,7 @@ export function staffBench(name: string) {
     Object.assign(down, { codes: false, security: false, alerts: false, logistics: false });
     for (const list of [codes, emails, alerts, logged, asked, requestIds]) list.length = 0;
     meanwhile = undefined;
+    switchedOn.clear();
     actors.clear();
     clock.set(START);
     for (const each of [
@@ -441,6 +466,7 @@ export function staffBench(name: string) {
     asked,
     requestIds,
     down,
+    switchedOn,
     clients,
     dbName,
     context,

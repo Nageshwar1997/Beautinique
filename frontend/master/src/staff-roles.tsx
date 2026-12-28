@@ -1,8 +1,10 @@
 import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
 import {
+  ConfirmDialog,
   formatCount,
   LoadNewValues,
+  useFocusAfterChange,
   useOpened,
   useSubmitChange,
 } from '@beautinique/frontend-areas';
@@ -27,6 +29,7 @@ import {
   useZodForm,
 } from '@beautinique/frontend-forms';
 import { PlusIcon } from '@beautinique/frontend-icons';
+import { ROLE_NAMES, underRole, useReadPageAgain } from '@beautinique/frontend-staff';
 import {
   AREA_ROLES,
   identityPermissions,
@@ -41,15 +44,15 @@ import { useEffect, useState, type RefObject } from 'react';
 import { useWatch, type Control } from 'react-hook-form';
 import { array, boolean, enum as enumOf, strictObject, string, type output } from 'zod';
 
-import { ConfirmDialog } from './confirm-dialog.tsx';
-import { useFocusAfterChange } from './focus.ts';
+import type { MasterClient } from './client.ts';
 import { useMasterClient } from './master.tsx';
-import { ROLE_NAMES, underRole } from './role-names.ts';
-import { useReadPageAgain, type SubRole, type SubRoles } from './staff-parts.tsx';
 
 // The Staff page's roles (D-017, D-546): Master makes a role under a role of an area, with a part of
 // its work, and gives it by an invite. The server says what may be chosen, and refuses the rest
 // (SR-037).
+
+type SubRoles = Awaited<ReturnType<MasterClient['subRoles']>>;
+type SubRole = SubRoles['subRoles'][number];
 
 /** What a person of the role does, in the words of the pages of their app. */
 const WORK: Readonly<Record<string, { label: string; description: string }>> = Object.freeze({

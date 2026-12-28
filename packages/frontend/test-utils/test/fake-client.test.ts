@@ -6,7 +6,7 @@ const ROUTES = { list: { id: 'demo.item.list' }, save: { id: 'demo.item.save' } 
 
 /** What the tests call of the client's shape. */
 interface Method {
-  (input?: unknown): Promise<unknown>;
+  (input?: unknown, options?: { background?: boolean }): Promise<unknown>;
   route: { id: string };
   routeKey: unknown[];
   key: (input?: unknown) => unknown[];
@@ -40,6 +40,16 @@ describe('the fake API client', () => {
     expect(await query.queryFn()).toBe('first');
     fake.reply('list', () => 'second');
     expect(await query.queryFn()).toBe('second');
+  });
+
+  it("tells a read behind the page from the person's own act (SR-094)", async () => {
+    const fake = fakeApiClient(ROUTES, { list: () => 'a page' });
+    const { list } = clientOf(fake);
+    await list(undefined, { background: true });
+    await list();
+    // What a mutation's function is given besides its input is not an option of the call.
+    await list.mutation().mutationFn(undefined, { background: true });
+    expect(fake.inBackground('list')).toEqual([true, false, false]);
   });
 
   it('says which route has no answer', async () => {

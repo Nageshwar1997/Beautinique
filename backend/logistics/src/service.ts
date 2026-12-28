@@ -42,7 +42,7 @@ import { createLegal, type Legal } from './legal.ts';
 import type { LogisticsLogger } from './logger.ts';
 import { createOpenWork, type OpenWorkSource } from './open-work.ts';
 import { createPincodes, pincodeStatesMigration, type Pincodes } from './pincodes.ts';
-import { namedPlaces } from './place-names.ts';
+import { namedPlaces, placesInside } from './place-names.ts';
 import { logisticsRegistrations } from './routes.ts';
 import { createWaitlist, type Waitlist } from './waitlist.ts';
 
@@ -213,6 +213,7 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
       // Its answer to identity: the places of the staff's roles (D-545).
       bindFacade(logisticsFacade, {
         placesOf: ({ places }) => namedPlaces(db, places),
+        placesInside: (asked) => placesInside(db, asked),
       }),
       // Its part of the owner's ops page, which only the gateway asks for (D-508).
       bindFacade(

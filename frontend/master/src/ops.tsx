@@ -1,5 +1,6 @@
 import { NO_WORD_KINDS, outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { ReadProblem } from '@beautinique/frontend-app-shell';
+import { useFocusAfterChange } from '@beautinique/frontend-areas';
 import { useStaffAuth, useStaffSession } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
@@ -42,7 +43,6 @@ import { strictObject, string } from 'zod';
 
 import { BOXES, boxRoutes, inboxHref, type InboxItem } from './boxes.ts';
 import type { MasterClient } from './client.ts';
-import { useFocusAfterChange } from './focus.ts';
 import { at, day, daysBetween, serviceName } from './format.ts';
 import { AlertRow } from './inbox.tsx';
 import { useMasterClient } from './master.tsx';

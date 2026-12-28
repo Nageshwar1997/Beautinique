@@ -215,7 +215,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
 
   /** A setup token's two steps: the secret, then the password and the first code. */
   async function setUp(token: string, password = PHRASE, app: App = 'master') {
-    const started = await call('POST', '/setup/authenticator', { body: { token } });
+    const started = await call('POST', '/setup/authenticator', { body: { token, app } });
     expect(started.status).toBe(200);
     const secret = started.json?.['secret'] as string;
     const finished = await call('POST', '/setup/finish', {
@@ -392,7 +392,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     await auditTakesEvery();
 
     // The token works once.
-    const again = await call('POST', '/setup/authenticator', { body: { token } });
+    const again = await call('POST', '/setup/authenticator', { body: { token, app: 'master' } });
     expect(again.status).toBe(400);
     expect(codeOf(again)).toBe('IDENTITY_SETUP_INVALID');
   });
@@ -411,7 +411,9 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       ip: null,
       browser: null,
     });
-    const started = await call('POST', '/setup/authenticator', { body: { token: issued.token } });
+    const started = await call('POST', '/setup/authenticator', {
+      body: { token: issued.token, app: 'master' },
+    });
     const secret = started.json?.['secret'] as string;
     const wrong = codeNow(secret) === '000000' ? '111111' : '000000';
     for (let tries = 0; tries < 5; tries += 1) {
@@ -425,7 +427,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     });
     expect(codeOf(right)).toBe('IDENTITY_SETUP_INVALID');
     const unknown = await call('POST', '/setup/authenticator', {
-      body: { token: 'A'.repeat(43) },
+      body: { token: 'A'.repeat(43), app: 'master' },
     });
     expect(unknown.status).toBe(400);
     expect(codeOf(unknown)).toBe('IDENTITY_SETUP_INVALID');
@@ -1012,7 +1014,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     // The setup after Master's reset of the authenticator: the same.
     await lockOut(person);
     const { token } = await issueSetupToken(db(), clock, person.accountId, 'authenticatorReset');
-    const started = await call('POST', '/setup/authenticator', { body: { token } });
+    const started = await call('POST', '/setup/authenticator', { body: { token, app: 'master' } });
     const secret = started.json?.['secret'] as string;
     const finish = async (code: string) =>
       (
@@ -1664,7 +1666,9 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
   test('the guards: a step that lost its race, or whose account closed in between, changes nothing', async () => {
     const laptop = { actor: null, requestId: 'test-guards', ip: null, browser: null };
     // A setup code is 43 characters of base64url: anything else is the same 400 as a spent one.
-    const shape = await call('POST', '/setup/authenticator', { body: { token: 'not a token' } });
+    const shape = await call('POST', '/setup/authenticator', {
+      body: { token: 'not a token', app: 'master' },
+    });
     expect(codeOf(shape)).toBe('IDENTITY_SETUP_INVALID');
 
     const uma = await service.accounts.create({
@@ -1682,7 +1686,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       call('POST', '/setup/finish', { body: { token, password: PHRASE, code, app: 'admin' } });
     // A finish before its start has no secret to check the code with.
     expect(codeOf(await finish('000000'))).toBe('IDENTITY_SETUP_INVALID');
-    const started = await call('POST', '/setup/authenticator', { body: { token } });
+    const started = await call('POST', '/setup/authenticator', { body: { token, app: 'master' } });
     const secret = started.json?.['secret'] as string;
     // Two finishes at once: one spends the token, the other writes nothing.
     const finished = await Promise.all([finish(codeNow(secret)), finish(codeNow(secret))]);

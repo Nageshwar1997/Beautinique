@@ -1,19 +1,7 @@
 import { Button, Dialog } from '@beautinique/frontend-components';
 import type { ReactNode, RefObject } from 'react';
 
-/** A yes-or-no dialog of a page (DS-6.12): the action waits for its answer and closes after it. */
-export function ConfirmDialog({
-  title,
-  isOpen,
-  focusAfter,
-  isPending,
-  confirm,
-  dismiss = 'Cancel',
-  destructive,
-  onConfirm,
-  onClose,
-  children,
-}: {
+export interface ConfirmDialogProps {
   title: string;
   isOpen: boolean;
   /** Where the focus goes when the button that opened it has gone (DS-8.4). */
@@ -26,7 +14,21 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
   children: ReactNode;
-}) {
+}
+
+/** A yes-or-no dialog of a page (DS-6.12): the action waits for its answer and closes after it. */
+export function ConfirmDialog({
+  title,
+  isOpen,
+  focusAfter,
+  isPending,
+  confirm,
+  dismiss = 'Cancel',
+  destructive,
+  onConfirm,
+  onClose,
+  children,
+}: ConfirmDialogProps) {
   return (
     <Dialog
       role="alertdialog"

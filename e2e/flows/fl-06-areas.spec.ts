@@ -457,7 +457,7 @@ test("AC-SUPER_ADMIN-1: Super Admin's district (D-537): its warehouse, a sub-dis
   await expect(rows.filter({ hasText: 'Mulshi' })).toContainText('No hub yet');
   const haveli = rows.filter({ hasText: 'Haveli' });
   await expect(haveli).toContainText('1 pincode needs a look');
-  await haveli.getByRole('link', { name: 'Haveli' }).click();
+  await haveli.getByRole('link', { name: 'Haveli', exact: true }).click();
   await expect(page).toHaveURL('/sub-districts/4185');
 
   // The page its Admin has (D-537 rule 3): the hub read only, the look and the switch here too.

@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.50 (2026-12-27). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.51 (2026-12-28). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -95,20 +95,14 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 ### Staff: log, unki jagah aur invites
 
-- **Kab kaam aata hai:** kisi ko State Admin, Super Admin ya Admin banana, uski jagah ya aakhri din badalna, ya kaam chhodne pe hatana (`/staff`, nav me "Staff"). Teen tabs: "People", "Invites" aur "Roles".
-- **Naya insaan jodna:**
-  1. "Access" ke "Allowlist" pe uska email jodein. Bina iske invite nahi jaata.
-  2. "Staff" me "Invites": naam, email, role, jagah (State Admin ka state, Super Admin ka district, Admin ka sub-district) aur "Last day" (pehle se 1 saal, isse zyada nahi). "Send the invite", phir authenticator ka code.
-  3. Code seedha uske email pe jaata hai, 72 ghante chalta hai aur sirf uske role ki app me. Aapko code kabhi nahi dikhta.
-  4. Invite ka card: "Waiting" (intezaar), "Email not sent" (email nahi gaya) ya "Code ended" (samay nikal gaya). "Send again" naya code bhejta hai aur purana band ho jaata hai (server ka jawab na aaye to app list dobara padh ke batati hai ki naya code gaya ya nahi); "Cancel" invite hata deta hai.
-  5. Usne account bana liya to invite list se hat jaata hai aur wo "People" me dikhta hai. "Refresh" (gol teer) teeno tabs dobara padhta hai.
-- **Bane hue staff:** "People" me har insaan ka card: naam, email, role, har jagah aur uska aakhri din; 30 din ya kam bache ho to "Ends soon". Upar role se chhantein, ya "Name or email" se dhoondhein.
-  - "Give a place": usi role me ek aur jagah. Ek account ka role nahi badalta; doosre role ke liye naya email aur naya invite.
-  - "Change the last day": aaj se 1 saal ke andar.
-  - "Take away": turant asar. Aakhri jagah hate to wo sab jagah se sign out, aur jagah milne tak sign-in nahi.
-  - "Reset the authenticator": phone kho gaya aur recovery code bhi nahi. Setup token ek hi baar dikhta hai: khud us insaan ko dein, phir "I gave it to them". Token dikhte hue page chhodenge to app pehle poochhti hai. Token nahi aaya to dobara reset karein.
-- **Dhyaan rahe:** apne account pe yahan koi button nahi; aapka role laptop ke command se hi badhta hai. Ek jagah pe kai log ho sakte hain. Har naye role pe aur role khatam hone se 30 din pehle Inbox me alert. Har badlav Audit me: `identity.grant.*` aur `identity.invite.*`, email ke bina.
-- **Niyam:** D-545, SR-025, SR-037, D-200.
+- **Kab kaam aata hai:** kisi ko State Admin, Super Admin ya Admin banana, uski jagah ya aakhri din badalna, ya kaam chhodne pe hatana. Kadam: [COMMON.md](../COMMON.md#staff-log-jagah-aur-invites).
+- **Aapka farak:**
+  - Teen tabs: "People", "Invites" aur "Roles". Aapko har staff dikhta hai, aur aap teeno role de sakte hain: State Admin ka state, Super Admin ka district, Admin ka sub-district.
+  - Naye email ko pehle "Access" ke "Allowlist" pe jodein. State Admin ya Super Admin invite karein aur email list me na ho to unhe "Ask the Master to add it." dikhta hai: wo aapse kahenge.
+  - "Reset the authenticator" sirf aapke paas: phone kho gaya aur recovery code bhi nahi. Setup token ek hi baar dikhta hai: khud us insaan ko dein, phir "I gave it to them". Token dikhte hue page chhodenge to app pehle poochhti hai. Token nahi aaya to dobara reset karein.
+  - State Admin aur Super Admin ke bheje invites bhi yahan dikhte hain. Kisi ki jagah hatayi aur uska bheja invite "Stopped" ho gaya: "Send again" se aap bhejein, ya "Cancel".
+- **Dhyaan rahe:** aapka apna role laptop ke command se hi badhta hai. Har naye role pe aur role khatam hone se 30 din pehle Inbox me alert. Audit me `identity.grant.*` aur `identity.invite.*`.
+- **Niyam:** D-545, D-547, SR-025, SR-037, D-200.
 
 ### Staff: apne banaye roles
 
@@ -256,3 +250,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.35 se v1.1.46 | 2026-12-25 | Areas: staff list ka form khula ho aur list badal jaaye to kya karein. Locations: import me pincode ka state badle to waitlist ke log bhi saath. Audit: "Some days are not whole" kharab record ke din pe bhi. Locations: apply ka jawab kho jaye to kya karein. Audit: request id aakhri 45 din me, purani ke liye "Custom". Request logs: "Nothing in the part searched so far." pe "Load more". Audit: security events me staff ka har sign-in. Apne aap "Resolved" hone wale alerts me audit ke do. Locations: data wala primary badle to "Needs a look" wapas. Locations: galat file chunne pe khula import aur uska "Apply" wahin. Inbox: device ko gambhirta 1 aur 2 dono ke alert. Audit: "Action" aur "Kind" ka poora naam. |
 | v1.1.47 se v1.1.48 | 2026-12-26 | Naya hissa "Staff": invite, jagah, aakhri din, hatana aur authenticator reset (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | v1.1.49 se v1.1.50 | 2026-12-27 | Staff: invite se account ban jaane pe kya dikhta hai, aur "Refresh" dono tabs ka. Naya hissa "Staff: apne banaye roles" (D-546). |
+| v1.1.51 | 2026-12-28 | Staff ke saajhe kadam [COMMON.md](../COMMON.md) me, yahan sirf Master ka farak; State Admin aur Super Admin ke bheje invites (D-547). |

@@ -1,6 +1,6 @@
 # TESTING: Super Admin app
 
-> **Status:** v1.1.17 (2026-12-28). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.18 (2026-12-28). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -32,13 +32,17 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 | "Delivery" card (D-538 niyam 1)                                             | `/districts/<code>` pe "Warehouse" ke neeche aur sub-district ke page pe: abhi ke order ka din, chhe settings, har value kahan se aayi; koi button nahi; Master me district ki apni fee dene ke baad "Refresh" pe "Set here"                                                                                                                                                                                                                                                                                                                                                                               | R1      | Test ke liye taiyar |
 | Sub-districts ki nigrani (D-022, D-537 niyam 2 aur 4)                       | "Sub-districts" ki list: switch, live, "Still needs" me har kami ("Delivery Partner 1/2" jaisi) aur "Last change" ("You" ya "an account"); "Falls short" ki ginti aur filter; phone pe cards; naam pe click se sub-district                                                                                                                                                                                                                                                                                                                                                                                | R1      | Test ke liye taiyar |
 | Sub-district ka page (D-537 niyam 3)                                        | `/sub-districts/<code>`: hub padhne ke liye, "Edit" aur "Set up the hub" nahi; switch, "Looks right", "Look again", "Change" ("Another sub-district" ke saath) aur "Map here" Admin app jaise ([ADMIN.md](ADMIN.md)); upar district ke naam se wapas                                                                                                                                                                                                                                                                                                                                                       | R1      | Test ke liye taiyar |
+| Staff: State Admin, Super Admin ko invite kare (D-547, AC-MASTER-6) | State Admin ke apne account se: sidebar me "Staff"; "Role" me sirf Super Admin (aur uske neeche ke banaye roles), jagah me sirf apne state ke districts. Allowlist se bahar ka email pe field pe "Ask the Master to add it.", form bhara rahe; Master ke jodne ke baad "Send the invite" aur code. Card "Waiting"; us email pe code; `/setup` pe account; wo sirf apna district dekhe. State Admin ke "People" me Admins ya doosre state ka koi nahi | R1 | Test ke liye taiyar |
+| Staff: Super Admin, Admin ko invite kare (D-547, AC-MASTER-6) | Super Admin ke apne account se: district ke page pe sub-district ki row me "No Admin" ke saath "Invite", form me role aur sub-district pehle se; invite, code, Admin app me account; phir row me naam aur "Since ...". "Give a place" (doosra sub-district), "Change the last day" (30 din ke andar ho to "Ends soon"), "Take away": doosre browser me us Admin ka agla kaam sign-in pe. "Reset the authenticator" ka button nahi | R1 | Test ke liye taiyar |
+| Hataye gaye staff ka purana invite (D-547 niyam 4) | Super Admin ek Admin ko invite kare, code use na ho; State Admin ya Master us Super Admin ki jagah hataye: Master ke "Invites" me card "Stopped", aur purane code pe "This code no longer works. Ask for a new one."; Master ke "Send again" ke baad naya code chale | R1 | Test ke liye taiyar |
+| Escalations aur "Super Admins" ka column (D-541 niyam 7, D-547 niyam 3) | State ke page pe "Super Admins" column (naam, "Since ...", ya "No Super Admin" aur "Invite"); "Escalations" tab ginti ke saath: district bina Super Admin ke, chalu sub-district bina Admin ke, 30 din me khatam hone wala role; har row ki link sahi page pe; Super Admin bante hi (ya "Refresh" ke baad) uski row gayab. Super Admin ke neeche ke banaye role wale ko na "Staff", na ye columns. 350 px se 1920 px, dark theme | R1 | Test ke liye taiyar |
 
 Har flow ke "Fail ho to" wale raaste bhi [FLOWS.md](../FLOWS.md) me hain; har round me kam se kam ek galat raasta bhi dekhna.
 
 ## 3. Is app ki khaas baatein
 
 - Apne district ya state ke bahar ki cheez pe 404 (AC-SUPER_ADMIN-2).
-- State Admin: districts aur Super Admins ki nigrani aur appointment; state ka switch Master ke paas (D-426).
+- State Admin: districts aur Super Admins ki nigrani aur appointment (D-547); state ka switch Master ke paas (D-426).
 
 ## 4. Record
 
@@ -67,4 +71,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | v1.1.11 | 2026-12-25 | Warehouse ke form ke upar galtiyon ki list. |
 | v1.1.12 se v1.1.14 | 2026-12-26 | Release #247 pe live ka round (record §4). Owner ka apna round: kanooni checklist aur "Turn off" ka dialog Pass. Super Admin aur State Admin ke apne account ki row (D-545). |
 | v1.1.15 se v1.1.16 | 2026-12-27 | Release #249 pe live ka round: padhne wale hisse, aur invite se bane Super Admin aur State Admin ki seema (record §4). Sub-role ki row (D-546). |
-| v1.1.17 | 2026-12-28 | Release #252 pe live ka round: Super Admin aur State Admin ke neeche ke banaye role, warehouse aur "Looks right" ka asli save, light theme (record §4). |
+| v1.1.17 se v1.1.18 | 2026-12-28 | Release #252 pe live ka round: Super Admin aur State Admin ke neeche ke banaye role, warehouse aur "Looks right" ka asli save, light theme (record §4). State Admin aur Super Admin ki appointments, hataye gaye staff ka purana invite, aur Escalations ki rows (D-547). |
