@@ -1,8 +1,8 @@
 // Vitest's setup file for component tests (`setupFiles` in vitest.config.ts): jest-dom's matchers,
-// such as `toBeInTheDocument`, an empty document after every test, and the two methods of a modal
-// `<dialog>` that jsdom does not have. jsdom has no top layer either: what is over what, what is
-// inert and where the focus goes are for a real browser. And a wait is over only once React has had
-// its next turn.
+// such as `toBeInTheDocument`, an empty document after every test, and what jsdom does not have: the
+// two methods of a modal `<dialog>`, and `scrollIntoView()`, which does nothing here. jsdom has no
+// layout and no top layer either: what is in view, what is over what, what is inert and where the
+// focus goes are for a real browser. And a wait is over only once React has had its next turn.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure, getConfig } from '@testing-library/react';
 import { afterEach } from 'vitest';
@@ -17,6 +17,14 @@ if (typeof HTMLDialogElement !== 'undefined' && !('showModal' in HTMLDialogEleme
       this.open = false;
       // As in a browser: told after the call.
       queueMicrotask(() => this.dispatchEvent(new Event('close')));
+    },
+  });
+}
+
+if (typeof Element !== 'undefined' && !('scrollIntoView' in Element.prototype)) {
+  Object.assign(Element.prototype, {
+    scrollIntoView() {
+      // Nothing to scroll.
     },
   });
 }

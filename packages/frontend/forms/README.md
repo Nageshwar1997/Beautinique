@@ -59,7 +59,7 @@ Put a `FormError` in every form: it is the only place that says what belongs to 
 - `SubmitButton`: the `Button` that is pending while the submit runs.
 - The fields, each a control of `@beautinique/frontend-components` with `control` and `name` in place of its value (a `name` the form does not have does not compile): `TextFormField`, `PasswordFormField`, `CodeFormField` (`submitOnComplete`), `CheckboxFormField`, `RadioGroupFormField`, `SelectFormField`, `MultiSelectFormField`, `ComboBoxFormField`, `HierarchyFormField`, `MultiHierarchyFormField`, `ColorFormField`, `DateFormField`, `DateRangeFormField`.
 - `applyServerErrors(form, error)`: puts a server's error (`ServerFormError`: `message`, `requestId?`, `fieldErrors?`) on the form: each field's under its field, the message in `FormError`.
-- `FormError`: the server's message with its "Ref", or a rule of the schema that belongs to no field; read out at once.
+- `FormError`: the server's message with its "Ref", or a rule of the schema that belongs to no field; read out at once, and brought into view when the focus did not go to a wrong field.
 - `ErrorSummary`: for a long form, the list of what is wrong after a submit, each a link to its field.
 - `zodResolver(schema)` and `issuesToErrors(issues)`: the parts under `useZodForm`.
 

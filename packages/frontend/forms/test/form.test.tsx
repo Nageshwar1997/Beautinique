@@ -1,7 +1,7 @@
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { act, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { email, object, string, strictObject } from 'zod';
 
 import {
@@ -207,25 +207,25 @@ describe('Form', () => {
   });
 });
 
-describe('a rule of the whole form', () => {
-  const range = strictObject({ from: string(), to: string() }).refine(
-    ({ from, to }) => from <= to,
-    'The dates do not fit.',
+const range = strictObject({ from: string(), to: string() }).refine(
+  ({ from, to }) => from <= to,
+  'The dates do not fit.',
+);
+
+function Range({ onSubmit, start }: { onSubmit: () => void; start: Record<string, string> }) {
+  const form = useZodForm(range, { defaultValues: start });
+  return (
+    <Form form={form} onSubmit={onSubmit}>
+      <ErrorSummary />
+      <FormError />
+      <TextFormField control={form.control} name="from" label="From" />
+      <TextFormField control={form.control} name="to" label="To" />
+      <SubmitButton>Save</SubmitButton>
+    </Form>
   );
+}
 
-  function Range({ onSubmit, start }: { onSubmit: () => void; start: Record<string, string> }) {
-    const form = useZodForm(range, { defaultValues: start });
-    return (
-      <Form form={form} onSubmit={onSubmit}>
-        <ErrorSummary />
-        <FormError />
-        <TextFormField control={form.control} name="from" label="From" />
-        <TextFormField control={form.control} name="to" label="To" />
-        <SubmitButton>Save</SubmitButton>
-      </Form>
-    );
-  }
-
+describe('a rule of the whole form', () => {
   it('is said above the fields when it stops a submit, and goes with a right one', async () => {
     const onSubmit = vi.fn();
     const { getByRole, getByLabelText, queryByRole, user } = renderUi(
@@ -249,6 +249,80 @@ describe('a rule of the whole form', () => {
     await user.click(getByRole('button', { name: 'Save' }));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(getByRole('alert')).toHaveTextContent('old');
+  });
+});
+
+describe('a message that is out of view (DS-6.11)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.documentElement.removeAttribute('data-motion');
+  });
+
+  /** Sends the form, which the server refuses, and gives what was scrolled to, call by call. */
+  async function refused(serverError: ServerFormError) {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const ui = renderUi(<SignIn onSubmit={vi.fn()} serverError={serverError} />);
+    await ui.user.type(ui.getByRole('textbox', { name: 'Email' }), 'asha@glow.in');
+    await ui.user.type(ui.getByLabelText('Password'), 'secret');
+    expect(scroll).not.toHaveBeenCalled();
+    await ui.user.click(ui.getByRole('button', { name: 'Continue' }));
+    expect(await ui.findByRole('alert')).toHaveTextContent(serverError.message);
+    return { ...ui, scroll };
+  }
+
+  it("scrolls just enough to show the server's message, again on the next submit, and not while the person types", async () => {
+    const { scroll, user, getByRole, getByLabelText } = await refused({
+      message: 'Too many tries.',
+    });
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest', behavior: 'smooth' });
+    expect(scroll.mock.contexts.at(-1)).toContainElement(getByRole('alert'));
+
+    scroll.mockClear();
+    await user.type(getByLabelText('Password'), '2');
+    expect(getByRole('alert')).toHaveTextContent('Too many tries.');
+    expect(scroll).not.toHaveBeenCalled();
+
+    await user.click(getByRole('button', { name: 'Continue' }));
+    await waitFor(() => {
+      expect(scroll).toHaveBeenCalled();
+    });
+  });
+
+  it('goes there at once for someone who asked for less motion', async () => {
+    document.documentElement.dataset.motion = 'reduce';
+    const { scroll } = await refused({ message: 'Too many tries.' });
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest', behavior: 'auto' });
+  });
+
+  it('stays at the wrong field that has the focus', async () => {
+    const { scroll, getByLabelText } = await refused({
+      message: 'Those details are wrong.',
+      fieldErrors: { password: 'Wrong password' },
+    });
+    expect(getByLabelText('Password')).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('shows the message when the server names a field that the form does not have', async () => {
+    const { scroll } = await refused({
+      message: 'The name is taken.',
+      fieldErrors: { name: 'Choose another.' },
+    });
+    expect(scroll).toHaveBeenCalled();
+  });
+
+  it('shows a rule of the whole form on each submit that it stops, and not while the person types', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const { getByRole, getByLabelText, user } = renderUi(
+      <Range onSubmit={vi.fn()} start={{ from: '2', to: '1' }} />,
+    );
+    await user.click(getByRole('button', { name: 'Save' }));
+    expect(getByRole('alert')).toHaveTextContent('The dates do not fit.');
+    expect(scroll).toHaveBeenCalledOnce();
+    await user.type(getByLabelText('To'), '0');
+    expect(scroll).toHaveBeenCalledOnce();
+    await user.click(getByRole('button', { name: 'Save' }));
+    expect(scroll).toHaveBeenCalledTimes(2);
   });
 });
 
