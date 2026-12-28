@@ -308,7 +308,8 @@ describe('the Audit page (D-517)', () => {
     const table = await screen.findByRole('grid', { name: 'Request logs' });
     expect(within(table).getByText('POST /api/v1/identity/allowlist')).toBeInTheDocument();
     expect(within(table).getByText('201')).toBeInTheDocument();
-    expect(within(table).getByText(`…${OTHER.slice(-6)}`)).toBeInTheDocument();
+    // On one line: it would break after its "…".
+    expect(within(table).getByText(`…${OTHER.slice(-6)}`)).toHaveClass('whitespace-nowrap');
     expect(within(table).getByText('Rejected: /api/v1/identity/sign-in')).toBeInTheDocument();
     expect(within(table).getByText('40 times')).toBeInTheDocument();
     // An outside pinger's line and its count (D-523 rule 5).

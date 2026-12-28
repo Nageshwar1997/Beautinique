@@ -52,6 +52,43 @@ test('on a phone a Super Admin invites an Admin of their own district (D-547)', 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(350);
 });
 
+test('the fields of a place are side by side where there is room, and one under the other on a phone', async ({
+  page,
+}) => {
+  // At rest, so the page's own entrance does not move a field between the two measures.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [width, together] of [
+    [1280, true],
+    [350, false],
+  ] as const) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto('/staff?view=invites');
+    const form = page.getByRole('form', { name: 'Invite someone' });
+    const top = async (name: RegExp) =>
+      (await form.getByRole('combobox', { name }).boundingBox())?.y ?? Number.NaN;
+    await expect
+      .poll(async () => (await top(/^District/)) === (await top(/^Sub-district/)))
+      .toBe(together);
+  }
+});
+
+test('in a dialog the fields of a place are one under the other, on a wide screen too', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/staff');
+  await page.getByRole('button', { name: /^Give a place to Asha/ }).click();
+  const dialog = page.getByRole('dialog');
+  const box = (name: RegExp) => dialog.getByRole('combobox', { name }).boundingBox();
+  await expect
+    .poll(async () => {
+      const [district, sub] = [await box(/^District/), await box(/^Sub-district/)];
+      return district !== null && sub !== null && sub.y >= district.y + district.height;
+    })
+    .toBe(true);
+});
+
 test('a place taken away leaves the focus on the page (DS-8.4)', async ({ page }) => {
   await page.goto('/staff');
   await page

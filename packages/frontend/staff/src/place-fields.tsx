@@ -117,11 +117,12 @@ function WalkFields({ level, start, onAbove, children }: Required<PlaceFieldsPro
     isRequired: true,
   };
   return (
-    <div className="flex flex-col gap-3">
+    // Side by side only where a whole placeholder fits: on the page, not in a dialog.
+    <div className="@container flex flex-col gap-3">
       <PlacesProblem
         failed={[states, districts, subDistricts].filter((one) => one.isLoadingError)}
       />
-      <FieldRow className={level === 'state' ? '' : 'sm:grid-cols-2'}>
+      <FieldRow className={level === 'state' ? '' : '@min-[36rem]:grid-cols-2'}>
         {level === 'state' ? (
           children(stateField)
         ) : (
@@ -177,31 +178,33 @@ function OwnFields({
   ].map(({ code, name }) => ({ value: String(code), label: name }));
   const district = chosenOf(picked, districtOptions);
   return (
-    <FieldRow className="sm:grid-cols-2">
-      <ComboBox
-        label="District"
-        placeholder="Choose a district"
-        options={districtOptions}
-        isRequired
-        value={district}
-        onChange={(code) => {
-          if (code === district) return;
-          setDistrict(code);
-          onAbove();
-        }}
-      />
-      <Fragment key={`sub-districts of ${district ?? 'none'}`}>
-        {children({
-          label: 'Sub-district',
-          placeholder: district === null ? 'Choose a district first' : 'Choose a sub-district',
-          options: own
-            .filter((one) => String(one.district.code) === district)
-            .map(({ code, name }) => ({ value: String(code), label: name })),
-          isDisabled: district === null,
-          isRequired: true,
-        })}
-      </Fragment>
-    </FieldRow>
+    <div className="@container">
+      <FieldRow className="@min-[36rem]:grid-cols-2">
+        <ComboBox
+          label="District"
+          placeholder="Choose a district"
+          options={districtOptions}
+          isRequired
+          value={district}
+          onChange={(code) => {
+            if (code === district) return;
+            setDistrict(code);
+            onAbove();
+          }}
+        />
+        <Fragment key={`sub-districts of ${district ?? 'none'}`}>
+          {children({
+            label: 'Sub-district',
+            placeholder: district === null ? 'Choose a district first' : 'Choose a sub-district',
+            options: own
+              .filter((one) => String(one.district.code) === district)
+              .map(({ code, name }) => ({ value: String(code), label: name })),
+            isDisabled: district === null,
+            isRequired: true,
+          })}
+        </Fragment>
+      </FieldRow>
+    </div>
   );
 }
 

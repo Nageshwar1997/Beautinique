@@ -379,22 +379,25 @@ function BackupForm({ today, onSaved }: { today: string; onSaved: () => Promise<
       }}
     >
       <FormError />
-      <FieldRow className="sm:grid-cols-[minmax(0,14rem)_1fr]">
-        <SelectFormField
-          control={form.control}
-          name="day"
-          label="Day of the backup"
-          options={backupDays(today)}
-          isRequired
-        />
-        <TextFormField
-          control={form.control}
-          name="note"
-          label="Note"
-          description="Where it is kept, or what it holds. Optional."
-          maxLength={BACKUP_NOTE_MAX}
-        />
-      </FieldRow>
+      {/* As wide as its card, which is half the page on a wide screen: the note needs its room. */}
+      <div className="@container">
+        <FieldRow className="@min-[36rem]:grid-cols-[minmax(0,14rem)_1fr]">
+          <SelectFormField
+            control={form.control}
+            name="day"
+            label="Day of the backup"
+            options={backupDays(today)}
+            isRequired
+          />
+          <TextFormField
+            control={form.control}
+            name="note"
+            label="Note"
+            description="Where it is kept, or what it holds. Optional."
+            maxLength={BACKUP_NOTE_MAX}
+          />
+        </FieldRow>
+      </div>
       <SubmitButton variant="primary" className="self-start">
         Save the backup day
       </SubmitButton>

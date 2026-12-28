@@ -210,6 +210,16 @@ function ReadCount({
   );
 }
 
+/** An id or a path in a table's cell: one long word, which may break anywhere. */
+function Id({ children }: { children: string }) {
+  return <span className="wrap-anywhere">{children}</span>;
+}
+
+/** Who did it, on one line: a shortened id would break after its "…", and then anywhere. */
+function Who({ children }: { children: string }) {
+  return <span className="whitespace-nowrap">{children}</span>;
+}
+
 interface ListProps extends Omit<DetailProps, 'self'> {
   run: Run;
   /** The first page's code was not given: the read is dropped. */
@@ -246,9 +256,18 @@ function EntriesList({ run, onCancel, ...next }: ListProps) {
   // Those of every page: a day whose chunk is broken is named only by the page that reaches it.
   const lost = [...new Set(pages.data?.pages.flatMap((page) => page.lostDays))].sort().reverse();
   const columns: DataColumn<AuditEntry>[] = [
-    { id: 'action', header: 'Action', cell: (entry) => entry.action, isRowHeader: true },
+    {
+      id: 'action',
+      header: 'Action',
+      cell: (entry) => <Id>{entry.action}</Id>,
+      isRowHeader: true,
+    },
     { id: 'service', header: 'Service', cell: (entry) => serviceName(entry.service) },
-    { id: 'who', header: 'Who', cell: (entry) => who(entry.actor?.accountId, self, 'The system') },
+    {
+      id: 'who',
+      header: 'Who',
+      cell: (entry) => <Who>{who(entry.actor?.accountId, self, 'The system')}</Who>,
+    },
     { id: 'result', header: 'Result', cell: (entry) => <ResultBadge result={entry.result} /> },
     {
       id: 'when',
@@ -305,9 +324,18 @@ function EventsList({ run, onCancel, ...next }: ListProps) {
   const detail = useDetail<SecurityEvent>();
   const rows = pages.data?.pages.flatMap((page) => page.items) ?? [];
   const columns: DataColumn<SecurityEvent>[] = [
-    { id: 'kind', header: 'Kind', cell: (event) => event.kind, isRowHeader: true },
+    {
+      id: 'kind',
+      header: 'Kind',
+      cell: (event) => <Id>{event.kind}</Id>,
+      isRowHeader: true,
+    },
     { id: 'count', header: 'How often', cell: (event) => times(event.count) },
-    { id: 'who', header: 'Account', cell: (event) => who(event.accountId, self, 'No account') },
+    {
+      id: 'who',
+      header: 'Account',
+      cell: (event) => <Who>{who(event.accountId, self, 'No account')}</Who>,
+    },
     { id: 'network', header: 'Network', cell: (event) => event.ip ?? 'None', hideOnCard: true },
     {
       id: 'when',
@@ -401,7 +429,12 @@ function LogsList({ run, onCancel, ...next }: ListProps) {
       page.items.map((item, index) => ({ key: `${String(pageIndex)}.${String(index)}`, item })),
     ) ?? [];
   const columns: DataColumn<LogRow>[] = [
-    { id: 'request', header: 'Request', cell: (row) => logTitle(row.item), isRowHeader: true },
+    {
+      id: 'request',
+      header: 'Request',
+      cell: (row) => <Id>{logTitle(row.item)}</Id>,
+      isRowHeader: true,
+    },
     { id: 'status', header: 'Status', cell: (row) => <LogStatus item={row.item} /> },
     {
       id: 'took',
@@ -414,9 +447,11 @@ function LogsList({ run, onCancel, ...next }: ListProps) {
       id: 'who',
       header: 'Who',
       cell: (row) =>
-        row.item.kind === 'summary'
-          ? row.item.network
-          : who(row.item.accountId, self, 'Not signed in'),
+        row.item.kind === 'summary' ? (
+          <Id>{row.item.network}</Id>
+        ) : (
+          <Who>{who(row.item.accountId, self, 'Not signed in')}</Who>
+        ),
     },
     {
       id: 'when',

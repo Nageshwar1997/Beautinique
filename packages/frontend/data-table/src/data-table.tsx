@@ -253,8 +253,10 @@ function TableView<T>({ label, columns, rows, rowKey, rowLabel, onRowAction }: V
                   {columns.map((column) => (
                     <Cell
                       key={column.id}
+                      // A word stays whole however narrow the table: its column keeps room for
+                      // it, and the box scrolls. An id or a path says `wrap-anywhere` in its cell.
                       className={cn(
-                        'border-b border-border px-4 py-3 align-top wrap-anywhere group-last:border-b-0',
+                        'border-b border-border px-4 py-3 align-top wrap-break-word group-last:border-b-0',
                         column.className,
                       )}
                     >
