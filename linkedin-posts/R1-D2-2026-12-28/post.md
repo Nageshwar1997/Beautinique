@@ -2,9 +2,9 @@
 date: 2026-12-28
 day: R1-D2
 work_date: '2026-11-18'
-status: draft # draft | ready | scheduled | posted (README §2)
-posted_at:
-link:
+status: posted # draft | ready | scheduled | posted (README §2)
+posted_at: '2026-12-28 09:00 IST'
+link: https://lnkd.in/p/dW9xmejJ
 covers: 'PR #101 (18 Nov: D-055 se D-132)'
 ---
 

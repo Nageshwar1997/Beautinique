@@ -1,8 +1,8 @@
 # LinkedIn posts — history
 
-> **Status:** v1.13.10 (2026-12-27). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
+> **Status:** v1.13.11 (2026-12-28). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
 
-**Kahan tak cover hua:** commit `2bf071f` (PR #40), Day 7. Pehli catch-up poori; agla post "Baaki" ki rebuild series se. Format: `commit <sha> (PR #N)`, `prerelease` ka
+**Kahan tak cover hua:** commit `8f2a7197` (PR #101 ka 18 Nov tak ka hissa), Rebuild Day 2. Pehli catch-up poori; agla post rebuild series ka R1-D3. Format: `commit <sha> (PR #N)`, `prerelease` ka
 aakhri commit jo post me aa chuka.
 
 | Day       | Post ki date | Kaam ki date             | Topic                                                           | Kya cover hua                              | Status | Link                               |
@@ -14,9 +14,9 @@ aakhri commit jo post me aa chuka.
 | 5         | 2026-11-07   | 2026-10-29 se 2026-10-31 | Phase 3: roles, grants, step-up                                 | PR #30, #31, #32, #38                      | posted | [post](https://lnkd.in/p/dSZqXByV) |
 | 6         | 2026-11-08   | 2026-10-30 se 2026-10-31 | Phase 6: frontend toolkit                                       | PR #33–#37                                 | posted | [post](https://lnkd.in/p/dsjazmxC) |
 | 7         | 2026-11-09   | 2026-11-02 se 2026-11-03 | Phase 6 + M3: customer auth screens                             | PR #39, #40                                | posted | [post](https://lnkd.in/p/d_DXvsaK) |
-| R1-D1 P1  | 2026-12-27   | 2026-11-17               | Rebuild Day 1: poora platform pehle design                      | 17 Nov ke commits (PR #101 ka pehla hissa) | draft  |                                    |
-| R1-D1 P2  | 2026-12-27   | 2026-11-17               | Rebuild Day 1: 54 faisle, har ek wajah ke saath                 | 17 Nov ke commits, PR #101 (54 faisle)     | draft  |                                    |
-| R1-D2     | 2026-12-28   | 2026-11-18               | Rebuild Day 2: beauty marketplace ke business niyam             | PR #101 (18 Nov: D-055 se D-132)           | draft  |                                    |
+| R1-D1 P1  | 2026-12-27   | 2026-11-17               | Rebuild Day 1: poora platform pehle design                      | 17 Nov ke commits (PR #101 ka pehla hissa) | posted | [post](https://lnkd.in/p/d9xnzEHK) |
+| R1-D1 P2  | 2026-12-27   | 2026-11-17               | Rebuild Day 1: 54 faisle, har ek wajah ke saath                 | 17 Nov ke commits, PR #101 (54 faisle)     | posted | [post](https://lnkd.in/p/divBkxrJ) |
+| R1-D2     | 2026-12-28   | 2026-11-18               | Rebuild Day 2: beauty marketplace ke business niyam             | PR #101 (18 Nov: D-055 se D-132)           | posted | [post](https://lnkd.in/p/dW9xmejJ) |
 | R1-D3     | 2026-12-29   | 2026-11-19 se 2026-11-20 | Rebuild Day 3: kanoon aur security, code se pehle               | PR #101 (19 aur 20 Nov)                    | draft  |                                    |
 | R1-D4     | 2026-12-30   | 2026-11-21               | Rebuild Day 4: design system, 20 flows, acceptance criteria     | PR #101 (21 Nov)                           | draft  |                                    |
 | R1-D5     | 2026-12-31   | 2026-11-22               | Rebuild Day 5: 28 modules aur banane ka kram                    | PR #101 (22 Nov)                           | draft  |                                    |
@@ -95,7 +95,7 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 - Topics ko README §3 ke hisaab se likho: kaam ki taakat, nateeja.
 - Topics PR ke titles se hain; facts har post likhte waqt PR aur commits se jaanche jaate hain.
 - PR #43 se #99 (8–16 Nov, naye flow se pehle ka kaam) is series me nahi.
-- **Halat (2026-12-26):** PR #246 tak ke saare 46 posts ke draft ban gaye (`post.md` aur `carousel.md`); images, `carousel.pdf` aur links baaki.
+- **Halat (2026-12-26):** PR #246 tak ke saare 46 posts ke draft ban gaye (`post.md` aur `carousel.md`); images, `carousel.pdf` aur links baaki. 2026-12-28 tak D1 (P1, P2) aur D2 posted; baaki 43 draft.
 - **Posting ki date:** series 2026-12-27 (D1) se shuru (owner, 2026-12-27). Ek rebuild din = ek calendar din, yaani D30 2027-01-25 ko
   (Claude ki salah, owner badal sakta hai); date badle to folder ka naam, `post.md` ka `date` aur upar ki table bhi.
 
@@ -168,3 +168,4 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 | v1.13 se v1.13.3    | 2026-12-22 | Rebuild series (17 Nov se) ka baantna aur Rebuild Day 1 ka draft; Day 5–7 posted (links), marker `2bf071f` (PR #40) tak. Day 1 ka naya text aur theme. Baaki 37 rebuild posts (D1 P2 se D36) ke drafts. Table me "Kaam ki date": post kis din ke kaam pe bani (owner).                                                                                                                        |
 | v1.13.4 se v1.13.7  | 2026-12-26 | PR #229 se #246 ke 8 naye drafts: D36 P2 se P4, D37 P1 se P3, D40 P1 aur P2. D36 ka pehla post ab uske `P1/` me. Saare rebuild posts (46) ke image prompts ab 4:5 portrait, aur har ek me 30 second ke 16:9 video ka prompt (`video.md`).                                                                                                                                                     |
 | v1.13.8 se v1.13.10 | 2026-12-27 | Rebuild series ki posting ab 2026-12-27 se (owner): saare 30 folders, 46 `post.md` ki `date` aur table 5 din aage; kaam ki date waisi hi. 16 posts ke PDF title chhote, sab ab 58 characters tak (owner). Din ke number ab lagataar serial me, D1 se D30 (pehle D40 tak, 10 number khaali the): folders, posts aur dono tables; dates wahi (owner). Isse upar ki lines me purane number hain. |
+| v1.13.11            | 2026-12-28 | R1-D1 (P1, P2) aur R1-D2 posted (links aur samay owner ne bhare), marker `8f2a7197` (PR #101, 18 Nov) tak.                                                                                                                                                                                                                                                                                    |

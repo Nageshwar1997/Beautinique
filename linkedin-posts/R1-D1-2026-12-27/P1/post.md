@@ -3,9 +3,9 @@ date: 2026-12-27
 day: R1-D1
 work_date: '2026-11-17'
 post: P1
-status: draft # draft | ready | scheduled | posted (README §2)
-posted_at:
-link:
+status: posted # draft | ready | scheduled | posted (README §2)
+posted_at: '2026-12-27 09:00 IST'
+link: https://lnkd.in/p/d9xnzEHK
 covers: '17 Nov ke commits, PR #101 ka pehla hissa' # ff81b0d7..f885e7eb
 ---
 
