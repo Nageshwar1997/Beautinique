@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.44 (2026-12-27). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.45 (2026-12-28). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -260,6 +260,7 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **`paste` us jagah jaata hai jahan focus hai:** naya page agle frame me focus apne heading pe le jaata hai, jab tak koi key ya press na ho. `user.clear` aur `user.paste` ke beech wo frame aaya to Master ke Audit ka text field me nahi pahuncha, aur `prerelease` ka CI fail hua. Ab kya karte hain: naye page pe pehle `user.click(field)`, phir `clear` aur `paste` (2026-12-26).
 - **Kabhi-kabhi fail hone wala browser test asli galti nikla:** "on a slow device too" me dialog 5 s tak nahi gaya. `LazyMotion` features ko aise render me leta hai jo beech me ruk sakta hai, aur us adhoore render ke animation refs me reh jaate hain: Escape us pal aaye to jaata hua dialog unhi ke saath chalta hai. Ab kya karte hain: aise test ko dobara chala ke hara maanne se pehle CPU dheema karke aur chunk ko rok ke wo pal dhoondho; test me aisa render `use(promise)` se rok ke har baar banta hai (`test/motion-late.test.tsx`).
 - **`waitFor` ke turant baad page poora nahi hota:** dialog jaate hi `waitFor` khatam hota tha, par peeche ka page `getByRole` ko React ki agli baari pe hi dikhta hai; Testing Library sirf ek timer rukti hai, jo dheemi machine pe us baari se pehle aa jaata hai (366 me 3-4 baar, isi se `prerelease` ka CI fail hua). Ab kya karte hain: `frontend-test-utils/vitest-setup` har wait ke baad React ki agli baari tak rukta hai (728 me 0); test me alag se intezaar jodne ki zaroorat nahi (2026-12-26).
+- **ComboBox ke option pe Playwright ka click list hi band kar deta hai:** list abhi bhar rahi ho to click dobara koshish me page ko scroll karta hai, aur scroll ComboBox ki list band karta hai; test phir us option ka intezaar karta hai jo ab hai hi nahi. `frontend-staff` ka browser test isi se ek baar `prerelease` pe aur ek baar release #255 ke CI me fail hua, aur dheemi machine pe 40 me 5 baar. Ab kya karte hain: browser aur E2E tests me ComboBox se keyboard se chuno (shuru ke akshar, ArrowDown, Enter), jaise `e2e/harness/invited.ts` ka `choose`; 60 me 0 fail (`4cc41aad`, 2026-12-28).
 
 ## Change log
 
@@ -283,3 +284,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.39 se v1.1.40 | 2026-12-24 | §4: secret scan ke log options (merge commit bhi). §6: badli lines ke mutation ki seema, aur fake timers ke test.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | v1.1.41 se v1.1.43 | 2026-12-26 | §7: naye page pe `paste` se pehle click, dialog ka test jo asli galti nikla, aur `waitFor` ke turant baad ka page. |
 | v1.1.44 | 2026-12-27 | §5: nakli ghadi wale test aur MongoDB ka TTL monitor. |
+| v1.1.45 | 2026-12-28 | §7: ComboBox ke option pe click aur scroll, test keyboard se. |

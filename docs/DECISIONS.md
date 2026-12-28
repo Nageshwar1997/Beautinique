@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.270 (2026-12-28). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.271 (2026-12-28). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -562,6 +562,7 @@
 | D-545 | Charan 3 ka kram aur pehle PR ka roop: invite pehle PR me, area ke teeno roles ke saath; Master teeno ko seedha appoint kare, baaki sirf apne se theek neeche wale ko; ek jagah pe kai log; grant zyada se zyada 1 saal; har account sirf apne role ki app me; staff ka naam zaroori.                    | Security     | 2026-12-26 |
 | D-546 | Sub-roles: har ek Admin, Super Admin ya State Admin ke neeche, usi ki app, level aur kaam ke hisse se; sirf naye account ko invite se; Master ke alawa State Admin aur Super Admin bhi apne area me dein; badlav sab pe turant, hatana tabhi jab kisi ke paas na ho. | Security | 2026-12-27 |
 | D-547 | State Admin aur Super Admin ki appointments: "Staff" page sirf apne logon ka; allowlist aur authenticator reset Master ke paas; har jagah ka zimmedar page pe aur state ki escalations; invite tabhi chale jab bhejne wale ka haq abhi bhi ho. | Security | 2026-12-28 |
+| D-548 | Hub aur main warehouse archive karne ka button: hub ka Admin app me, warehouse ka Super Admin app me; sirf area "Off" hone pe, dabane pe pehle pakka karna; charan 3 ke chauthe PR me. | Business | 2026-12-28 |
 
 ## 2. Record
 
@@ -6675,6 +6676,7 @@
 - **Kab dobara khulega:** charan 3 me Admin aur Super Admin ke asli grants aayein, ya owner khud khole.
 - **Kisne, kab:** owner, 2026-12-22. **Nishaan:** Salah maani.
 - **Asar (Claude):** [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) Q-529 se Q-532 `Tay`; [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.2; [tasks/18-app-admin/TASK.md](tasks/18-app-admin/TASK.md) §3 niyam 2; [tasks/19-app-super-admin/TASK.md](tasks/19-app-super-admin/TASK.md) ST-2 me "Change" dialog ka jod. Code branch `feat/logistics-pincodes` pe.
+- **Jod (owner, 2026-12-28, D-548):** hub ke archive ka button ab banega, `18` ST-3 ke PR me.
 
 ### D-535. `08-identity` ST-12 ka roop: "My devices" ka card, "This device", band hue device ka sandesh aur Master ke doosre alert devices
 
@@ -6711,6 +6713,7 @@
 - **Kab dobara khulega:** charan 3 me Admin aur Super Admin ke asli grants aayein, ya owner khud khole.
 - **Kisne, kab:** owner, 2026-12-22. **Nishaan:** Salah maani.
 - **Asar (Claude):** [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) Q-537 se Q-541 `Tay`; TASK 19 §3 niyam 1 se 3, TASK 10 §3.3 niyam 9. PR #231 merge (`0a9a03e7`). Code ke chhote faisle: (1) saajha package `@beautinique/frontend-areas`; app ke client me `hubSave` ho tabhi hub ka "Edit", server pe bhi wo route sirf Admin app ka. (2) District ke jawab me uske state ka naam, switch aur ON districts ki ginti, kyunki state ka apna route district ke haq pe 404 deta hai. (3) Doosre state ki rok server pe (422, field pe galti); chetavni ke liye naya route `logistics.pincode.places`, aur wo route na chale to form bina chetavni ke save hota hai. (4) "Falls short" me har kami wala sub-district, band ho ya chalu; chalu pe "Warning". (5) Phone pe app ka naam "BQ Super" (12 akshar ki seema). (6) Playwright me saare apps ek saath chalein to Super Admin ka sign-in Admin ke flows ke baad, kyunki "My devices" ka test usi account ke doosre sessions band karta hai; CI me har app apni job me.
+- **Jod (owner, 2026-12-28, D-548):** main warehouse ke archive ka button bhi, `19` ST-6 ke PR me.
 
 ### D-538. `10-logistics` ST-4 ka roop: area settings ki screen, levels, vaade ki ginti, shuruaati values, dobara code aur public jaanch
 
@@ -6879,7 +6882,7 @@
      1. `08` ST-5 ka pehla hissa (State Admin, Super Admin aur Admin ke roles, scope aur appoint ke niyam), poora `08` ST-6 (invites), aur `20` ST-7 ka staff wala hissa (list, invite, grant dena, badalna aur hatana, authenticator reset).
      2. Sub-roles: `08` ST-5 aur `20` ST-7 ka bacha hissa.
      3. `19` ST-5: Super Admin app me appointments aur Admins ki nigrani.
-     4. `18` ST-3 aur `19` ST-6: staff ki lists aur staff kam hone ki chetavni.
+     4. `18` ST-3 aur `19` ST-6: staff ki lists aur staff kam hone ki chetavni; hub aur main warehouse ka archive button bhi (D-548).
      5. `21` ST-1: Support Desk ka dhaancha.
   2. **Kaun kise (Q-569):** Master teeno (State Admin, Super Admin, Admin) ko seedha appoint kar sakta hai. State Admin sirf apne state ke Super Admins ko, aur Super Admin sirf apne district ke Admins ko. Koi khud ko ya apne barabar wale ko nahi (SR-037).
   3. **Ek jagah pe kitne (Q-570):** ek sub-district ke kai Admins, ek district ke kai Super Admins aur ek state ke kai State Admins ho sakte hain, har ek ka apna account.
@@ -6933,6 +6936,18 @@
 - **Kisne, kab:** owner, 2026-12-28. **Nishaan:** Salah maani.
 - **Asar (Claude):** code se pehle owner ko bataye chhote faisle: (a) State Admin apne state ke har Super Admin ko badal ya hata sakta hai, Master ke lagaye hue ko bhi; Super Admin apne district ke Admins ke saath bhi yahi. (b) jiske bhejne wale ka haq gaya wo invite list me "Stopped" ke saath rehta hai; jiska haq ho wo "Send again" kare to invite uska ho jaata hai. (c) email ka account ya khula invite kisi aur area me ho to bas "Ask the Master about it", kahan hai ye nahi. (d) sub-district me sirf sub-role wala ho to bhi "No Admin"; ye nishaan switch ko nahi rokta. (e) sub-role walon ko na "Staff" page, na nigrani ke columns. (f) screens naye saajhe package `frontend-staff` me, Master bhi wahi dikhata hai (CR-25).
 
+### D-548. Hub aur main warehouse archive karne ka button
+
+- **Faisla:** ([tasks/18-app-admin/TASK.md](tasks/18-app-admin/TASK.md) §3 niyam 2, [tasks/19-app-super-admin/TASK.md](tasks/19-app-super-admin/TASK.md) §3 niyam 2):
+  1. Admin app ke "Hub" card aur Super Admin app ke "Warehouse" card me archive ka button. Archive ka matlab: jagah hamesha ke liye band; record delete nahi hota, aur us area me naya hub ya warehouse banaya ja sakta hai.
+  2. Button sirf tab jab us area ka switch "Off" ho ("On" aur "Closing" me nahi), aur dabane pe pehle pakka karna.
+  3. `18` ST-3 aur `19` ST-6 ke PR me (charan 3 ka chautha PR); server ke routes pehle se hain.
+- **Wajah:** Claude ki salah, owner ne maani. Release #255 ki live jaanch me dikha ki galat bana ya band hua hub app se hat nahi sakta.
+- **Chhode vikalp:** route bina button ke rakhna, "zaroorat aane pe" (D-534 ke code ka chhota faisla).
+- **Kab dobara khulega:** owner khud khole.
+- **Kisne, kab:** owner, 2026-12-28. **Nishaan:** Salah maani.
+- **Asar (Claude):** TASK 18 aur TASK 19 ki §3 niyam 2 aur §9; points wahi. Code baaki.
+
 ## Change log
 
 | Version                | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -6968,4 +6983,4 @@
 | v1.14.262 | 2026-12-25 | D-544: niyam 11 (naya field do release me, owner) aur chakkar 2 ke chhote faisle; D-462 aur D-487 me "Badla" ki line. |
 | v1.14.263 se v1.14.267 | 2026-12-26 | D-544: niyam 12 se 15 (owner) aur chakkar 3 ke chhote faisle; D-182, D-298, D-462, D-473, D-528 aur D-531 me "Badla" ki line. D-545 (charan 3 ka kram aur pehle PR ka roop, owner); D-426 aur D-017 me "Jod" ki line. D-545 ke Asar me pehle PR ke code ke chhote faisle. |
 | v1.14.268 se v1.14.269 | 2026-12-27 | D-546: sub-roles ka roop, owner ne paanchon salah maani (Q-574 se Q-578); D-017 me "Jod" ki line. D-546 ke Asar me code ke chhote faisle. |
-| v1.14.270 | 2026-12-28 | D-547: State Admin aur Super Admin ki appointments, nigrani aur escalations, owner ne paanchon salah maani (Q-579 se Q-583). |
+| v1.14.270 se v1.14.271 | 2026-12-28 | D-547: State Admin aur Super Admin ki appointments, nigrani aur escalations, owner ne paanchon salah maani (Q-579 se Q-583). D-548: hub aur main warehouse ka archive button (owner); D-534 aur D-537 me "Jod" ki line. |
