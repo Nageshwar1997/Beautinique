@@ -837,7 +837,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       'a seal that is none': `${sessionId}.${madeUp}.seal`,
       'the seal of another secret': `${sessionId}.${madeUp}.${sealOf(session.present)}`,
       'a token of another session': `${sessionId}.${secretOf(foreign)}.${sealOf(foreign)}`,
-      'an old one with a changed seal': `${session.first.slice(0, -2)}AA`,
+      'an old one with a changed seal': `${session.first.slice(0, -2)}${session.first.endsWith('AA') ? 'BA' : 'AA'}`,
       'an old one from before the seals': unsealed(session.first),
       'a seal too long': `${sessionId}.${madeUp}.${'a'.repeat(129)}`,
       'an empty seal': `${session.first.split('.').slice(0, 2).join('.')}.`,
