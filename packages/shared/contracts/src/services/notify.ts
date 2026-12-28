@@ -19,6 +19,7 @@ import { APPS, type App } from '../constants/apps.ts';
 import { defineErrors } from '../error-codes.ts';
 import { definePermission, type PermissionDefinition } from '../permission.ts';
 import { defineRoute } from '../route.ts';
+import { AREA_LEVELS } from './logistics.ts';
 
 /** A person reads their own inbox, in any app. */
 const inboxRead = definePermission({
@@ -165,6 +166,15 @@ export const inboxItemSchema = strictObject({
     severity: union([literal(1), literal(2), literal(3)]),
     count: int().min(1),
     lastAt: isoTime('lastAt'),
+    resolvedAt: isoTime('resolvedAt').nullable(),
+  }).nullable(),
+  /**
+   * A staff member's own item about a place (D-549 rule 2): the place whose page has it, by its LGD
+   * code, and when what it says was put right.
+   */
+  place: strictObject({
+    level: enumOf(AREA_LEVELS),
+    code: int().min(1),
     resolvedAt: isoTime('resolvedAt').nullable(),
   }).nullable(),
 });

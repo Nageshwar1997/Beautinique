@@ -11,10 +11,10 @@ export const EMAIL_STATUSES = ['pending', 'sent', 'failed'] as const;
 export type EmailStatus = (typeof EMAIL_STATUSES)[number];
 
 /**
- * Why a record failed for good: what the provider said, that the person is not there any more, or
- * that it could not go while it was still worth sending (`late`).
+ * Why a record was not sent, for good: what the provider said, that the person is not there any more,
+ * that it could not go while it was still worth sending (`late`), or that what it says is over (`over`).
  */
-export type FailReason = NotSentReason | 'gone' | 'late';
+export type FailReason = NotSentReason | 'gone' | 'late' | 'over';
 
 /**
  * One email's record (TASK 07 §5, D-482): never its code and never its address. A code's email is

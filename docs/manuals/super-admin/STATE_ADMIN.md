@@ -1,6 +1,6 @@
 # MANUAL: State Admin (Super Admin app)
 
-> **Status:** v1.0.5 (2026-12-28). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.6 (2026-12-28). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -38,6 +38,12 @@ Is kaam ka ek hissa: Master aapko State Admin ke neeche ka apna banaya role de s
 - **Dhyaan rahe:** kuch band ya hatana nahi padta: theek hote hi row khud chali jaati hai. Naye state me shuru me har district yahan dikhta hai. Orders, delivery aur returns ki rows unke modules ke saath aayengi.
 - **Niyam:** D-541 niyam 7, D-547 niyam 3.
 
+### Inbox: staff kam hone ki khabar
+
+- **Kab kaam aata hai:** aapke state ke kisi chalu district ke warehouse ka staff kam ho. Kadam: [COMMON.md](../COMMON.md#inbox-aur-ghanti).
+- **Aapka farak:** warehouse ki khabar us district ke Super Admin ko aur aapko; staff bharna ya district band karna Super Admin ka faisla hai. Hub ki khabar aap tak sirf tab aati hai jab us district ka koi Super Admin na ho: pehle unhe banayein.
+- **Niyam:** D-022, D-549.
+
 ### Super Admins banana aur hatana
 
 - **Kab kaam aata hai:** apne state ke kisi district ka Super Admin banana, uska aakhri din badhana ya jagah hatana. Sidebar me "Staff". Kadam: [COMMON.md](../COMMON.md#staff-log-jagah-aur-invites).
@@ -64,7 +70,7 @@ Is kaam ka ek hissa: Master aapko State Admin ke neeche ka apna banaya role de s
 
 ### Saajhe features
 
-Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
+Inbox aur ghanti, Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
 
 ## Change log
 
@@ -75,4 +81,4 @@ Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMM
 | v1.0.2 | 2026-12-25 | Kanooni checklist: wahi item dobara jode to ek hi rehta hai. |
 | v1.0.3 | 2026-12-26 | State Admin ka apna account, Master ke invite se (D-545).    |
 | v1.0.4 | 2026-12-27 | State Admin ke neeche ka Master ka banaya role (D-546). |
-| v1.0.5 | 2026-12-28 | Super Admins banana aur hatana ("Staff"), "Super Admins" ka column aur "Escalations" (D-547). |
+| v1.0.5 se v1.0.6 | 2026-12-28 | Super Admins banana aur hatana ("Staff"), "Super Admins" ka column aur "Escalations" (D-547). Staff kam hone ki khabar aur Inbox (D-549). |

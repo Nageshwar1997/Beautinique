@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.141 (2026-12-28). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.143 (2026-12-28). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10993,6 +10993,123 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (charan 3).
 - **Owner ka jawab (2026-12-28):** **(a)**: "Staff" page, "People" aur "Invites", saajhe package se, rows se seedhe link ke saath. Record: [DECISIONS.md](DECISIONS.md) D-547.
 
+### Q-584. Staff kam hone ki khabar kis badlav pe aur kitni der baad nikle?
+
+- **Status:** `Tay`. Topic: B1 (logistics) aur B11 (khabrein), D-022, D-529 niyam 1 aur 2, D-541 niyam 3. Group G78.
+- **Sawal:** hub ya warehouse ka staff aaj do hi raaston se kam padta hai: Master staff list badhaye (ek saath kai jagah), ya Admin ya Super Admin roster se kisi ko hataye. Khabar dono pe jaaye ya sirf ek pe, turant ya thoda ruk ke, aur kaun si jagahein gini jaayein?
+- **Kyun zaroori:** ek insaan ko hata ke doosre ko agle save me jodna aam kaam hai; turant khabar usme jhoothi nikalti hai. Aur jo hub abhi ban hi raha hai wo hamesha "kam" hota hai.
+- **Vikalp:**
+  - **(a)** dono raaston se, tabhi jab 30 minute baad bhi kami ho. Sirf wo jagah jiska switch "On" ho ("Off" aur "Closing" nahi). In-app usi waqt; email 9:00 am se 9:00 pm IST, warna agli subah.
+  - **(b)** dono raaston se, turant.
+  - **(c)** sirf Master ki list badhne pe; jisne roster se hataya use pata hi hai.
+- **Salah:** **(a)**. Beech ke save ki khabar nahi jaati, aur page pe nishaan to usi pal dikhta hai. "On" isliye, "live" nahi, kyunki upar ka switch chalte hi wo jagah bina nayi jaanch ke live ho jaati hai.
+- **Trade-off:**
+  - (a) me khabar aadha ghanta der se.
+  - (b) me har adhoore save pe khabar aur email.
+  - (c) me Super Admin ko pata nahi chalta ki kisi Admin ne chalu hub ka staff ghata diya.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: dono raaston se, tabhi jab 30 minute baad bhi kami ho, aur sirf un jagahon ki jinka switch "On" hai. In-app usi waqt, email 9:00 am se 9:00 pm IST, warna agli subah. Record: [DECISIONS.md](DECISIONS.md) D-549.
+
+### Q-585. Wahi kami kitni baar batayi jaaye, aur poori hone pe kya ho?
+
+- **Status:** `Tay`. Topic: B11 (khabrein), D-022, D-140, D-142. Group G78.
+- **Sawal:** hub kam staff ke saath hafton chal sakta hai (D-022). Khabar ek baar jaaye ya yaad bhi dilaye? Master ke ek badlav se ek Super Admin ke kai hub kam ho jaayein to kitni khabrein? Kami poori ho jaaye to kya?
+- **Kyun zaroori:** din ke emails ki seema chhoti hai ("baaki" line me 120 tak), aur D-140 niyam 5 staff ko sirf account aur security ke emails deta hai; ye email D-022 ka apvaad hai, isliye kam se kam hona chahiye.
+- **Vikalp:**
+  - **(a)** ek kami pe ek khabar; kami aur badhe tabhi dobara. In-app me har jagah ki apni row, us jagah ke page ki link ke saath; email ek insaan ko ek hi, saari jagahon ke naam ke saath. Kami poori ho, switch "Off" ho ya jagah archive ho to wahi row "Resolved" dikhe, nayi khabar nahi.
+  - **(b)** (a), aur kami bani rahe to har 7 din me ek yaad.
+  - **(c)** (a), aur kami poori hone pe bhi in-app aur email.
+- **Salah:** **(a)**. Kami page aur inbox dono me khuli dikhti rehti hai, aur dohri khabar nahi.
+- **Trade-off:**
+  - (a) me bhooli hui kami khud yaad nahi dilati.
+  - (b) me jo jaanbujhkar kam staff pe chala raha hai use har hafte email.
+  - (c) me theek karne wale ko apne hi kaam ki khabar.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: ek kami pe ek khabar, kami aur badhe tabhi dobara. In-app me har jagah ki apni row link ke saath, email ek insaan ko ek hi. Kami poori ho, switch "Off" ho ya jagah archive ho to row "Resolved" dikhe, nayi khabar nahi. Record: [DECISIONS.md](DECISIONS.md) D-549.
+
+### Q-586. Khabar kise jaaye, aur jahan Admin ya Super Admin na ho wahan kise?
+
+- **Status:** `Tay`. Topic: B2 (roles) aur B11 (khabrein), D-022, D-545 niyam 3, D-547 niyam 3. Group G78.
+- **Sawal:** D-022 me hub ki kami Admin aur Super Admin ko jaati hai, aur "district aur state pe bhi yahi". Warehouse ka roster Super Admin bharta hai, Admin nahi. To warehouse ki kami kise jaaye? Aur kisi jagah pe Admin ya Super Admin ho hi nahi to?
+- **Kyun zaroori:** jis jagah koi zimmedar nahi, wahi khabar sabse zyada khoti hai. Live pe abhi jaanch wale accounts kisi jagah pe nahi hain, to aaj ki kami Master tak na pahunche to kisi tak nahi.
+- **Vikalp:**
+  - **(a)** jo theek kar sake use, aur uske theek upar wale ko. Hub: us sub-district ke saare Admins aur district ke saare Super Admins. Warehouse: district ke saare Super Admins aur state ke saare State Admins. Kisi level pe koi na ho to uski jagah uske upar wala; State Admin bhi na ho to Master ke "Ops" box me alert.
+  - **(b)** hub aur warehouse dono sirf Admin aur Super Admin ko; koi na ho to khabar nahi, sirf page ka nishaan aur state ki "Escalations".
+  - **(c)** (a), aur Master ko har baar bhi.
+- **Salah:** **(a)**. Har kami kisi na kisi tak pahunchti hai, aur Master ko sirf wahi jiska koi maalik nahi.
+- **Trade-off:**
+  - (a) me State Admin ko bhi khabar, jo D-022 me naam se nahi likhi.
+  - (b) me warehouse ki khabar aise Admins ko bhi jo kuch kar nahi sakte, aur khaali jagah ki khabar kisi ko nahi.
+  - (c) me Master ka box un cheezon se bharta hai jo doosre sambhal rahe hain.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: hub ki kami us sub-district ke Admins aur district ke Super Admins ko; warehouse ki district ke Super Admins aur state ke State Admins ko. Level khaali ho to uske upar wala, State Admin bhi na ho to Master ke "Ops" box me alert. Record: [DECISIONS.md](DECISIONS.md) D-549.
+
+### Q-587. Sub-role walon ko bhi ye khabar jaaye?
+
+- **Status:** `Tay`. Topic: B2 (roles), D-022, D-546, D-547. Group G78.
+- **Sawal:** sub-role wale apne area ke pages dekhte hain, aur kuch ko hub ya warehouse ka record badalne ka kaam bhi mil sakta hai. Staff kam hone ki khabar unhe bhi jaaye?
+- **Kyun zaroori:** faisla (staff bharna ya "Turn off") Admin ka hai; sub-role switch nahi chala sakta.
+- **Vikalp:**
+  - **(a)** nahi: sirf Admin, Super Admin aur State Admin ko. Sub-role wale page pe nishaan dekhte hain.
+  - **(b)** jis sub-role me us hub ya warehouse ka record badalne ka kaam ho, use sirf in-app; email nahi.
+  - **(c)** us jagah ke har sub-role wale ko in-app aur email dono.
+- **Salah:** **(a)**. Khabar us tak jaaye jiska faisla hai; D-547 me bhi sub-role wala jagah ka zimmedar nahi gina jaata.
+- **Trade-off:**
+  - (a) me roster bharne wale sub-role ko Admin khud bataye; aur un logon ki ghanti abhi khaali rahegi, jab tak unki koi khabar na bane.
+  - (b) me "kise jaaye" Master ke chune kaamon pe tikta hai, aur kaam badalte hi badalta hai.
+  - (c) me aise log bhi jo kuch kar nahi sakte, aur zyada emails.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: nahi, sirf Admin, Super Admin aur State Admin ko. Sub-role wale page pe nishaan dekhte hain. Record: [DECISIONS.md](DECISIONS.md) D-549.
+
+### Q-588. Admin aur Super Admin ko browser push bhi mile, ya abhi sirf ghanti aur email?
+
+- **Status:** `Tay`. Topic: B2 (apps) aur B11 (khabrein), D-022, D-508, D-532 niyam 2, D-541. Group G78.
+- **Sawal:** D-022 me raaste do hain: in-app aur email. D-532 niyam 2 me likha hai ki pehli khabar ke saath ghanti aur push dono Admin me judte hain. Master ka push owner ke alerts ka hai, device se bandha; kisi insaan ki apni khabar ka push alag raasta hai (session se bandha), jo abhi sirf Customer app ke liye khula hai. Admin aur Super Admin me push abhi aaye?
+- **Kyun zaroori:** isi se tay hota hai ki Master ki `push.ts` aur `alert-device.tsx` saajhe package me jaayein ya nahi, aur dono apps me service worker aaye ya nahi.
+- **Vikalp:**
+  - **(a)** abhi sirf ghanti, inbox aur email. Saajhe package me sirf inbox aur ghanti ke hisse jaate hain; push ke hisse Master me hi rehte hain jab tak staff ki koi turant wali khabar na aaye. D-532 niyam 2 ka push wala hissa isi se badalta hai.
+  - **(b)** push bhi abhi: dono apps me "Turn on" ka card, service worker aur push ke shabd; jiske browser ne push le liya use email nahi (D-541 jaisa).
+- **Salah:** **(a)**. Hub chalta rehta hai, to ye minute ki khabar nahi; aur doosra app jab tak na maange, code saajha karna bekaar (CR-25).
+- **Trade-off:**
+  - (a) me app band ho to khabar email se hi milti hai, aur har khabar ek email leti hai.
+  - (b) me emails bachte hain, par PR kaafi bada, aur phone pe jaanch teen ki jagah paanch jagah.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: abhi sirf ghanti, inbox aur email. Browser push ke hisse Master me hi rehte hain jab tak staff ki koi turant wali khabar na aaye. Record: [DECISIONS.md](DECISIONS.md) D-549.
+
+### Q-589. Admin app me customer ki jaankari wali koi list abhi nahi; "Show details" ka kaunsa hissa abhi bane?
+
+- **Status:** `Tay`. Topic: B14 (security), D-201, SR-039, DS-10.5, AC-ADMIN-4, AC-SUPER_ADMIN-5, D-517. Group G78.
+- **Sawal:** code me dekha: Admin aur Super Admin ke pages pe hub, warehouse, pincodes, switch, staff aur waitlist ki sirf ginti hai, kisi customer ka naam, email, phone ya address nahi. Customer ka sign-up charan 7 me aur orders charan 8 me aate hain; Admin app me customer se judi pehli list Fraud & Risk ki hai (`18` ST-8, charan 10). "Show details" ka UI (wajah ka dialog, `HiddenValue`) `frontend-data-table` me pehle se bana aur test hua hai; server ka hissa (chhupa jawab, wajah lene wala route, audit) nahi. `18` ST-3 me abhi kya bane?
+- **Kyun zaroori:** AC-ADMIN-4 is subtask me likha hai, par bina asli list ke use koi click karke nahi jaanch sakta.
+- **Vikalp:**
+  - **(a)** abhi sirf pehra: test jo Admin aur Super Admin app ke har route ka jawab dekhe, aur naam, email, phone ya address wali koi nayi field bina tay kiye aaye to laal ho. Server ka hissa us PR me jisme pehli asli list bane; AC-ADMIN-4 `18` ST-8 ke saath.
+  - **(b)** server ka saajha hissa bhi abhi, nakli data ke tests se.
+  - **(c)** abhi staff ki jaankari pe lagana: hub aur warehouse ke roster ke emails chhupe, "Show details" se dikhein.
+- **Salah:** **(a)**. Pehra aaj se kaam karta hai, aur server ka hissa asli data ke roop pe banta hai.
+- **Trade-off:**
+  - (a) me `18` ST-3 poora gina jaata hai, par AC-ADMIN-4 charan 10 tak khula rehta hai.
+  - (b) me bina istemal ka code, jo pehli asli list pe shayad badle.
+  - (c) me Admin ko apna hi roster badalne ke liye har baar wajah; D-201 customer ki jaankari ka hai, staff ka nahi.
+- **R1 ya baad me:** R1; pehra abhi, baaki pehli asli list ke saath.
+- **Owner ka jawab (2026-12-28):** **(a)**: abhi sirf pehra: naam, email, phone ya address wali koi nayi field Admin ya Super Admin app ke jawab me bina tay kiye aaye to test laal. Server ka hissa pehli asli list ke PR me, AC-ADMIN-4 `18` ST-8 ke saath. Record: [DECISIONS.md](DECISIONS.md) D-549.
+
+### Q-590. Release #255 ki live jaanch se nikli chhoti UI baatein isi PR me theek hon?
+
+- **Status:** `Tay`. Topic: B2 (apps), DS-8.3, [HANDOFF.md](HANDOFF.md) §2. Group G78.
+- **Sawal:** teen baatein baaki hain: State aur District ki table me lagbhag 1054 px pe lambe naam shabd ke beech se toot-te hain, "Give a place" me "Choose a district" aur "Choose a sub-district" kate dikhte hain, aur Master ke Ops page pe "Last backup" ke "Note" ka field tang hai. Ye isi PR me aayein?
+- **Kyun zaroori:** pehli do Super Admin app me hain, jise ye PR waise bhi badalta aur live pe jaanchta hai. Naam tootne ki jad shayad saajhi DataTable me hai (har cell kahin se bhi toot sakta hai), to fix har table pe asar karega.
+- **Vikalp:**
+  - **(a)** teeno isi PR me, apne alag commit me, aur saajhi table wale baaki pages ki bhi jaanch.
+  - **(b)** sirf pehli do; Ops ka field baad me.
+  - **(c)** teeno baad me, apne chhote PR me.
+- **Salah:** **(a)**. Teeno apps is PR me khulte hi hain, to alag release aur live jaanch bachti hai.
+- **Trade-off:**
+  - (a) me PR thoda bada, aur Master ki tables bhi dobara dekhni padti hain.
+  - (b) me ek chhoti kami phir bachi rehti hai.
+  - (c) me chautha PR chhota, par ye kamiyan live pe aur der tak.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-28):** **(a)**: teeno isi PR me, apne alag commit me, aur saajhi table wale baaki pages ki bhi jaanch. Record: [DECISIONS.md](DECISIONS.md) D-549.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -11018,4 +11135,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.125 se v1.8.133 | 2026-12-23               | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). `10-logistics` ST-5 aur `19-app-super-admin` ST-3 aur ST-4 ke sawal Q-548 (waitlist me abhi kaun jude), Q-549 (`07` ST-5 kis PR me), Q-550 (khabar kab nikle), Q-551 (Master ko sujhaav), Q-552 (area band karne ka kram), Q-553 (khule orders ka hisaab), Q-554 (State Admin ka page) aur Q-555 (kanooni checklist), G71, Khula. Q-548 se Q-555 `Tay`: owner ne aathon salah (a) maani (D-541). `16-app-customer` ST-1 aur ST-2 ke sawal Q-556 (170 KB ka JS budget, naap ke saath), Q-557 (Home aur tabs abhi kya dikhayein), Q-558 (pincode ki jaanch kahan, aur yaad), Q-559 (Home ki art), Q-560 (search engines) aur Q-561 (`03` ST-19 aur ST-10 kab), G72, aur Q-562 (teen level ki categories ka menu), G73, Khula. Q-556 se Q-562 `Tay`: owner ne saaton salah (a) maani; menu ka roop owner ka apna (D-542). `27-operations` ST-8 ke sawal Q-563 (backup ki key), Q-564 (Atlas ka user), Q-565 (laptop ka IP), Q-566 (record) aur Q-567 (restore ka smoke), G74, `Tay`: owner ne paanchon salah (a) maani (D-543).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | v1.8.134 se v1.8.139 | 2026-12-26               | Charan 3 ke sawal Q-568 (subtasks ka kram), Q-569 (Master kise seedha appoint kare), Q-570 (ek jagah pe kitne log), Q-571 (grant ka samay), Q-572 (kaunsa account kis app me) aur Q-573 (staff ka naam), group G75, `Tay` (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | v1.8.140 | 2026-12-27 | Sub-roles ke sawal Q-574 (dhaancha), Q-575 (kaun de), Q-576 (kis account ko), Q-577 (badle ya hate to) aur Q-578 (apne account ke paanch kaam), group G76, `Tay` (D-546). |
-| v1.8.141 | 2026-12-28 | State Admin aur Super Admin ki appointments ke sawal Q-579 (allowlist), Q-580 (list me kaun), Q-581 (escalations), Q-582 (authenticator reset) aur Q-583 (screen kahan), group G77, `Tay` (D-547). |
+| v1.8.141 se v1.8.143 | 2026-12-28 | State Admin aur Super Admin ki appointments ke sawal Q-579 (allowlist), Q-580 (list me kaun), Q-581 (escalations), Q-582 (authenticator reset) aur Q-583 (screen kahan), group G77, `Tay` (D-547). `18` ST-3 aur `19` ST-6 ke sawal Q-584 (khabar kab nikle), Q-585 (kitni baar), Q-586 (kise), Q-587 (sub-role), Q-588 (browser push), Q-589 (chhupi jaankari ka kaunsa hissa) aur Q-590 (chhoti UI baatein), group G78, `Tay` (D-549). |

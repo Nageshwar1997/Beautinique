@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.19 (2026-12-26). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
+> **Status:** v1.0.21 (2026-12-28). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
 
 ## 1. Lakshya
 
@@ -62,6 +62,15 @@ Har event ke liye ek hi jagah tay: kaunsa template, kaunsa raasta (inbox, push, 
 5. **Kuch khota nahi:** jo baaki hai wo inbox item pe likha hai (`notice`), aur ticker wahi dekh ke job banata hai; queue khaali ho jaaye to bhi khabar jaati hai. Email ke record ki id item ki id hai: beech me crash ho to do emails nahi. Email ka template `areaOpened@1`.
 6. **Code:** `src/notices/` (`notices.ts`, `hours.ts`), `src/push/person-devices.ts`, `src/push/template.ts`, `src/templates/area-opened.ts`. Nayi khabar jodni ho to `NOTICE_KINDS` me ek entry: push ke shabd aur email ka template.
 
+### 3.7 Staff kam hone ki khabar (D-549), `18` ST-3 aur `19` ST-6 ke PR me
+
+1. **Kab aur kitni:** logistics ka `logistics.staffShort.changed` ([10-logistics](../10-logistics/TASK.md) §3.3 niyam 12). Har jagah ki ek inbox me ek hi row: kami badhe to nayi row purani khuli row ki jagah leti hai aur phir se unread; theek hone pe wahi row "Resolved", nayi khabar nahi.
+2. **Kise:** zimmedar log identity se poochhe jaate hain (resolver ka `areaStaff`), event ke transaction me nahi: event sirf `staff_shorts` me likhta hai, aur job `notify.staffShort.tell` batata hai. Hub: Admins aur Super Admins; warehouse: Super Admins aur State Admins. Kisi level pe koi na ho to uske upar wala; kisi ko bhi na ja sake to Master ke "Ops" box me `logistics.staffShort.noOne` (gambhirta 3). Tab record rehta hai (`lookAt`) aur har 5 minute zimmedar phir poochhe jaate hain: koi ban jaye to khabar usse, aur alert khud "Resolved"; jagah theek hone pe bhi.
+3. **Email:** job `notify.staffShort.email`, ek insaan ka ek. Pehli khabar ke 5 minute baad, taaki Master ki list badalne se nikli saari jagahein ek hi email me aayein; sirf 9:00 am se 9:00 pm IST. Email bhejne wala job theek pehle jagahon ke naam dobara nikalta hai (`freshParams`): jo abhi bhi kam hain aur jinka insaan abhi bhi zimmedar hai, kisi bhi level pe. Kuch na bache to email nahi jaata (`failure: 'over'`) aur din ki ginti me nahi aata. Template `staffShort@1`: 20 naam tak, baaki ginti; koi link nahi, roster ka koi insaan nahi. Jagah ke naam me link jaisa kuch ho to email usse hata ke jaata hai.
+4. **Inbox ka item:** `place` ke saath, isliye app us jagah ke page ki link banati hai; contract me `place` aur `resolvedAt` naye.
+5. **Kuch khota nahi:** jo batana baaki hai wo database me hai (`staff_shorts`, `place.emailDue`); ticker wahi dekh ke job banata hai. Isliye 30 minute poore hone ke baad khabar Inbox me 2 minute tak me aati hai: ek baari timer ki, ek khabar ki.
+6. **Code:** `src/notices/staff-short.ts`, `src/templates/staff-short.ts`. Tests: `staff-short.int.test.ts` asli MongoDB pe.
+
 ## 4. Niyam
 
 1. Mobile pe koi message nahi: na SMS, na WhatsApp; har OTP sirf email se (CLAUDE.md).
@@ -89,9 +98,11 @@ Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2).
 
 **ST-5 ke fields (D-541):** `push_subscriptions` me doosra `kind` `session`: `accountId`, `deviceId`, `sessionId`, `endpoint`, `p256dh`, `auth`, `createdAt`, `updatedAt`, `expireAt` (90 din, TTL). `inbox` ke item me `notice` (`due`, `pushedTo`, `tries`, `sentBy`, `sentAt`), sirf unpe jinki push ya email bhi jaani ho. `email_jobs` me `dayOnly`: sirf din me jaane wali email. Saath me `processed_events` aur `dead_letters`, kyunki notify ab doosron ke events leta hai.
 
+**Staff kam hone ke fields (D-549):** nayi collection `staff_shorts` (`tech`, 30 din TTL): `_id` jagah ki id, event ka `version`, naam, codes aur kami; batate hi delete, aur koi zimmedar na ho to `lookAt` ke saath rehta hai. `inbox` ke item me `place` (`siteId`, `level`, `code`, `stateCode`, `districtCode`, `resolvedAt`, `emailDue`, `emailId`); indexes `placeSiteId` aur `placeEmailDue_accountId_id` (dono partial). Partial index usi field pe hona chahiye jise query dekhti hai (`place.siteId`, na ki `place`), warna MongoDB use nahi leta: alerts ka index bhi isi wajah se naye naam se bana (`alertFingerprintSet_id`), purana `alertFingerprint_id` agli release me hatega. Test me `explain` ka pehra.
+
 ## 6. API
 
-Facade (sync): identity ka OTP aur codes ka email; har service ka `raiseAlert` aur `resolveAlert` (D-483). Routes contracts me (`notifyRoutes`, [tasks/README.md](../README.md)): inbox ki list aur "padha", owner ke boxes, alert device jodna aur hatana; customers ki push subscription `/push` (§3.6). Leta hai: har woh event jispe khabar jaati hai, aur `identity.account.erased`; abhi `logistics.waitlist.opened` (D-541). Bhejta hai: koi event nahi; emails ki 80% wali chetavni bhi `raiseAlert` se (D-483) ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
+Facade (sync): identity ka OTP aur codes ka email; har service ka `raiseAlert` aur `resolveAlert` (D-483). Routes contracts me (`notifyRoutes`, [tasks/README.md](../README.md)): inbox ki list aur "padha", owner ke boxes, alert device jodna aur hatana; customers ki push subscription `/push` (§3.6). Leta hai: har woh event jispe khabar jaati hai, aur `identity.account.erased`; abhi `logistics.waitlist.opened` (D-541) aur `logistics.staffShort.changed` (D-549). Bhejta hai: koi event nahi; emails ki 80% wali chetavni bhi `raiseAlert` se (D-483) ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
 
 ## 7. Security
 
@@ -139,3 +150,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 | v1.0.11 se v1.0.16 | 2026-12-24 | §3.3 niyam 5: gambhir alert ka email item aur push se pehle. §3.1 niyam 7 aur 9: provider band ho to email uski umar tak rukta hai, ek jagah me, aur ek ghante baad `notify.emailProvider.away` alert. §3.3 niyam 5: chalta alert din me har ghante dobara push, aur subah 09:00 ka timer. §3.3 niyam 4 aur 5: alert ke push me opaque tag. §3.3 niyam 5: har device push mana kare to `notify.alertPush.lost`. §3.5: codes ki jagah din ke emails se kam hi (422). |
 | v1.0.17            | 2026-12-25 | §3.3 niyam 5: subah 09:00 ka push do push ke beech ke ghante se bahar.                                                                                                                                                                                                                                                                                                                                                                                              |
 | v1.0.18 se v1.0.19 | 2026-12-26 | Invite ka email, role diye jaane aur khatam hone ke alerts aur security email (D-545).                                                                                                                                                                                                                                                                                                                                                                              |
+| v1.0.20 se v1.0.21 | 2026-12-28 | §3.7: staff kam hone ki khabar, inbox aur email me (D-549); §5 me `staff_shorts` aur `inbox` ka `place`. Koi zimmedar na ho to dobara dekhna, bhejne se pehle naam dobara, aur indexes. |

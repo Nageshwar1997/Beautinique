@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.28 (2026-12-28). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.30 (2026-12-28). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -27,6 +27,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin, Master | Staff             | 2026-12-24 (D-529, D-541)        |
 | [Badlav bheja aur jawab nahi aaya](#badlav-bheja-aur-jawab-nahi-aaya)               | Admin, Super Admin, Master | Staff             | 2026-12-25 (D-544)               |
 | [Staff: log, jagah aur invites](#staff-log-jagah-aur-invites) | Master, Super Admin | Master, State Admin, Super Admin | 2026-12-27 (D-545, D-547) |
+| [Inbox aur ghanti](#inbox-aur-ghanti) | Admin, Super Admin | Admin, Super Admin, State Admin | 2026-12-28 (D-549) |
 
 ## Features
 
@@ -117,6 +118,18 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 - **Har role ka farak:** [MASTER.md](master/MASTER.md), [STATE_ADMIN.md](super-admin/STATE_ADMIN.md) aur [SUPER_ADMIN.md](super-admin/SUPER_ADMIN.md) me.
 - **Niyam:** D-545, D-546, D-547, SR-025, SR-037.
 
+### Inbox aur ghanti
+
+- **Kab kaam aata hai:** aapki jagah me kuch theek karna ho. Abhi ek hi khabar: chalu hub ya warehouse ka staff kam hai. Header ki ghanti pe ginti un khabron ki hai jo aapne nahi padhi (har minute, sirf jab tab dikhe); click se Inbox (`/inbox`, sidebar me bhi).
+- **Kadam:**
+  1. Har row ek jagah ki: "Haveli hub is short of staff", aur kya kam hai, jaise "Delivery Partner 1/2".
+  2. Row dabayein: poori baat, kab, "Put right" (theek hua ya "Not yet") aur us jagah ke page ki link. Kholte hi row padhi hui ho jaati hai.
+  3. Staff bharein (roster me "Edit") ya jagah band karein. Kami poori hote hi row khud "Resolved"; aapko kuch band nahi karna padta.
+- **Khabar kab aati hai:** kami 30 minute baad bhi ho, tabhi; ek kami pe ek hi baar, aur kami badhe to dobara. Switch "Off" ya "Closing" ho to nahi; switch band karte hi khuli khabar "Resolved", aur "Keep it open" karne pe kami ho to 30 minute baad nayi khabar. Email 9:00 am se 9:00 pm ke beech, raat ki khabar subah; kai jagah ho to sab ek hi email me.
+- **Dhyaan rahe:** bhooli hui kami khud dobara yaad nahi dilati: Inbox me jis row pe "Resolved" nahi, wo abhi bhi kam hai. Master ke banaye roles (sub-roles) ko khabar nahi jaati; unhe kami jagah ke page pe dikhti hai. Master ka Inbox alag hai: system ke alerts, aur push ([MASTER.md](master/MASTER.md)).
+- **Kise jaati hai:** hub ki uske Admin aur district ke Super Admin ko; warehouse ki district ke Super Admin aur State Admin ko. Koi na ho to uski jagah uske upar wale ko; kisi level pe koi na ho to Master ko alert, aur jo baad me zimmedar bane use khabar 5 minute me.
+- **Niyam:** D-022, D-140, D-549.
+
 ## Change log
 
 | Version           | Date       | Badlav                                                                                                                                                                                                                                                        |
@@ -129,4 +142,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.11 se v1.1.19 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". "Leave without saving your codes?". "Security page (staff)" ke kadam page jaise. Toota page: "Load again". "Sign out of all other devices": adhoora sign-in bhi shuru se. |
 | v1.1.20 se v1.1.26 | 2026-12-25 | "Form khula tha aur kisi aur ne badal diya": Master ki staff list bhi. Session aur idle: chetavni ka "Sign out". Reset, naye recovery codes aur "My devices": jawab raaste me kho jaye to kya karein. "Sign in": reset poora hote hi sign-in ki rok hat jaati hai. Naya saajha feature: badlav bheja aur jawab nahi aaya. Session aur idle: "Sign out" dabate hi page band. Session aur idle: ek tab ka sign-in baaki tabs me bhi. |
 | v1.1.27            | 2026-12-26 | "Pehli baar account": invite ka code aur setup token ek hi page pe (D-545).                                                                                                                                                                                                                                                                                                                                                        |
-| v1.1.28 | 2026-12-28 | Naya saajha feature "Staff: log, jagah aur invites": Master aur Super Admin app me ek jaisa; invite ka "Stopped" (D-547). |
+| v1.1.28 se v1.1.30 | 2026-12-28 | Naya saajha feature "Staff: log, jagah aur invites": Master aur Super Admin app me ek jaisa; invite ka "Stopped" (D-547). Naya saajha feature "Inbox aur ghanti": Admin aur Super Admin app me (D-549). Khabar switch band karte hi "Resolved". |

@@ -1,6 +1,6 @@
 # MANUAL: Super Admin (Super Admin app)
 
-> **Status:** v1.0.9 (2026-12-28). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.10 (2026-12-28). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -35,13 +35,14 @@ Is kaam ka ek hissa: Master aapko Super Admin ke neeche ka apna banaya role de s
   4. **Band karna:** "Turn off". Dialog pehle "What it does now" me batata hai: kitne live sub-districts ke naye order rukenge, ye state ka aakhri chalu district ho to state bhi band hoga, aur yahan kitne order aur return khule hain. Phir wajah aur code. District turant "Closing" ho jaata hai: naya order nahi aata, jo khula hai wo chalta rehta hai.
   5. **Closing ke dauraan:** card pe "Closing: no new order comes in", kab band kiya, kya khula hai aur kab "Off" hoga. Kam se kam 30 minute baad, aur jab koi order ya return khula na ho, wo khud "Off" ho jaata hai; kuch dabana nahi.
   6. **Galti se band hua:** "Off" hone se pehle "Keep it open", wajah aur code. District pehle jaisa chalu; kami bachi ho to bhi, kyunki wo chal hi raha tha.
+  7. **Warehouse hamesha ke liye hatana:** switch "Off" ho to card pe "Archive", phir dialog me "Archive". Warehouse dobara nahi khulta; uska record delete nahi hota, aur "Set up the warehouse" se naya ban sakta hai. Sirf pata ya staff badalna ho to archive nahi, "Edit".
 - **Dhyaan rahe:**
   - "On" aur "Live" alag hain: live tabhi jab state bhi on ho (state ka switch Master ke paas).
   - District band karne pe sub-districts ke apne switch waise hi rehte hain; district wapas chalu hote hi wo phir live.
   - **Pincode:** kisi doosre state ka pincode save nahi hota. Doosre district ka, ya jo location data me nahi, us pe peeli chetavni aati hai; pata sahi ho to save kar sakte hain.
-  - Chalu district ke warehouse ka staff kam ho jaaye to district chalta rehta hai, card pe "It stays on, but it falls short:" (D-022).
+  - Chalu district ke warehouse ka staff kam ho jaaye to district chalta rehta hai, card pe "It stays on, but it falls short:" (D-022). Aadhe ghante baad bhi kami ho to khabar aati hai; staff bharna ya district band karna aapka faisla.
   - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
-- **Niyam:** D-015, D-022, D-529 niyam 1 se 3, D-537 niyam 2 aur 5, D-541 niyam 5 aur 6, AC-SUPER_ADMIN-1, AC-SUPER_ADMIN-4.
+- **Niyam:** D-015, D-022, D-529 niyam 1 se 3, D-537 niyam 2 aur 5, D-541 niyam 5 aur 6, D-548, D-549, AC-SUPER_ADMIN-1, AC-SUPER_ADMIN-4.
 
 ### Delivery ki settings dekhna
 
@@ -59,6 +60,12 @@ Is kaam ka ek hissa: Master aapko Super Admin ke neeche ka apna banaya role de s
   3. Naam pe click se us sub-district ka page.
 - **Dhyaan rahe:** chalu sub-district ki kami peele nishaan ke saath hoti hai: hub chalta rehta hai, par staff bharna ya hub band karna Admin ka faisla hai (D-022). "No Admin" sirf nishaan hai: switch ko nahi rokta. Sub-district me sirf Master ke banaye role wala ho to bhi "No Admin". "Not known" dikhe to log abhi padhe nahi ja sake: upar "Try again".
 - **Niyam:** D-022, D-537 niyam 2 aur 4, D-547 niyam 3.
+
+### Inbox: staff kam hone ki khabar
+
+- **Kab kaam aata hai:** aapke district ke warehouse ya kisi hub ka staff kam ho. Kadam: [COMMON.md](../COMMON.md#inbox-aur-ghanti).
+- **Aapka farak:** warehouse ki khabar aapko aur State Admin ko; hub ki khabar uske Admin ko aur aapko. Hub ka faisla Admin ka hai. Sub-district ka koi Admin na ho to khabar sirf aapko aati hai: pehle Admin banayein.
+- **Niyam:** D-022, D-549.
 
 ### Admins banana aur hatana
 
@@ -83,7 +90,7 @@ Is kaam ka ek hissa: Master aapko Super Admin ke neeche ka apna banaya role de s
 
 ### Saajhe features
 
-Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan se sign-out), session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
+Inbox aur ghanti, Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan se sign-out), session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
 
 ## Change log
 
@@ -94,4 +101,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | v1.0.6           | 2026-12-24 | Warehouse ka form khula ho aur kisi aur ne warehouse badal diya ho: kya karein, ki link. |
 | v1.0.7           | 2026-12-26 | Super Admin ka apna account, Master ke invite se (D-545).                                |
 | v1.0.8 | 2026-12-27 | Super Admin ke neeche ka Master ka banaya role (D-546). |
-| v1.0.9 | 2026-12-28 | Admins banana aur hatana ("Staff") aur sub-districts ki list me "Admin" ka column (D-547). |
+| v1.0.9 se v1.0.10 | 2026-12-28 | Admins banana aur hatana ("Staff") aur sub-districts ki list me "Admin" ka column (D-547). Warehouse archive karna (D-548); staff kam hone ki khabar aur Inbox (D-549). |

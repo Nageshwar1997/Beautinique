@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.51 (2026-12-28). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.52 (2026-12-28). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -41,6 +41,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   5. **Alerts on this device:** "Turn on" dabane pe browser ijazat maangta hai (sirf isi click pe); "Allow" ke baad ye device har gambhirta 1 aur 2 ke alert pe notification paata hai (2 ka raat me nahi, subah 09:00 pe), Master band ho tab bhi. Card pe halat (On ya Off), kaunse box, kab se, aur aakhri test push ka nateeja. "Send test push" (ghante me 6 tak) turant ek test notification bhejta hai; "Turn off" pehle poochhta hai.
   6. **Other devices with alerts:** usi card me neeche, aapke baaki devices jinpe alerts jaate hain: browser aur system ka naam ("Chrome on Android"), kab se, aur aakhri test push. Phone kho jaaye to uski row ka "Turn off", dialog me "Turn off", phir authenticator ka code; us pe push turant band. Pehle se jude device ka naam "A browser" dikhta hai; us device pe alerts "Turn off" aur "Turn on" karne pe naam aa jaata hai. Ye audit me jaata hai. Saath me us phone ka session bhi band karein: [My devices](../COMMON.md#my-devices).
   7. Notification pe click Master ka Inbox kholta hai.
+- **"A hub or a main warehouse is short of staff, and nobody answers for it" alert (Ops, gambhirta 3):** chalu hub ya warehouse ka staff kam hai, aur us jagah ka na Admin hai, na Super Admin, na State Admin. "Staff" me kisi ko us jagah ka role dein: 5 minute me khabar usse chali jaati hai aur alert khud "Resolved" (D-549).
 - **Dhyaan rahe:**
   - **Android:** Chrome me Master kholein, menu (⋮), "Install app"; Home Screen pe "BQ Master" aata hai, aur wahan se Master apni window me khulta hai.
   - **iPhone ya iPad:** push sirf Home Screen wale app me aata hai. Safari me Master kholein, Share, "Add to Home Screen", phir Home Screen se Master khol ke "Turn on" (iOS 16.4 ya naya).
@@ -156,7 +157,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **Staff list tab** (`/areas?view=staff`):
   1. "Each hub" (Hub Manager, Hub Operations, Delivery Partner) aur "Each warehouse" (Warehouse Manager, Receiving, Pick-Pack, Returns QC) ki ginti. Shuruaat ki list: hub me 1, 1 aur 2; warehouse me har role 1.
   2. **Change:** har role 0 se 20. Save se pehle dialog batata hai kaunsi live jagah nayi list se kam padegi (jaise "Haveli hub: Delivery Partner 2/3"). Wajah aur code ke baad "Staff list changed". Form khula tha aur list badal gayi to: [Form khula tha aur kisi aur ne badal diya](../COMMON.md#form-khula-tha-aur-kisi-aur-ne-badal-diya).
-  3. Kam padi live jagah live hi rehti hai, sirf chetavni ke saath; uska Admin ya Super Admin log jodta hai. Nayi jagah poori list ke bina ON nahi hoti.
+  3. Kam padi live jagah live hi rehti hai, sirf chetavni ke saath; uska Admin ya Super Admin log jodta hai. 30 minute baad bhi kami ho to unhe khabar Inbox aur email me jaati hai ([COMMON.md](../COMMON.md#inbox-aur-ghanti)); us beech list phir badhe to 30 minute naye sire se. Nayi jagah poori list ke bina ON nahi hoti.
 - **Dhyaan rahe:**
   - Har switch aur staff list ka badlav aapke naam aur wajah ke saath audit me (`logistics.area.switched`, `logistics.staffPlan.changed`).
   - Har badlav ke baad baaki services ko `logistics.area.changed` event jaata hai (live aur not-live sub-districts ke saath).
@@ -250,4 +251,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.35 se v1.1.46 | 2026-12-25 | Areas: staff list ka form khula ho aur list badal jaaye to kya karein. Locations: import me pincode ka state badle to waitlist ke log bhi saath. Audit: "Some days are not whole" kharab record ke din pe bhi. Locations: apply ka jawab kho jaye to kya karein. Audit: request id aakhri 45 din me, purani ke liye "Custom". Request logs: "Nothing in the part searched so far." pe "Load more". Audit: security events me staff ka har sign-in. Apne aap "Resolved" hone wale alerts me audit ke do. Locations: data wala primary badle to "Needs a look" wapas. Locations: galat file chunne pe khula import aur uska "Apply" wahin. Inbox: device ko gambhirta 1 aur 2 dono ke alert. Audit: "Action" aur "Kind" ka poora naam. |
 | v1.1.47 se v1.1.48 | 2026-12-26 | Naya hissa "Staff": invite, jagah, aakhri din, hatana aur authenticator reset (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | v1.1.49 se v1.1.50 | 2026-12-27 | Staff: invite se account ban jaane pe kya dikhta hai, aur "Refresh" dono tabs ka. Naya hissa "Staff: apne banaye roles" (D-546). |
-| v1.1.51 | 2026-12-28 | Staff ke saajhe kadam [COMMON.md](../COMMON.md) me, yahan sirf Master ka farak; State Admin aur Super Admin ke bheje invites (D-547). |
+| v1.1.51 se v1.1.52 | 2026-12-28 | Staff ke saajhe kadam [COMMON.md](../COMMON.md) me, yahan sirf Master ka farak; State Admin aur Super Admin ke bheje invites (D-547). Inbox: jis kam staff wali jagah ka koi zimmedar nahi uska alert; Staff list badalne ki khabar (D-549). |

@@ -84,9 +84,14 @@ const VIEWS = [
 type View = (typeof VIEWS)[number]['id'];
 
 function lastChange(change: StateArea['switch'], self: string) {
-  return change.changedAt === null
-    ? 'Never changed'
-    : `${at(change.changedAt)}, ${who(change.changedBy, self, 'an account')}`;
+  if (change.changedAt === null) return 'Never changed';
+  // A shortened id stays whole: a line may end after its "…".
+  return (
+    <>
+      {at(change.changedAt)},{' '}
+      <span className="whitespace-nowrap">{who(change.changedBy, self, 'an account')}</span>
+    </>
+  );
 }
 
 const reasonField = string()

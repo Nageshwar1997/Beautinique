@@ -6,8 +6,9 @@ import {
 } from '@beautinique/frontend-app-shell';
 import { Choose } from '@beautinique/frontend-areas';
 import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
-import { MapPointIcon, SecurityIcon } from '@beautinique/frontend-icons';
+import { MailIcon, MapPointIcon, SecurityIcon } from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
+import { INBOX_PATH, INBOX_PERMISSION, OwnInbox, OwnInboxBell } from '@beautinique/frontend-inbox';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 
 import { APP_NAME, HOST } from './app.ts';
@@ -15,7 +16,7 @@ import { APP_NAME, HOST } from './app.ts';
 // The pages inside the session: one chunk of their own, which a visit that starts at sign-in loads
 // only after it (DS-10.9, D-505).
 
-/** Admin's nav (DS-5.6): the sub-district and Security now; each phase adds its own pages (D-534). */
+/** Admin's nav (DS-5.6): the sub-district, the Inbox and Security; each phase adds its own (D-534). */
 export const NAV: readonly ShellNavItem[] = Object.freeze([
   {
     id: 'sub-district',
@@ -24,6 +25,13 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
     under: ['/sub-districts'],
     icon: <MapPointIcon size={20} />,
     permission: logisticsPermissions.areaRead.name,
+  },
+  {
+    id: 'inbox',
+    label: 'Inbox',
+    href: INBOX_PATH,
+    icon: <MailIcon size={20} />,
+    permission: INBOX_PERMISSION,
   },
   {
     id: 'security',
@@ -36,14 +44,29 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
 /** Who gives a staff person a permission they lack: staff come only by invite (08-identity). */
 const ASK_WHO = 'the person who invited you';
 
-/** The session's layout: the staff shell, its nav and the account menu. */
+/** The session's layout: the staff shell, its nav, the Inbox's bell and the account menu. */
 export function SessionLayout() {
-  return <StaffSession nav={NAV} helpHref="/help" creditsHref="/credits" askWho={ASK_WHO} />;
+  return (
+    <StaffSession
+      nav={NAV}
+      helpHref="/help"
+      creditsHref="/credits"
+      askWho={ASK_WHO}
+      actions={<OwnInboxBell />}
+    />
+  );
 }
 
 /** The first page: straight to the person's only sub-district, or the choice of one (D-534 rule 1). */
 export function ChooseSubDistrict() {
   return <Choose level="subDistrict" />;
+}
+
+/** What needs the person in their sub-districts (D-549). */
+export function Inbox() {
+  return (
+    <OwnInbox about="What needs you in your sub-districts, the newest first. A row you open is read." />
+  );
 }
 
 export function Credits() {
@@ -88,6 +111,11 @@ export function AdminHelp() {
         sub-district, &quot;Change&quot; moves it. &quot;No mapping&quot; are the state&apos;s
         pincodes with no sub-district yet: &quot;Map here&quot; takes one. With a role that the
         Master made you do a part of this: what is not yours has no button.
+      </HelpTopic>
+      <HelpTopic title="Inbox">
+        What needs you: a hub of yours that is on and has been short of staff for half an hour, with
+        a link to its page. It says &quot;Resolved&quot; once the staff is there or the hub is off.
+        The bell at the top counts what you have not read, and an email comes too, by day.
       </HelpTopic>
       <HelpTopic title="Security">
         &quot;My devices&quot; shows where you are signed in, in every app, and signs out one of

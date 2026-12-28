@@ -65,7 +65,10 @@ export function partsOn({
   const waitlist = createWaitlist({ db, clock, outbox, areas, pincodes });
   const kit = createServerKit({ clock, logger: silent, actorOf: () => undefined });
   const handlers = new Map<string, TimerHandler>(
-    [areas.closeTimer, waitlist.timer].map((handler) => [handler.kind, handler]),
+    [areas.closeTimer, areas.staffShort.timer, waitlist.timer].map((handler) => [
+      handler.kind,
+      handler,
+    ]),
   );
   return {
     outbox,

@@ -2,7 +2,8 @@
 // Admin of Maharashtra; the State Admin, in the Super Admin app, sees that Pune has no Super Admin
 // and invites one from there; the Super Admin invites the Admin of Haveli from the district's page.
 // Nobody finds a role or a place that is not theirs to give. A place taken away signs its person out
-// at once, and an invite that they had sent stops with it.
+// at once, and an invite that they had sent stops with it. While they have their places, both hear of
+// a hub that is short of staff (D-549).
 import { expect, test, type Page } from '@playwright/test';
 
 import { clearInboxOf } from '../harness/inbox.ts';
@@ -17,7 +18,12 @@ import {
 } from '../harness/invited.ts';
 import { clientErrorsOf } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
-import { seedHaveliAsImported } from '../harness/seed-areas.ts';
+import {
+  closeAllAreas,
+  endTheWaitOfHaveli,
+  openHaveliWithItsHub,
+  seedHaveliAsImported,
+} from '../harness/seed-areas.ts';
 import { authenticatorOf, openWithStepUp } from '../harness/staff.ts';
 
 const STATE_ADMIN = {
@@ -52,6 +58,29 @@ async function fillWho(page: Page, { name, email }: Person): Promise<void> {
   await form.getByRole('textbox', { name: /^Name/ }).fill(name);
   await form.getByRole('textbox', { name: /^Email/ }).fill(email);
 }
+/** Adds or takes out the hub's manager on Haveli's page: the hub is whole with one, short without. */
+async function saveHubManager(page: Page, email: string): Promise<void> {
+  const hub = page.getByRole('region', { name: 'Hub', exact: true });
+  await hub.getByRole('button', { name: 'Edit' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Edit the hub' });
+  await sheet.getByRole('textbox', { name: 'Hub Manager 1: email' }).fill(email);
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toHaveCount(0);
+}
+/**
+ * Opens the inbox from its bell, once the bell counts one. The server looks at its timers once a
+ * minute, and at the news that is still to be told at its next look: two minutes at the most.
+ */
+async function openInboxWithOne(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Inbox, 1 unread' })).toBeVisible({
+      timeout: 5_000,
+    });
+  }).toPass({ timeout: 150_000 });
+  await page.getByRole('button', { name: 'Inbox, 1 unread' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
+}
 const send = (page: Page) =>
   inviteForm(page).getByRole('button', { name: 'Send the invite' }).click();
 
@@ -60,8 +89,9 @@ test('AC-MASTER-6, D-547: a State Admin appoints a Super Admin, who appoints an 
   browser,
 }, info) => {
   test.skip(info.project.name !== 'master', 'It begins with Master, who appoints the first one.');
-  // Four people set up an authenticator each, and no code of one is given twice.
-  test.setTimeout(300_000);
+  // Four people set up an authenticator each, and no code of one is given twice; then the news of a
+  // hub comes, which takes the server up to two minutes.
+  test.setTimeout(480_000);
   const clientErrors = clientErrorsOf(page);
   await seedHaveliAsImported();
   for (const { email } of [STATE_ADMIN, SUPER_ADMIN, ADMIN, LATE]) await clearInboxOf(email);
@@ -135,6 +165,39 @@ test('AC-MASTER-6, D-547: a State Admin appoints a Super Admin, who appoints an 
 
   const admin = await acceptInvite(browser, 'admin', ADMIN);
   await expect(admin.page.getByRole('heading', { level: 1, name: 'Haveli' })).toBeVisible();
+
+  // D-549: Haveli is on, and its hub loses its manager. Half an hour on, its Admin and the Super Admin
+  // of its district hear of it, each in their own inbox; the hub stays on.
+  await openHaveliWithItsHub();
+  await admin.page.goto('/sub-districts/4185');
+  const hub = admin.page.getByRole('region', { name: 'Hub', exact: true });
+  await expect(hub.getByText('On', { exact: true })).toBeVisible();
+  await expect(hub.getByRole('button', { name: 'Archive' })).toHaveCount(0);
+  await saveHubManager(admin.page, '');
+  await expect(hub).toContainText('Hub Manager 0/1');
+  await endTheWaitOfHaveli();
+  const title = 'Haveli hub is short of staff';
+  await openInboxWithOne(admin.page);
+  await expectFitsPhones(admin.page);
+  await admin.page.getByRole('button', { name: new RegExp(`^${title}`) }).click();
+  const news = admin.page.getByRole('dialog', { name: title });
+  await expect(news).toContainText('Hub Manager 0/1');
+  await expect(news).toContainText('Not yet');
+  await news.getByRole('link', { name: 'Open the sub-district' }).click();
+  await expect(admin.page).toHaveURL('/sub-districts/4185');
+  await expect(admin.page.getByRole('button', { name: 'Inbox', exact: true })).toBeVisible();
+  await openInboxWithOne(district.page);
+  const row = district.page.getByRole('button', { name: new RegExp(`^${title}`) });
+  await expect(row).not.toContainText('Resolved');
+  // The manager is back: the same row says so, for both, with nothing new to read.
+  await saveHubManager(admin.page, 'e2e+hm@example.com');
+  await expect(async () => {
+    await district.page.reload();
+    await expect(row).toContainText('Resolved', { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(district.page.getByRole('button', { name: new RegExp(title) })).toHaveCount(1);
+  await closeAllAreas();
+  await openStaffTab(district.page, 'People');
 
   // The Super Admin takes the place away: the Admin is out at once.
   await district.page.getByRole('button', { name: 'Refresh' }).click();

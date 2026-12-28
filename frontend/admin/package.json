@@ -25,6 +25,7 @@
     "@beautinique/frontend-data-table": "^1.0.0",
     "@beautinique/frontend-forms": "^1.0.0",
     "@beautinique/frontend-icons": "^1.0.0",
+    "@beautinique/frontend-inbox": "^1.0.0",
     "@beautinique/frontend-styles": "^2.0.0",
     "@beautinique/shared-clock": "^1.0.0",
     "@beautinique/shared-contracts": "^1.0.0",

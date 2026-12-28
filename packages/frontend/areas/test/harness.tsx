@@ -163,7 +163,7 @@ export function openAreas(options: OpenOptions = {}) {
     { initialEntries: [options.path ?? '/sub-districts/4185'] },
   );
   const queryClient = createQueryClient();
-  const { user } = renderUi(
+  const { user, unmount } = renderUi(
     <QueryClientProvider client={queryClient}>
       <StaffAuthProvider
         config={{
@@ -185,6 +185,7 @@ export function openAreas(options: OpenOptions = {}) {
   return {
     fake,
     user,
+    unmount,
     router,
     /** Reads a route again behind the page, as coming back to the tab does. */
     readAgain: (name: RouteName) =>

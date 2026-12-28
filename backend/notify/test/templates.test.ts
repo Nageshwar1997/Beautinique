@@ -5,8 +5,10 @@ import { ALERT_KIND_NAMES, ALERT_KINDS } from '../src/alerts/kinds.ts';
 import { CODE_PURPOSES } from '../src/purposes.ts';
 import { alertEmailTemplate, QUEUED_TEMPLATES } from '../src/templates/alert.ts';
 import { codeTemplate, istTimeOf } from '../src/templates/code.ts';
+import { INBOX_TEMPLATES } from '../src/inbox/templates.ts';
 import { escapeHtml, html } from '../src/templates/html.ts';
 import { securityEmailTemplate } from '../src/templates/security.ts';
+import { staffShortEmailTemplate, staffShortParamsOf } from '../src/templates/staff-short.ts';
 import { APP_NAMES, defineTemplate, layout } from '../src/templates/template.ts';
 import { codeEmailOf } from './utils/fakes.ts';
 
@@ -249,5 +251,67 @@ describe('the account’s security email (SR-028, D-489 rule 6)', () => {
     }
     const unnamed = securityEmailTemplate.render({ kind: 'roleEnding', app: 'admin', at: end });
     expect(unnamed.text).toContain('app: its last day is 25 Jan 2027.');
+  });
+});
+
+describe('places short of staff (D-022, D-549, D-419)', () => {
+  const render = (app: 'admin' | 'super-admin', names: string[]) =>
+    staffShortEmailTemplate.render(staffShortParamsOf(app, names));
+
+  test('one place is in the subject; several are a count, each named in the email', () => {
+    const one = render('admin', ['Haveli hub']);
+    expect(one.subject).toBe('Haveli hub is short of staff');
+    expect(one.text).toContain('It stays on. Add the staff, or turn it off.');
+    const two = render('super-admin', ['Haveli hub', 'Mulshi hub']);
+    expect(two.subject).toBe('2 places are short of staff');
+    for (const part of [two.text, two.html]) {
+      expect(part).toContain('Haveli hub');
+      expect(part).toContain('Mulshi hub');
+      expect(part).toContain(APP_NAMES['super-admin']);
+      expect(part).not.toMatch(LINKISH);
+      expect(part).not.toContain('more.');
+    }
+  });
+
+  test('it names 20 places at the most, and counts the rest', () => {
+    const names = Array.from({ length: 23 }, (_, at) => `Hub ${String(at + 1)}`);
+    const email = render('super-admin', names);
+    expect(email.subject).toBe('23 places are short of staff');
+    for (const part of [email.text, email.html]) {
+      expect(part).toContain('Hub 20');
+      expect(part).not.toContain('Hub 21');
+      expect(part).toContain('And 3 more.');
+    }
+  });
+
+  test('SR-073, D-419: a name with a line break, markup or a link in it breaks no email', () => {
+    const email = render('admin', ['Haveli\r\nBcc: x <a href="https://www.example">hub</a>']);
+    expect(email.subject).not.toMatch(/[\r\n]/);
+    for (const part of [email.subject, email.text, email.html]) expect(part).not.toMatch(LINKISH);
+    expect(render('admin', ['www.']).subject).toBe('A place is short of staff');
+  });
+
+  test('its queued values are the app, the names and a count only', () => {
+    const params = QUEUED_TEMPLATES.get('staffShort@1')?.params;
+    const given = staffShortParamsOf('admin', ['Haveli hub']);
+    expect(params?.safeParse(given).success).toBe(true);
+    expect(params?.safeParse({ ...given, app: 'master' }).success).toBe(false);
+    expect(params?.safeParse({ ...given, email: 'a@example.com' }).success).toBe(false);
+  });
+
+  test('its row in the inbox says each role with how many it has of how many, in the order of the list', () => {
+    const template = INBOX_TEMPLATES.get('staffShort@1');
+    const params = {
+      deliveryPartner: '1/2',
+      hubManager: '0/1',
+      site: 'hub',
+      name: 'Haveli hub',
+    };
+    expect(template?.params?.safeParse(params).success).toBe(true);
+    expect(template?.params?.safeParse({ ...params, admin: '0/1' }).success).toBe(false);
+    expect(template?.params?.safeParse({ ...params, hubManager: 'none' }).success).toBe(false);
+    expect(template?.render({ params }).body).toMatch(
+      /^Hub Manager 0\/1, Delivery Partner 1\/2\. /,
+    );
   });
 });

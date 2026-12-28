@@ -7,6 +7,7 @@ import {
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import { STAFF_ROUTES } from '@beautinique/frontend-staff';
+import { INBOX_PERMISSION, INBOX_ROUTES } from '@beautinique/frontend-inbox';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import {
   identityPermissions,
@@ -25,6 +26,7 @@ import {
   ChooseDistrict,
   ChooseState,
   Credits,
+  Inbox,
   NAV,
   SessionLayout,
   SuperAdminHelp,
@@ -81,12 +83,14 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
     ]);
   });
 
-  it("calls the staff sign-in and session routes, logs' client errors, the areas, a district's own and the staff, all open to Super Admin", () => {
+  it("calls the staff sign-in and session routes, logs' client errors, the areas, a district's own, the staff and the own inbox, all open to Super Admin", () => {
     expect(Object.keys(SUPER_ADMIN_ROUTES).sort()).toEqual(
       [
         // The places are of the areas and of the staff both.
         ...new Set(
-          [STAFF_AUTH_ROUTES, AREA_ROUTES, STAFF_ROUTES].flatMap((part) => Object.keys(part)),
+          [STAFF_AUTH_ROUTES, AREA_ROUTES, STAFF_ROUTES, INBOX_ROUTES].flatMap((part) =>
+            Object.keys(part),
+          ),
         ),
         'clientErrors',
         'deliveryDistrict',
@@ -97,6 +101,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
         'legalChange',
         'legalRemove',
         'stateStaff',
+        'warehouseArchive',
         'warehouseSave',
       ].sort(),
     );
@@ -119,11 +124,12 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
     expect(typeof elsewhere.signInPassword).toBe('function');
   });
 
-  it('the nav has the district, the state for whoever answers for a whole one, the staff for whoever appoints, and Security', () => {
+  it('the nav has the district, the state for whoever answers for a whole one, the staff for whoever appoints, the Inbox and Security', () => {
     expect(NAV.map((item) => [item.label, item.href, item.permission])).toEqual([
       ['District', '/', logisticsPermissions.areaRead.name],
       ['State', '/states', logisticsPermissions.legalManage.name],
       ['Staff', '/staff', identityPermissions.staffRead.name],
+      ['Inbox', '/inbox', INBOX_PERMISSION],
       ['Security', STAFF_AUTH_PATHS.security, undefined],
     ]);
   });
@@ -138,6 +144,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'State' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Staff' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Inbox' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/Ask the Master to reset your authenticator/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -196,6 +203,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
       ChooseState,
       StatePage,
       Staff,
+      Inbox,
       SuperAdminHelp,
       Credits,
     ]);

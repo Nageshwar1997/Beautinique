@@ -118,6 +118,12 @@ export const ALERT_KINDS = Object.freeze({
     severity: 1,
     title: "The bytes sent this hour go 3 times faster than the month's bandwidth allows",
   },
+  // Someone is told of a place short of staff; the owner only of one that nobody answers for (D-549).
+  'logistics.staffShort.noOne': {
+    box: 'ops',
+    severity: 3,
+    title: 'A hub or a main warehouse is short of staff, and nobody answers for it',
+  },
   'logs.day.summary': {
     box: 'ops',
     severity: 3,

@@ -154,6 +154,7 @@ export function logisticsRegistrations({
     kit.route(logisticsRoutes.warehouseArchive, async (context) => {
       await areas.archiveWarehouse(
         codeOf(context.params.districtCode),
+        context.body.id,
         reachOf(context),
         askOf(context),
       );
@@ -180,6 +181,7 @@ export function logisticsRegistrations({
     kit.route(logisticsRoutes.hubArchive, async (context) => {
       await areas.archiveHub(
         codeOf(context.params.subDistrictCode),
+        context.body.id,
         reachOf(context),
         askOf(context),
       );

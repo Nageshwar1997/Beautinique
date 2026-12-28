@@ -66,6 +66,13 @@ import {
 import { nothingOpen, type OpenWorkReads } from './open-work.ts';
 import { pincodesToLook, statesOfPincode } from './pincode-reads.ts';
 import { assertSeen } from './seen.ts';
+import {
+  createStaffShort,
+  type Short,
+  type SiteLevel,
+  type StaffShort,
+  type ToldShort,
+} from './staff-short.ts';
 import { readWaiting, scheduleWaitlist } from './waitlist-store.ts';
 
 export type { AreaAsk } from './audit-entry.ts';
@@ -129,6 +136,10 @@ interface SiteRecord {
    * archive of the site at the same moment conflicts with it and runs again after it.
    */
   lastOnAt?: Date;
+  /** When it was last turned off, or went off for good: written for the same reason. */
+  lastOffAt?: Date;
+  /** What who answers for it was last told of its staff (D-549); none until it is first news. */
+  told?: ToldShort;
 }
 
 /** A sub-district's hub (D-015: exactly one open at a time). */
@@ -211,6 +222,14 @@ const siteSchema = (extra: Readonly<Record<string, unknown>>, required: readonly
     phone: { bsonType: 'string', pattern: '^[0-9]{10,11}$' },
     roster: { bsonType: 'array' },
     archived: { bsonType: 'bool' },
+    told: {
+      bsonType: 'object',
+      required: ['missing', 'version'],
+      properties: {
+        missing: { bsonType: ['object', 'null'] },
+        version: { bsonType: 'int', minimum: 1 },
+      },
+    },
     ...extra,
   },
 });
@@ -366,9 +385,9 @@ export interface Areas {
     ask: AreaAsk,
   ): Promise<SubDistrictArea>;
   saveHub(code: number, input: SiteInput, reach: Reach, ask: AreaAsk): Promise<Hub>;
-  archiveHub(code: number, reach: Reach, ask: AreaAsk): Promise<void>;
+  archiveHub(code: number, id: string, reach: Reach, ask: AreaAsk): Promise<void>;
   saveWarehouse(code: number, input: SiteInput, reach: Reach, ask: AreaAsk): Promise<Warehouse>;
-  archiveWarehouse(code: number, reach: Reach, ask: AreaAsk): Promise<void>;
+  archiveWarehouse(code: number, id: string, reach: Reach, ask: AreaAsk): Promise<void>;
   staffPlan(): Promise<StaffPlanPage>;
   /** The whole list is written over, so a form opened before another change is refused (`seen`). */
   changeStaffPlan(input: StaffPlanInput, ask: AreaAsk, role: string): Promise<StaffPlanPage>;
@@ -381,6 +400,8 @@ export interface Areas {
   followMaster(session: ClientSession, from: ChangeFrom): Promise<void>;
   /** Takes a closing area off for good, once its time is up and nothing is open there. */
   readonly closeTimer: TimerHandler;
+  /** Who answers for a place short of staff is told (D-549): its timer, and its first look. */
+  readonly staffShort: Pick<StaffShort, 'timer' | 'begin'>;
 }
 
 export interface AreasOptions {
@@ -565,6 +586,20 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     const short = staffShortOf(plan.warehouse, countsOf(WAREHOUSE_STAFF_ROLES, warehouse.roster));
     return { gaps: short.length > 0 ? (['warehouseStaffShort'] as AreaGap[]) : [], short };
   }
+
+  const staffShort = createStaffShort({
+    db,
+    clock,
+    outbox,
+    switches,
+    hubs,
+    warehouses,
+    planOf,
+    shortOf: (level, site, plan): Short =>
+      level === 'subDistrict'
+        ? hubGaps(site as HubRecord, plan).short
+        : warehouseGaps(site, plan).short,
+  });
 
   const retiredGap = (place: { retired: boolean }): AreaGap[] => (place.retired ? ['retired'] : []);
 
@@ -916,8 +951,19 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
       return moved;
     };
     const movedSwitches = await follow(AREA_SWITCHES, switchRecords, (record) => record._id);
-    await follow(HUBS, hubRecords, (hub) => switchKey('subDistrict', hub.subDistrictCode));
-    await follow(WAREHOUSES, warehouseRecords, (site) => switchKey('district', site.districtCode));
+    const movedHubs = await follow(HUBS, hubRecords, (hub) =>
+      switchKey('subDistrict', hub.subDistrictCode),
+    );
+    const movedWarehouses = await follow(WAREHOUSES, warehouseRecords, (site) =>
+      switchKey('district', site.districtCode),
+    );
+    // Other people answer for a place in another district or state: news that is open is theirs now.
+    for (const { record, now } of movedHubs) {
+      await staffShort.moved(session, 'subDistrict', { ...record, ...now }, from);
+    }
+    for (const { record, now } of movedWarehouses) {
+      await staffShort.moved(session, 'district', { ...record, ...now }, from);
+    }
 
     const touched = new Set(
       movedSwitches
@@ -1063,6 +1109,10 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
           }
         }
         const now = clock.now();
+        const by = {
+          actor: { type: 'account', id: ask.actor.accountId },
+          cause: ask.requestId,
+        } as const;
         const to = {
           on: change.on,
           changedAt: now,
@@ -1073,8 +1123,17 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
         const timer = { kind: AREA_CLOSE_TIMER, ref: switchKey(place.level, place.code) };
         if (to.closing !== null) {
           await scheduleTimer(db, { ...timer, dueAt: to.closing.offFrom }, { session });
+          // Nothing is asked of its staff from now on, so no email says that it stays on (D-549 rule 1).
+          if (place.level !== 'state') {
+            await staffShort.off(session, place.level, place.code, by);
+          }
         } else {
-          if (keptOpen) await cancelTimer(db, timer, { session });
+          if (keptOpen) {
+            await cancelTimer(db, timer, { session });
+            if (place.level !== 'state') {
+              await staffShort.keptOpen(session, place.level, place.code);
+            }
+          }
           // Its pincodes may be served now: whoever waits is told once that has held (D-541 rule 3).
           await scheduleWaitlist(db, session, { stateCode: place.stateCode, by: timer.ref }, now);
         }
@@ -1089,7 +1148,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
         await areaChanged(
           session,
           { level: place.level, code: place.code, on: change.on, stateCode: place.stateCode },
-          { actor: { type: 'account', id: ask.actor.accountId }, cause: ask.requestId },
+          by,
         );
       },
       { clock },
@@ -1129,6 +1188,10 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
       after: switchAudit(off),
       reason: null,
     });
+    // Told in the very moment it was turned off, there may be news yet.
+    if (record.level !== 'state') {
+      await staffShort.off(session, record.level, record.code, { actor: SYSTEM_ACTOR, cause });
+    }
     if (record.level !== 'district') return;
     const map = await switchesOfState(record.stateCode, session);
     const state = map.get(switchKey('state', record.stateCode));
@@ -1201,7 +1264,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     log: {
       action: ReturnType<typeof auditAction>;
       type: 'hub' | 'warehouse';
-      scope: { type: AreaLevel; id: string };
+      scope: { type: SiteLevel; id: string };
     },
     role: string,
     ask: AreaAsk,
@@ -1246,15 +1309,24 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
           after: siteAudit(roles, after),
           reason: null,
         });
+        await staffShort.saved(
+          session,
+          { level: log.scope.type, before, after },
+          { actor: { type: 'account', id: ask.actor.accountId }, cause: ask.requestId },
+        );
         return after;
       },
       { clock },
     );
   }
 
+  /**
+   * Archives the one site it is asked of, by its id: another one that has the place by now is not what
+   * the person said yes to, and an archive cannot be taken back.
+   */
   async function archiveSite(
     collection: typeof hubs | typeof warehouses,
-    filter: Record<string, number | boolean>,
+    filter: { _id: ObjectId; archived: false; [place: string]: unknown },
     switchOf: { level: AreaLevel; code: number; what: string },
     roles: readonly StaffRole[],
     log: {
@@ -1268,6 +1340,9 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     await withTransaction(
       client,
       async (session) => {
+        // Before the switch: the place may be on with another one by now, and this one archived.
+        const before = await collection.findOne(filter, { session });
+        if (before === null) throw notFound();
         const current = await switches.findOne(
           { _id: switchKey(switchOf.level, switchOf.code) },
           { session },
@@ -1280,8 +1355,6 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
               : `The ${switchOf.what} is still closing. Its ${log.type} can be archived once it is off.`,
           );
         }
-        const before = await collection.findOne(filter, { session });
-        if (before === null) throw notFound();
         const now = clock.now();
         const after = { ...before, archived: true, updatedAt: now, updatedBy: ask.actor.accountId };
         await collection.updateOne(
@@ -1537,12 +1610,12 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
       return hubView(saved as HubRecord, await planOf());
     },
 
-    async archiveHub(code, reach, ask) {
+    async archiveHub(code, id, reach, ask) {
       const place = await subDistrictOf(code);
       const role = reach(areaOfSubDistrict(place));
       await archiveSite(
         hubs,
-        { subDistrictCode: code, archived: false },
+        { _id: new ObjectId(id), subDistrictCode: code, archived: false },
         { level: 'subDistrict', code, what: 'sub-district' },
         HUB_STAFF_ROLES,
         { action: hubSaved, type: 'hub', scope: { type: 'subDistrict', id: String(code) } },
@@ -1573,12 +1646,12 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
       return warehouseView(saved, await planOf());
     },
 
-    async archiveWarehouse(code, reach, ask) {
+    async archiveWarehouse(code, id, reach, ask) {
       const place = await districtOf(code);
       const role = reach(areaOfDistrict(place));
       await archiveSite(
         warehouses,
-        { districtCode: code, archived: false },
+        { _id: new ObjectId(id), districtCode: code, archived: false },
         { level: 'district', code, what: 'district' },
         WAREHOUSE_STAFF_ROLES,
         {
@@ -1594,6 +1667,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     inUse,
     followMaster,
     closeTimer,
+    staffShort,
 
     staffPlan: staffPlanPage,
 
@@ -1627,6 +1701,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
             after: { ...plan.hub, ...plan.warehouse },
             reason,
           });
+          await staffShort.planChanged(session, before, plan);
         },
         { clock },
       );

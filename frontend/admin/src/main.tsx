@@ -9,6 +9,7 @@ import {
 import { AreasProvider } from '@beautinique/frontend-areas';
 import { StaffAuthProvider, createSessionEvents } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
+import { InboxProvider } from '@beautinique/frontend-inbox';
 import { systemClock } from '@beautinique/shared-clock';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
@@ -65,7 +66,9 @@ if (element) {
           }}
         >
           <AreasProvider client={client}>
-            <RouterProvider router={router} />
+            <InboxProvider client={client}>
+              <RouterProvider router={router} />
+            </InboxProvider>
           </AreasProvider>
         </StaffAuthProvider>
       </QueryClientProvider>

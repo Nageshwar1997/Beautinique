@@ -28,7 +28,7 @@ import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 import { APP, APP_NAME, HOST } from '../../src/app.ts';
 import { SUPER_ADMIN_ROUTES, type SuperAdminClient } from '../../src/client.ts';
 import { DistrictPage } from '../../src/district.tsx';
-import { ChooseDistrict, ChooseState, SessionLayout } from '../../src/pages.tsx';
+import { ChooseDistrict, ChooseState, Inbox, SessionLayout } from '../../src/pages.tsx';
 import { Staff } from '../../src/staff.tsx';
 import { StatePage } from '../../src/state.tsx';
 import { SubDistrictPage } from '../../src/sub-district.tsx';
@@ -257,6 +257,8 @@ export function openSuperAdmin(options: OpenOptions = {}) {
     givenRoles: () => Promise.resolve({ roles: ['admin'], subRoles: [] }),
     staff: () => Promise.resolve({ staff: [], next: null }),
     invites: () => Promise.resolve({ invites: [] }),
+    inbox: () => Promise.resolve({ items: [], next: null }),
+    inboxUnread: () => Promise.resolve({ unread: 0 }),
     deliveryDistrict: () => Promise.resolve(deliveryOfPune()),
     deliverySubDistrict: () => Promise.resolve(deliveryOfPune()),
     pincodePlaces: ({ params }: { params: { pincode: string } }) =>
@@ -310,6 +312,7 @@ export function openSuperAdmin(options: OpenOptions = {}) {
                     element: <SubDistrictPage />,
                   },
                   { path: 'staff', handle: { title: 'Staff' }, element: <Staff /> },
+                  { path: 'inbox', handle: { title: 'Inbox' }, element: <Inbox /> },
                 ],
               },
             ],

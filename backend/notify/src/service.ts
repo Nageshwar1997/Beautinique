@@ -28,7 +28,11 @@ import {
   type ServiceModule,
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
-import { notifyAuditActions, waitlistOpenedEvent } from '@beautinique/shared-contracts';
+import {
+  notifyAuditActions,
+  staffShortChangedEvent,
+  waitlistOpenedEvent,
+} from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { alertSettings, createAlerts } from './alerts/alerts.ts';
@@ -51,6 +55,7 @@ import { createInbox, type AccountItem, type InboxDays } from './inbox/inbox.ts'
 import { INBOX_TEMPLATES, type InboxTemplate } from './inbox/templates.ts';
 import type { NotifyLogger } from './logger.ts';
 import { createNotices } from './notices/notices.ts';
+import { createStaffShortNews } from './notices/staff-short.ts';
 import { createOtherAlertDevices } from './push/other-devices.ts';
 import { createPersonDevices } from './push/person-devices.ts';
 import { createAlertDevices } from './push/subscriptions.ts';
@@ -64,6 +69,7 @@ import { notifyRegistrations } from './routes.ts';
 import { capsOf, checkNotifySettings, inboxDaysOf, NOTIFY_SETTINGS } from './settings.ts';
 import { QUEUED_TEMPLATES } from './templates/alert.ts';
 import { securityEmailTemplate } from './templates/security.ts';
+import { staffShortEmailTemplate } from './templates/staff-short.ts';
 
 export { QUEUED_TEMPLATES } from './templates/alert.ts';
 
@@ -120,6 +126,10 @@ export interface NotifyService extends ServiceModule {
   addToInbox(item: AccountItem): Promise<string>;
   /** Sends one person's owed news now, by push or by email (the queue's worker does the same). */
   runNotice(itemId: string): Promise<void>;
+  /** Tells who answers for a place short of staff now (the queue's worker does the same). */
+  tellStaffShort(siteId: string): Promise<void>;
+  /** Sends a person's email about their places short of staff now (the queue's worker does the same). */
+  emailStaffShort(accountId: string): Promise<void>;
   /** Pushes one alert item's owed push now (the queue's worker does the same). */
   runAlertPush(itemId: string): Promise<void>;
   /** The daily test push of one IST day (the ticker's timer does the same). */
@@ -191,6 +201,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     alertEmail: options.alertEmail,
     // The grave alert's template is always there; a caller adds its own (the orders', the tests').
     templates: new Map([...QUEUED_TEMPLATES, ...(options.templates ?? [])]),
+    freshParams: new Map([[staffShortEmailTemplate.id, (email) => staffShort.emailParams(email)]]),
   });
   const codes = createCodeEmails({
     db,
@@ -239,6 +250,15 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     queueEmail: (email) => queued.queue(email),
     logger,
   });
+  const staffShort = createStaffShortNews({
+    client,
+    db,
+    clock,
+    inbox,
+    areaStaff: (places) => options.recipients.areaStaff(places),
+    alerts,
+    queueEmail: (email) => queued.queue(email),
+  });
   // The events of the other services that are someone's news (TASK 07 §3.4).
   const events = createEventInbox({
     subscriber: 'notify',
@@ -257,6 +277,9 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
           },
           session,
         );
+      }),
+      onEvent(staffShortChangedEvent, async ({ aggregate, data }, { session }) => {
+        await staffShort.changed(aggregate.id, aggregate.version, data, session);
       }),
     ],
   });
@@ -366,6 +389,8 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     runEmailJob: (recordId) => queued.run(recordId),
     addToInbox: (item) => inbox.addForAccount(item),
     runNotice: (itemId) => notices.run(itemId),
+    tellStaffShort: (siteId) => staffShort.tell(siteId),
+    emailStaffShort: (accountId) => staffShort.email(accountId),
     runAlertPush: (itemId) => alerts.run(itemId),
     testAlertDevices: (day) => alerts.testDay(day),
     settings,
@@ -390,7 +415,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       started = true;
       const serviceJobs = jobs.service('notify', {
         db,
-        kinds: [queued.kind, alerts.pushKind, notices.kind],
+        kinds: [queued.kind, alerts.pushKind, notices.kind, ...staffShort.kinds],
       });
       queued.attach(serviceJobs);
       alerts.attach(serviceJobs);

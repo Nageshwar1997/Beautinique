@@ -52,12 +52,14 @@ export const LOGISTICS_POOL_SIZE = 3;
 /**
  * Logistics' events and their subscribers: its audited actions go to audit (D-528 rule 3); an
  * area's change has none yet, and commerce's copy takes it once commerce is built (§2.4 rule 3);
- * a waited pincode that is served now goes to notify, which tells its person (D-541 rule 3).
+ * a waited pincode that is served now goes to notify, which tells its person (D-541 rule 3), and
+ * so does a hub or a warehouse short of staff, for who answers for it (D-549).
  */
 export const LOGISTICS_SUBSCRIPTIONS = Object.freeze({
   'logistics.audit.recorded': ['audit'],
   'logistics.area.changed': [],
   'logistics.waitlist.opened': ['notify'],
+  'logistics.staffShort.changed': ['notify'],
 });
 
 export interface LogisticsServiceOptions {
@@ -114,8 +116,9 @@ export interface LogisticsService extends ServiceModule {
  * The logistics service (TASK 10): the location master and its import, the areas with their
  * switches, hubs and warehouses, the pincodes, the delivery settings, the waitlist and the legal
  * checklists. At start the release step makes its schema with the release user; its jobs run an
- * import's dry run and apply; its ticker takes a closing area off, tells the waitlist, and puts back
- * on the queue the work a queue lost. Its events go out through its outbox.
+ * import's dry run and apply; its ticker takes a closing area off, tells the waitlist and who answers
+ * for a place short of staff, and puts back on the queue the work a queue lost. Its events go out
+ * through its outbox.
  */
 export function createLogisticsService(options: LogisticsServiceOptions): LogisticsService {
   const { client, releaseClient, dbName, clock, logger, jobs, alert } = options;
@@ -156,7 +159,7 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
   const pincodes = createPincodes({ client, db, clock, outbox });
   const delivery = createDelivery({ client, db, clock, outbox });
   const waitlist = createWaitlist({ db, clock, outbox, areas, pincodes });
-  const timers = [areas.closeTimer, waitlist.timer];
+  const timers = [areas.closeTimer, areas.staffShort.timer, waitlist.timer];
   // The data part of the release step (docs/ARCHITECTURE.md §10.4 rule 1): after the start, in the
   // background; a stop ends it after its batch, and the next start goes on from there.
   const migrations = new AbortController();
@@ -280,6 +283,7 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
         ...(options.tickMs === undefined ? {} : { tickMs: options.tickMs }),
         ...(options.bootDelayMs === undefined ? {} : { bootDelayMs: options.bootDelayMs }),
       });
+      await areas.staffShort.begin();
       ticker.start();
       migrated = migrate().catch((error: unknown) => {
         logger.error(

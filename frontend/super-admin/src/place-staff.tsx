@@ -54,7 +54,7 @@ export function PlaceStaff({ role, place, page, people, isOn, inviteHref }: Plac
     <ul className="flex flex-col gap-2">
       {people.map((person) => (
         <li key={`${person.since} ${person.name ?? ''}`} className="flex flex-col gap-0.5">
-          <span className="font-medium wrap-anywhere">{person.name ?? 'No name yet'}</span>
+          <span className="font-medium wrap-break-word">{person.name ?? 'No name yet'}</span>
           <span className="text-sm text-foreground-muted">
             Since {formatDate(new Date(person.since))}
           </span>

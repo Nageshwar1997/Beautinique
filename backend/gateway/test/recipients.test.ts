@@ -33,4 +33,15 @@ describe("notify's resolver from identity (D-482, D-488)", () => {
     expect(await identityRecipients(facades).liveSessions(ids)).toEqual([ids[0]]);
     expect(liveSessions.mock.calls[0]?.[0]).toEqual({ sessionIds: ids });
   });
+
+  test('D-549: asks identity who answers for the places before their news', async () => {
+    const staff = { admins: ['a'.repeat(24)], superAdmins: [], stateAdmins: [] };
+    const areaStaff = vi.fn((input: { places: unknown[] }) =>
+      Promise.resolve(input.places.map(() => staff)),
+    );
+    const facades = vi.fn(() => ({ areaStaff })) as unknown as FacadeResolver;
+    const places = [{ stateCode: 27, districtCode: 490, subDistrictCode: 4185 }];
+    expect(await identityRecipients(facades).areaStaff(places)).toEqual([staff]);
+    expect(areaStaff.mock.calls[0]?.[0]).toEqual({ places });
+  });
 });

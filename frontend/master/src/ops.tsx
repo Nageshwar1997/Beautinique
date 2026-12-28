@@ -26,6 +26,7 @@ import {
   useZodForm,
 } from '@beautinique/frontend-forms';
 import { RefreshIcon } from '@beautinique/frontend-icons';
+import { InboxRow, type InboxItem } from '@beautinique/frontend-inbox';
 import { addIstDays, istDay } from '@beautinique/shared-clock';
 import {
   BACKUP_NOTE_MAX,
@@ -41,10 +42,9 @@ import { m } from 'motion/react';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { strictObject, string } from 'zod';
 
-import { BOXES, boxRoutes, inboxHref, type InboxItem } from './boxes.ts';
+import { BOXES, boxRoutes, inboxHref } from './boxes.ts';
 import type { MasterClient } from './client.ts';
 import { at, day, daysBetween, serviceName } from './format.ts';
-import { AlertRow } from './inbox.tsx';
 import { useMasterClient } from './master.tsx';
 
 // The Ops page, Master's first page (D-505 rule 1, D-508): the open alerts, the last 7 days of the
@@ -184,7 +184,12 @@ function OpenAlerts({ index }: { index: number }) {
       {items.length > 0 ? (
         <ul className="-mx-2 flex flex-col divide-y divide-border">
           {items.slice(0, OPEN_ALERTS_SHOWN).map(({ box, item }, row) => (
-            <AlertRow key={item.id} item={item} index={row} {...(security ? { box } : {})} />
+            <InboxRow
+              key={item.id}
+              item={item}
+              index={row}
+              {...(security ? { box: box.label } : {})}
+            />
           ))}
         </ul>
       ) : isPending ? (
@@ -379,22 +384,25 @@ function BackupForm({ today, onSaved }: { today: string; onSaved: () => Promise<
       }}
     >
       <FormError />
-      <FieldRow className="sm:grid-cols-[minmax(0,14rem)_1fr]">
-        <SelectFormField
-          control={form.control}
-          name="day"
-          label="Day of the backup"
-          options={backupDays(today)}
-          isRequired
-        />
-        <TextFormField
-          control={form.control}
-          name="note"
-          label="Note"
-          description="Where it is kept, or what it holds. Optional."
-          maxLength={BACKUP_NOTE_MAX}
-        />
-      </FieldRow>
+      {/* As wide as its card, which is half the page on a wide screen: the note needs its room. */}
+      <div className="@container">
+        <FieldRow className="@min-[36rem]:grid-cols-[minmax(0,14rem)_1fr]">
+          <SelectFormField
+            control={form.control}
+            name="day"
+            label="Day of the backup"
+            options={backupDays(today)}
+            isRequired
+          />
+          <TextFormField
+            control={form.control}
+            name="note"
+            label="Note"
+            description="Where it is kept, or what it holds. Optional."
+            maxLength={BACKUP_NOTE_MAX}
+          />
+        </FieldRow>
+      </div>
       <SubmitButton variant="primary" className="self-start">
         Save the backup day
       </SubmitButton>

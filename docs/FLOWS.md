@@ -1,6 +1,6 @@
 # FLOWS: Beautinique
 
-> **Status:** v1.1.12 (2026-12-28). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.13 (2026-12-28). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -63,6 +63,7 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 1. Customer pincode daale; pincode se theek ek hub (logistics; D-016). Live ho to delivery ka vaada (D-117), na ho to "unavailable" aur notify-me waitlist (logistics; D-046).
 2. Staff switch: Admin hub, Super Admin district, Master state; live tabhi jab sharten poori (logistics; D-015). Band karne pe pehle "Closing": naye order turant band, khula kaam chalta rehta hai, 30 minute tak "Keep it open", phir system "Off" karta hai (D-300, D-541).
 3. Pincode lagataar 30 minute live rahe to waitlist walon ko ek khabar: in-app turant, push aur email 9:00 am se 9:00 pm IST; email sirf push band walon ko, "baaki" ki chhat me (notify; D-141, D-541).
+4. Chalu hub ya warehouse ka staff 30 minute baad bhi kam ho: uske zimmedar logon ko ek khabar, Inbox me turant aur email din me; jagah chalti rehti hai. Staff bhare ya jagah ka switch band kiya jaye to wahi khabar "Resolved" (logistics, notify; D-022, D-549).
 
 **Fail ho to:** area band ho raha ho: pehle checkout pe rok ka event, phir band; parcel banate waqt band area ka order ruke, cancel aur refund (commerce, logistics; D-300).
 
@@ -217,4 +218,4 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 | v1.1.9 | 2026-12-25 | FL-2: poora hua reset rok hataata hai (D-182). |
 | v1.1.10 | 2026-12-26 | FL-3: invite ka poora raasta aur role ki app (D-545). |
 | v1.1.11 | 2026-12-27 | FL-3: invite sub-role ka bhi (D-546). |
-| v1.1.12 | 2026-12-28 | FL-3: State Admin aur Super Admin ke invite, aur bhejne wale ka haq dobara (D-547). |
+| v1.1.12 se v1.1.13 | 2026-12-28 | FL-3: State Admin aur Super Admin ke invite, aur bhejne wale ka haq dobara (D-547). FL-6: staff kam hone ki khabar (D-549). |

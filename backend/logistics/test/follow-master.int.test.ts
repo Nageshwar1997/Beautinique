@@ -8,7 +8,7 @@ import {
   type LocationFile,
   type LocationImport,
 } from '@beautinique/shared-contracts';
-import { ObjectId } from 'mongodb';
+import { Int32, ObjectId } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { AREA_SWITCHES, HUBS, WAREHOUSES } from '../src/areas.ts';
@@ -458,6 +458,39 @@ describe.skipIf(!runs)('the areas after an import that moves their places (D-528
         ['415110', 27],
       ]);
     });
+  });
+
+  it('tells of a hub that is short of staff again in the district it came to, and only once (D-549)', async () => {
+    const hubs = bench.db.collection(HUBS);
+    const news = async () =>
+      (await bench.events('logistics.staffShort.changed')).map(
+        ({ aggregate, data }) =>
+          [aggregate, data] as unknown as [{ version: number }, Record<string, unknown>],
+      );
+    // Haveli was told of with a Delivery Partner missing; Karad moves too, and is whole.
+    await hubs.updateOne(
+      { subDistrictCode: 4185 },
+      {
+        $set: {
+          roster: HUB_STAFF.slice(0, 3),
+          told: { missing: { deliveryPartner: 1 }, version: new Int32(3) },
+        },
+      },
+    );
+    await importFile(moved());
+    expect(await news()).toMatchObject([
+      [
+        { version: 4 },
+        {
+          stateCode: 30,
+          districtCode: 491,
+          subDistrictCode: 4185,
+          short: [{ role: 'deliveryPartner', has: 1, asked: 2 }],
+        },
+      ],
+    ]);
+    await importFile(moved());
+    expect(await news()).toHaveLength(1);
   });
 
   it('drops an Admin’s primary whose sub-district went to another state', async () => {

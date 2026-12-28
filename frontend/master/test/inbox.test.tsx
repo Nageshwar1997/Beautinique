@@ -23,6 +23,7 @@ function itemOf(n: number, overrides: Record<string, unknown> = {}) {
     createdAt: '2026-12-13T19:00:00.000Z',
     read: true,
     alert: { severity: 2, count: 1, lastAt: '2026-12-14T05:00:00.000Z', resolvedAt: null },
+    place: null,
     ...overrides,
   };
 }
@@ -306,7 +307,7 @@ describe('the Inbox (D-508 rule 4)', () => {
         opsUnread: () => Promise.resolve({ unread: 120 }),
       },
     });
-    const bell = await screen.findByRole('button', { name: 'Inbox, 120 unread' });
+    const bell = await screen.findByRole('button', { name: 'Inbox, 99+ unread' });
     expect(bell).toHaveTextContent('99+');
     await app.user.click(bell);
     await waitFor(() => {

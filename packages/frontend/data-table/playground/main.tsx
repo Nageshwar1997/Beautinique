@@ -33,7 +33,7 @@ interface Order {
   total: string;
 }
 
-const CITIES = ['Pune', 'Mumbai', 'Nashik', 'Nagpur'] as const;
+const CITIES = ['Pune', 'Mumbai', 'Nashik', 'Thiruvananthapuram'] as const;
 const STATUSES = ['Placed', 'Packed', 'Delivered'] as const;
 
 const ORDERS: readonly Order[] = Array.from({ length: 23 }, (_, index) => ({

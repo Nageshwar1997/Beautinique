@@ -19,11 +19,11 @@ test("Master's account signs in to Admin with a code: its first page, its nav, H
   const cspBlocks = await cspBlocksOf(page);
   await signIn(page, APP, authenticatorOf(APP));
   await expect(page).toHaveTitle(`Choose a sub-district · ${APP_NAMES[APP] ?? ''}`);
-  // D-534: the sub-district and Security in the nav (Help and Credits in the account menu), and no
-  // inbox bell (D-532).
+  // D-534, D-549: the sub-district, the Inbox and Security in the nav (Help and Credits in the account
+  // menu), and the bell of the inbox.
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('link')).toHaveText(['Sub-district', 'Security']);
-  await expect(page.getByRole('button', { name: /Inbox/ })).toHaveCount(0);
+  await expect(nav.getByRole('link')).toHaveText(['Sub-district', 'Inbox', 'Security']);
+  await expect(page.getByRole('button', { name: /^Inbox/ })).toBeVisible();
   for (const [path, heading] of [
     ['/help', 'Help'],
     ['/credits', 'Credits'],

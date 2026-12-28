@@ -86,6 +86,7 @@ const openAlert = {
   createdAt: '2026-12-13T19:00:00.000Z',
   read: false,
   alert: { severity: 1, count: 3, lastAt: '2026-12-14T05:00:00.000Z', resolvedAt: null },
+  place: null,
 };
 
 // NOW is 14 Dec 2026 IST: the card's days are the 13th back to the 7th (D-526).

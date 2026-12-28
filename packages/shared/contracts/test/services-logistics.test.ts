@@ -42,6 +42,7 @@ import {
   hubSchema,
   STAFF_ROLE_LABELS,
   staffPlanSchema,
+  staffShortChangedEvent,
   subDistrictAreaSchema,
   warehouseSchema,
   staffPlanPageSchema,
@@ -1170,6 +1171,54 @@ describe('the areas (D-529)', () => {
         .success,
     ).toBe(false);
   });
+
+  it('D-549: the event of a place short of staff names the place and counts, and never a person', () => {
+    const event = {
+      eventId: 'e-2',
+      type: 'logistics.staffShort.changed',
+      version: 1,
+      occurredAt: '2026-12-28T06:30:00.000Z',
+      producer: 'logistics',
+      aggregate: { type: 'hub', id: objectId, version: 1 },
+      actor: { type: 'system', id: 'logistics' },
+      correlationId: 'timer-1',
+      causationId: 'timer-1',
+      data: {
+        site: 'hub',
+        name: 'Haveli hub',
+        stateCode: 27,
+        districtCode: 490,
+        subDistrictCode: 4185,
+        short: [{ role: 'deliveryPartner', has: 1, asked: 2 }],
+      },
+    };
+    const wrongOf = (data: object) =>
+      messages(staffShortChangedEvent.schema, { ...event, data: { ...event.data, ...data } });
+    expect(staffShortChangedEvent.schema.parse(event)).toEqual(event);
+    expect(staffShortChangedEvent.description).toBe(
+      'A hub or a main warehouse is short of staff, or no longer: who answers for it is told once.',
+    );
+    expect(wrongOf({ site: 'warehouse', subDistrictCode: null, short: [] })).toEqual([]);
+    expect(wrongOf({ name: 'x'.repeat(120) })).toEqual([]);
+    const lack = { role: 'returnsQc', has: 0, asked: 1 };
+    for (const [data, message] of [
+      [{ site: 'shop' }, 'site is hub or warehouse.'],
+      [{ name: 5 }, 'name is text.'],
+      [{ name: '' }, 'name is not empty.'],
+      [{ name: 'x'.repeat(121) }, 'name is too long.'],
+      [{ stateCode: 0 }, 'stateCode is an LGD code of 1 or more.'],
+      [{ districtCode: 0 }, 'districtCode is an LGD code of 1 or more.'],
+      [{ subDistrictCode: 0 }, 'subDistrictCode is an LGD code of 1 or more.'],
+      [{ short: null }, 'short is a list.'],
+      [{ short: [{ ...lack, role: 'admin' }] }, 'role is a role of the staff list.'],
+      [{ short: [{ ...lack, has: -1 }] }, 'has is 0 or more.'],
+      [{ short: [{ ...lack, asked: -1 }] }, 'asked is 0 or more.'],
+      [{ short: [{ ...lack, email: 'a@example.com' }] }, 'A shortfall is { role, has, asked }.'],
+    ] as const) {
+      expect(wrongOf(data), JSON.stringify(data)).toEqual([message]);
+    }
+    expect(wrongOf({ roster: [] })).toHaveLength(1);
+  });
 });
 
 // Each field of the areas says what is wrong with it, in its own words (D-529).
@@ -1668,6 +1717,14 @@ describe("the areas' fields and what each says (D-529)", () => {
       'A sub-district is { subDistrict, district, state, hub }.',
     ]);
     expect(messages(subDistrict, { ...place, state: 'x' })).toEqual(['A place is { code, name }.']);
+  });
+
+  it('an archive names the hub or the warehouse it is asked of', () => {
+    for (const { body } of [logisticsRoutes.warehouseArchive, logisticsRoutes.hubArchive]) {
+      expect(body.parse({ id: 'a'.repeat(24) })).toEqual({ id: 'a'.repeat(24) });
+      expect(messages(body, { id: 'a hub' })).toEqual(['id is 24 hex characters.']);
+      expect(messages(body, {})).toHaveLength(1);
+    }
   });
 
   it('says why a hub or a warehouse is refused: a retired place, a pincode of another state, or a switch that is on', () => {

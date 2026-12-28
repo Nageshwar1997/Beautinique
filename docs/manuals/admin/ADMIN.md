@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.9 (2026-12-27). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.10 (2026-12-28). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -35,12 +35,13 @@ Is kaam ka ek hissa: Master aapko Admin ke neeche ka apna banaya role de sakta h
   3. **Chalu karna:** "Turn on", wajah (10 se 500 akshar), phir authenticator ka code. Kami bachi ho to dialog me "Not ready to turn on" aur uski list.
   4. **Band karna:** "Turn off", wajah aur code. Dialog pehle batata hai ki yahan kitne order aur return khule hain. Sub-district turant "Closing" ho jaata hai: hub ke pincodes se naya order nahi aata, jo khula hai wo chalta rehta hai. Kam se kam 30 minute baad, aur jab kuch khula na ho, wo khud "Off".
   5. **Galti se band hua:** "Off" hone se pehle "Keep it open", wajah aur code. Sub-district pehle jaisa chalu.
+  6. **Hub hamesha ke liye hatana:** switch "Off" ho to card pe "Archive", phir dialog me "Archive". Hub dobara nahi khulta; uska record delete nahi hota, aur "Set up the hub" se naya hub ban sakta hai. Sirf pata ya staff badalna ho to archive nahi, "Edit".
 - **Dhyaan rahe:**
   - "On" aur "Live" alag hain: live tabhi jab district aur state bhi on hon.
-  - Chalu hub ka staff kam ho jaaye to hub chalta rehta hai, card pe "It stays on, but it falls short:" (D-022). Staff bharna hai ya hub band karna, ye Admin ka faisla.
+  - Chalu hub ka staff kam ho jaaye to hub chalta rehta hai, card pe "It stays on, but it falls short:" (D-022). Staff bharna hai ya hub band karna, ye Admin ka faisla. Aadhe ghante baad bhi kami ho to khabar aati hai ([COMMON.md](../COMMON.md#inbox-aur-ghanti)).
   - **Pincode:** kisi doosre state ka pincode save nahi hota. Doosre sub-district ka, ya jo location data me nahi, us pe peeli chetavni aati hai; pata sahi ho to save kar sakte hain (D-537 niyam 5).
   - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
-- **Niyam:** D-022, D-529 niyam 1 se 3, D-534 niyam 2, D-541 niyam 5, AC-ADMIN-5.
+- **Niyam:** D-022, D-529 niyam 1 se 3, D-534 niyam 2, D-541 niyam 5, D-548, D-549, AC-ADMIN-5.
 
 ### Delivery ki settings dekhna
 
@@ -77,7 +78,7 @@ Is kaam ka ek hissa: Master aapko Admin ke neeche ka apna banaya role de sakta h
 
 ### Saajhe features
 
-Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan se sign-out), session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
+Inbox aur ghanti, Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan se sign-out), session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
 
 ## Change log
 
@@ -89,3 +90,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | v1.0.7 | 2026-12-25 | Pincodes: import se primary badle to "Needs a look" wapas. |
 | v1.0.8 | 2026-12-26 | Admin ka apna account, Master ke invite se (D-545).        |
 | v1.0.9 | 2026-12-27 | Admin ke neeche ka Master ka banaya role (D-546). |
+| v1.0.10 | 2026-12-28 | Hub archive karna (D-548); staff kam hone ki khabar aur Inbox (D-549). |
