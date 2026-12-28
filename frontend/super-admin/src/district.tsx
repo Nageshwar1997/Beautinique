@@ -7,6 +7,7 @@ import {
   ReadProblem,
 } from '@beautinique/frontend-app-shell';
 import {
+  ArchiveSite,
   ChooseAnother,
   ClosingNote,
   DeliveryCard,
@@ -46,7 +47,7 @@ import {
   type Warehouse,
 } from '@beautinique/shared-contracts';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { Lacks } from './lacks.tsx';
@@ -102,6 +103,7 @@ function WarehouseCard({
   const [switching, setSwitching] = useState(false);
   const [editing, setEditing] = useState(false);
   const [isSending, setSending] = useState(false);
+  const standing = useRef<HTMLDivElement>(null);
   const { on } = district.switch;
   const act = switchAct(district.switch);
   const params = { districtCode: String(district.code) };
@@ -117,6 +119,28 @@ function WarehouseCard({
     queryClient.setQueryData<RouteOutput<typeof client.areaDistrict.route>>(
       client.areaDistrict.key({ params }),
       (page) => (page === undefined ? undefined : { ...page, ...part }),
+    );
+  };
+  const takeOff = () => {
+    queryClient.setQueryData<RouteOutput<typeof client.areaDistrict.route>>(
+      client.areaDistrict.key({ params }),
+      (page) =>
+        page === undefined
+          ? undefined
+          : {
+              ...page,
+              warehouse: null,
+              district: {
+                ...page.district,
+                warehouse: false,
+                gaps: [
+                  'noWarehouse',
+                  ...page.district.gaps.filter(
+                    (gap) => gap !== 'noWarehouse' && gap !== 'warehouseStaffShort',
+                  ),
+                ],
+              },
+            },
     );
   };
   const turn = async (change: SwitchChange, label: string) => {
@@ -137,11 +161,13 @@ function WarehouseCard({
         </span>
       }
     >
-      {act === 'keep' ? (
-        <ClosingNote closing={district.switch.closing} open={district.open} canKeep={canSwitch} />
-      ) : (
-        <Readiness lacks={lacks} isOn={on} ready={ready} />
-      )}
+      <div ref={standing} tabIndex={-1} className="rounded-sm focus-visible:focus-ring">
+        {act === 'keep' ? (
+          <ClosingNote closing={district.switch.closing} open={district.open} canKeep={canSwitch} />
+        ) : (
+          <Readiness lacks={lacks} isOn={on} ready={ready} />
+        )}
+      </div>
       {warehouse === null ? null : <SiteRecord site={warehouse} roles={WAREHOUSE_STAFF_ROLES} />}
       <div className="flex flex-wrap gap-2">
         {canSwitch ? (
@@ -165,6 +191,22 @@ function WarehouseCard({
             {warehouse === null ? 'Set up the warehouse' : 'Edit'}
           </Button>
         ) : null}
+        <ArchiveSite
+          what="warehouse"
+          // Only once it is off: on or closing, orders still come to it or go through it.
+          site={canManage && !retired && act === 'on' ? warehouse : null}
+          place={district.name}
+          route={client.warehouseArchive.route}
+          archive={(id) => client.warehouseArchive({ params, body: { id } })}
+          readAgain={async () => {
+            const page = await queryClient
+              .query({ ...client.areaDistrict.query({ params }), staleTime: 0 })
+              .catch(() => undefined);
+            return page === undefined ? undefined : (page.warehouse?.id ?? null);
+          }}
+          onArchived={takeOff}
+          focusAfter={standing}
+        />
       </div>
       <SwitchDialog
         name={district.name}

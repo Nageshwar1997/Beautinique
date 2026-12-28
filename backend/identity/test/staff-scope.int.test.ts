@@ -1,11 +1,16 @@
 import { hashToken, totpCode, totpStep } from '@beautinique/backend-crypto';
 import { createOutbox } from '@beautinique/backend-events';
-import type { Actor } from '@beautinique/backend-server-kit';
+import {
+  createFacadeClient,
+  inProcessTransport,
+  type Actor,
+} from '@beautinique/backend-server-kit';
 import type { App, AreaRole, SubRoleId } from '@beautinique/shared-contracts';
 import { ObjectId, type MongoClient } from 'mongodb';
 import { beforeEach, describe, expect, test } from 'vitest';
 
 import type { AccountRecord } from '../src/accounts.ts';
+import { identityFacade } from '../src/facade.ts';
 import { GRANTS, type GrantRecord } from '../src/grant-records.ts';
 import { createInvites, INVITES_MAX, type InvitesDeps } from '../src/invites.ts';
 import { IDENTITY_SUBSCRIPTIONS, type IdentityService } from '../src/service.ts';
@@ -729,6 +734,48 @@ describe.skipIf(!runs)('the staff of a State Admin and of a Super Admin (`19` ST
         'VALIDATION_FAILED',
         'path.stateCode',
       ]);
+    });
+
+    test('D-549: notify hears which accounts answer for a place now, of the roles themselves only', async () => {
+      const meera = await stateAdmin();
+      const kavya = await superAdmin();
+      const asha = await member('asha@example.com', 'admin', [HAVELI, MULSHI]);
+      const ravi = await member('ravi@example.com', 'admin', [HAVELI], '2027-01-15');
+      const left = await member('left@example.com', 'admin', [HAVELI]);
+      expect((await removeFirst(left, await asOwner())).status).toBe(204);
+      // A sub-role sees the sign on the page, and is not told.
+      await member('sub@example.com', await subRole('admin', 'Pincode Admin'), [HAVELI]);
+      await member('nila@example.com', 'admin', [NIPHAD]);
+      const idOf = (account: { _id: ObjectId }) => account._id.toHexString();
+      const binding = service.facades[0];
+      const facade = createFacadeClient(
+        identityFacade,
+        inProcessTransport(binding?.facade ?? identityFacade, binding?.implementation as never),
+      );
+      const ask = (...places: [number, number | null][]) =>
+        facade.areaStaff(
+          {
+            places: places.map(([districtCode, subDistrictCode]) => ({
+              stateCode: MAHARASHTRA,
+              districtCode,
+              subDistrictCode,
+            })),
+          },
+          { actor: undefined, requestId: 'req-1' },
+        );
+      const above = { superAdmins: [idOf(kavya)], stateAdmins: [idOf(meera)] };
+      // In the order asked, each place its own.
+      expect(await ask([PUNE, HAVELI], [PUNE, null], [NASHIK, NIPHAD], [PUNE, MULSHI])).toEqual([
+        { admins: [idOf(asha), idOf(ravi)], ...above },
+        { admins: [], ...above },
+        { admins: [expect.any(String)], superAdmins: [], stateAdmins: [idOf(meera)] },
+        { admins: [idOf(asha)], ...above },
+      ]);
+      // A role past its last day answers for nothing.
+      clock.set(new Date('2027-01-16T06:00:00.000Z'));
+      expect((await ask([PUNE, HAVELI]))[0]?.admins).toEqual([idOf(asha)]);
+      expect(await ask()).toEqual([]);
+      await expect(ask([0, HAVELI])).rejects.toThrow();
     });
 
     test('AC-MASTER-6: a state has its Super Admins, and what to put right, which goes by itself', async () => {

@@ -4,7 +4,8 @@
 // Admin's sub-district (its hub, its pincodes and its switch, D-534), and Super Admin's district (its
 // warehouse, a sub-district and its switch, D-537), each with its delivery settings read only. A
 // place turned off closes first, and is kept open (D-541). Then who waits, in Master, and a state's
-// districts and legal checklist, in Super Admin (D-541). The tests start in the setup's session
+// districts and legal checklist, in Super Admin (D-541). Last, a hub and a warehouse are archived, once
+// their place is off (D-548). The tests start in the setup's session
 // (D-530), its step-up fresh (`openWithStepUp`).
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
@@ -16,6 +17,7 @@ import {
   closeAllAreas,
   openPuneBelowItsState,
   seedHaveliAsImported,
+  seedPuneWithWarehouse,
   seedPuneWithoutWarehouse,
   seedWaitlist,
 } from '../harness/seed-areas.ts';
@@ -53,6 +55,28 @@ async function expectSwitchSteps(
   }
   await expect(card).toContainText('Closing: no new order comes in');
   await expect(card).toContainText('No open orders or returns here.');
+}
+
+/** Archives what a card has, after a yes: the place can have a new one then (D-548). */
+async function archive(
+  page: Page,
+  { card, name, none, setUp }: Record<'name' | 'none' | 'setUp', string> & { card: Locator },
+) {
+  await card.getByRole('button', { name: 'Archive' }).click();
+  const dialog = page.getByRole('alertdialog', { name: `Archive ${name}?` });
+  await expect(dialog).toContainText('It closes for good: it cannot be opened again.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card).toContainText(name);
+  await card.getByRole('button', { name: 'Archive' }).click();
+  await dialog.getByRole('button', { name: 'Archive' }).click();
+  await expect(page.getByText(/ archived$/).first()).toBeVisible();
+  await expect(card).toContainText(none);
+  // The server has it so too.
+  await page.reload();
+  await expect(card).toContainText(none);
+  await expect(card.getByRole('button', { name: 'Archive' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: setUp })).toBeVisible();
 }
 
 /** The delivery card of a place (D-538 rule 1): the first settings, each with its area, read only. */
@@ -402,8 +426,21 @@ test("signed in, Admin's choice and both tabs of a sub-district pass axe, reflow
     '/?state=27&district=490': 'Choose a sub-district',
     '/sub-districts/4185': 'Haveli',
     '/sub-districts/4185?view=no-mapping': 'Haveli',
+    '/inbox': 'Inbox',
   };
   expect(await checkPages(page, pages)).toEqual([]);
+});
+
+test('D-548: Admin archives a hub once its sub-district is off', async ({ page }, info) => {
+  test.skip(info.project.name !== 'admin', "Only its Admin keeps a hub's record.");
+  await seedPuneWithoutWarehouse();
+  await page.goto('/sub-districts/4185');
+  await archive(page, {
+    card: page.getByRole('region', { name: 'Hub', exact: true }),
+    name: 'Haveli hub',
+    none: 'No hub yet',
+    setUp: 'Set up the hub',
+  });
 });
 
 test("AC-SUPER_ADMIN-1: Super Admin's district (D-537): its warehouse, a sub-district on, then its own switch", async ({
@@ -560,6 +597,24 @@ test("signed in, Super Admin's choice, a district, a sub-district and a state pa
     '/sub-districts/4185': 'Haveli',
     '/states/27': 'Maharashtra',
     '/states/27?view=legal': 'Maharashtra',
+    '/inbox': 'Inbox',
   };
   expect(await checkPages(page, pages)).toEqual([]);
+});
+
+test("D-548: Super Admin archives a district's warehouse once it is off", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== 'super-admin',
+    "Only its Super Admin keeps a warehouse's record.",
+  );
+  await seedPuneWithWarehouse();
+  await page.goto('/districts/490');
+  await archive(page, {
+    card: page.getByRole('region', { name: 'Warehouse', exact: true }),
+    name: 'Pune warehouse',
+    none: 'No main warehouse yet',
+    setUp: 'Set up the warehouse',
+  });
 });

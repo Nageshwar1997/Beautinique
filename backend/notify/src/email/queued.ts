@@ -43,11 +43,27 @@ export const PROVIDER_AWAY_TELL_MS = 10 * 60_000;
 /**
  * Who gets a queued email: identity gives the address at the send (docs/ARCHITECTURE.md §2.3, the
  * resolver), so notify keeps no copy of it. `undefined`: the account is not there any more. The
- * same for a push (SR-074): which of the sessions a browser was turned on in are still live.
+ * same for a push (SR-074): which of the sessions a browser was turned on in are still live. And for
+ * the news of a place (D-549): who answers for each of some places now, in the order asked.
  */
 export interface RecipientResolver {
   emailOf(recipient: { accountId: string; app: App }): Promise<string | undefined>;
   liveSessions(sessionIds: readonly string[]): Promise<readonly string[]>;
+  areaStaff(places: readonly StaffedPlace[]): Promise<readonly PlaceStaff[]>;
+}
+
+/** A place by its codes: a hub's has its sub-district, a main warehouse's is its whole district. */
+export interface StaffedPlace {
+  stateCode: number;
+  districtCode: number;
+  subDistrictCode: number | null;
+}
+
+/** The accounts that answer for a place, level by level. */
+export interface PlaceStaff {
+  admins: readonly string[];
+  superAdmins: readonly string[];
+  stateAdmins: readonly string[];
 }
 
 /**
@@ -70,6 +86,16 @@ export interface QueuedEmail {
   dayOnly?: boolean;
 }
 
+/**
+ * The values of an email as they are at its send, or `null` when nothing is left to say. An email waits
+ * for the morning, for the next day's room or for the provider, and its news may be over by then.
+ */
+export type FreshParams = (email: {
+  id: string;
+  accountId: string;
+  app: App;
+}) => Promise<QueuedEmail['params'] | null>;
+
 export interface QueuedEmailsOptions {
   db: Db;
   clock: Clock;
@@ -80,6 +106,8 @@ export interface QueuedEmailsOptions {
   /** The owner's address of the grave alerts (D-483). */
   alertEmail: string;
   templates: ReadonlyMap<string, QueuedTemplate>;
+  /** For a template whose news may be over by the time its email goes: what it says now. */
+  freshParams?: ReadonlyMap<string, FreshParams>;
   keepDays: number;
   logger: NotifyLogger;
   /** The one email that took the day past the warning share (D-142 rule 6). */
@@ -184,8 +212,18 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
       // The job ends here for good, so the owner hears of it like of any job that failed.
       throw new UnrecoverableError('A queued email was not sent in its time.');
     }
-    // Before the cap: a template that cannot take its params costs no place of the day.
-    const content = queued.template.render(queued.params.parse(record.params ?? {}) as never);
+    // Before the cap: news that is over, or a template that cannot take its params, costs no place of
+    // the day.
+    const fresh = options.freshParams?.get(record.template);
+    const params =
+      fresh === undefined || !('accountId' in record.recipient)
+        ? (record.params ?? {})
+        : await fresh({ id: recordId, accountId: record.recipient.accountId, app: record.app });
+    if (params === null) {
+      await fail(id, 'over');
+      return;
+    }
+    const content = queued.template.render(queued.params.parse(params) as never);
     // A try before this one that may have gone keeps its place, and this one is the same email.
     const held = record.placeDay === today;
     if (!held) {

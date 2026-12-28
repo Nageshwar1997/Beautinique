@@ -496,6 +496,12 @@ export function staffShortOf<R extends string>(
   });
 }
 
+/**
+ * How long a hub or a main warehouse is short of staff before who answers for it is told (D-549
+ * rule 1): time to put a new person in the seat of one who left.
+ */
+export const STAFF_SHORT_MINUTES = 30;
+
 /** An email of a person in a roster's seat: the owner's `+` aliases for now (D-017, D-529 rule 2). */
 const seatEmail = string('email is text.')
   .trim()
@@ -546,8 +552,13 @@ const siteBody = {
 export const hubBody = { ...siteBody, roster: rosterOf(HUB_STAFF_ROLES) };
 export const warehouseBody = { ...siteBody, roster: rosterOf(WAREHOUSE_STAFF_ROLES) };
 
+const siteId = string('id is text.').regex(OBJECT_ID, 'id is 24 hex characters.');
+
+/** The hub or the warehouse the person said yes to archive: its place may have another by now. */
+const archiveBody = { id: siteId };
+
 const siteFields = {
-  id: string('id is text.').regex(OBJECT_ID, 'id is 24 hex characters.'),
+  id: siteId,
   name: string(),
   addressLines: array(string()),
   pincode: string(),
@@ -1506,6 +1517,45 @@ export const waitlistOpenedEvent = defineEvent({
   },
 });
 
+/** The kinds of place with a staff roster: a sub-district's hub, a district's main warehouse. */
+export const STAFF_SITES = ['hub', 'warehouse'] as const;
+export type StaffSite = (typeof STAFF_SITES)[number];
+
+/**
+ * A hub or a main warehouse whose area is on is short of staff, for `STAFF_SHORT_MINUTES` at the
+ * least, or shorter than was last told (D-549 rules 1 and 2): notify tells who answers for it. With
+ * nothing in `short` what was told is put right: its staff is whole again, or its area is off. One
+ * aggregate a site, its version counting up, so the news and its end come in order.
+ */
+export const staffShortChangedEvent = defineEvent({
+  type: 'logistics.staffShort.changed',
+  version: 1,
+  description:
+    'A hub or a main warehouse is short of staff, or no longer: who answers for it is told once.',
+  data: {
+    site: enumOf(STAFF_SITES, 'site is hub or warehouse.'),
+    name: string('name is text.').min(1, 'name is not empty.').max(120, 'name is too long.'),
+    stateCode: lgdCode('stateCode'),
+    districtCode: lgdCode('districtCode'),
+    /** A hub's sub-district; a warehouse is a whole district's. */
+    subDistrictCode: lgdCode('subDistrictCode').nullable(),
+    short: array(
+      strictObject(
+        {
+          role: enumOf(
+            [...HUB_STAFF_ROLES, ...WAREHOUSE_STAFF_ROLES],
+            'role is a role of the staff list.',
+          ),
+          has: count('has'),
+          asked: count('asked'),
+        },
+        'A shortfall is { role, has, asked }.',
+      ),
+      'short is a list.',
+    ),
+  },
+});
+
 const noBody = nothing('The answer has no body.');
 const importParams = { importId };
 // Each check its own message: a check with none would take the type's, and its change go unseen.
@@ -1763,6 +1813,7 @@ export const logisticsRoutes = Object.freeze({
     permission: warehouseManage,
     rateLimit: 'write',
     params: districtParams,
+    body: archiveBody,
     response: noBody,
     status: 204,
     errors: { LOGISTICS_AREA_SWITCH_ON: logisticsErrors.LOGISTICS_AREA_SWITCH_ON },
@@ -1822,6 +1873,7 @@ export const logisticsRoutes = Object.freeze({
     permission: hubManage,
     rateLimit: 'write',
     params: subDistrictParams,
+    body: archiveBody,
     response: noBody,
     status: 204,
     errors: { LOGISTICS_AREA_SWITCH_ON: logisticsErrors.LOGISTICS_AREA_SWITCH_ON },

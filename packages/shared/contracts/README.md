@@ -124,7 +124,7 @@ The real contracts are here too, one file per service (`src/services/<service>.t
 - audit: `auditRoutes` and `auditPermissions`, and `AUDIT_PRODUCERS`, the lists of `defineAuditActions` whose `<service>.audit.recorded` audit takes in; a service joins it when its module is built (identity first).
 - gateway: `gatewayRoutes` (Master's Ops, kill switches and settings), `gatewayPermissions`, `gatewayErrors`, `gatewayAuditActions`, and `KILL_SWITCHES` and `SETTINGS_SERVICES`, the lists they work on.
 - identity: `identityRoutes`, `identityPermissions`, `identityErrors`, `identityAuditActions`, and the limits and cookie names a sign-in needs.
-- logistics: `logisticsRoutes`, `logisticsPermissions`, `logisticsErrors`, `logisticsAuditActions`, its events `areaChangedEvent` and `waitlistOpenedEvent`, the shapes of the location file with its checks, and the delivery settings with their promise (`delivery-settings.ts`, a file of its own).
+- logistics: `logisticsRoutes`, `logisticsPermissions`, `logisticsErrors`, `logisticsAuditActions`, its events `areaChangedEvent`, `waitlistOpenedEvent` and `staffShortChangedEvent` (a hub or a warehouse short of staff for `STAFF_SHORT_MINUTES`), the shapes of the location file with its checks, and the delivery settings with their promise (`delivery-settings.ts`, a file of its own).
 - logs: `logsRoutes` and `logsPermissions`, with what an app may report of its own errors.
 - media: `mediaErrors`, `mediaPermissions`, `mediaAuditActions`, `mediaSettings` and `MEDIA_PURPOSES`, the purposes a file may have (`defineMediaPurpose`).
 

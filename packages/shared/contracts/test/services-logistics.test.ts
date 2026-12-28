@@ -42,6 +42,7 @@ import {
   hubSchema,
   STAFF_ROLE_LABELS,
   staffPlanSchema,
+  staffShortChangedEvent,
   subDistrictAreaSchema,
   warehouseSchema,
   staffPlanPageSchema,
@@ -1170,6 +1171,43 @@ describe('the areas (D-529)', () => {
         .success,
     ).toBe(false);
   });
+
+  it('D-549: the event of a place short of staff names the place and counts, and never a person', () => {
+    const event = {
+      eventId: 'e-2',
+      type: 'logistics.staffShort.changed',
+      version: 1,
+      occurredAt: '2026-12-28T06:30:00.000Z',
+      producer: 'logistics',
+      aggregate: { type: 'hub', id: objectId, version: 1 },
+      actor: { type: 'system', id: 'logistics' },
+      correlationId: 'timer-1',
+      causationId: 'timer-1',
+      data: {
+        site: 'hub',
+        name: 'Haveli hub',
+        stateCode: 27,
+        districtCode: 490,
+        subDistrictCode: 4185,
+        short: [{ role: 'deliveryPartner', has: 1, asked: 2 }],
+      },
+    };
+    const parse = (data: object) =>
+      staffShortChangedEvent.schema.safeParse({ ...event, data: { ...event.data, ...data } });
+    expect(staffShortChangedEvent.schema.parse(event)).toEqual(event);
+    expect(parse({ site: 'warehouse', subDistrictCode: null, short: [] }).success).toBe(true);
+    for (const wrong of [
+      { site: 'shop' },
+      { name: '' },
+      { subDistrictCode: 0 },
+      { short: [{ role: 'admin', has: 0, asked: 1 }] },
+      { short: [{ role: 'returnsQc', has: -1, asked: 1 }] },
+      { short: [{ role: 'returnsQc', has: 0, asked: 1, email: 'a@example.com' }] },
+      { roster: [] },
+    ]) {
+      expect(parse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
 });
 
 // Each field of the areas says what is wrong with it, in its own words (D-529).
@@ -1668,6 +1706,14 @@ describe("the areas' fields and what each says (D-529)", () => {
       'A sub-district is { subDistrict, district, state, hub }.',
     ]);
     expect(messages(subDistrict, { ...place, state: 'x' })).toEqual(['A place is { code, name }.']);
+  });
+
+  it('an archive names the hub or the warehouse it is asked of', () => {
+    for (const { body } of [logisticsRoutes.warehouseArchive, logisticsRoutes.hubArchive]) {
+      expect(body.parse({ id: 'a'.repeat(24) })).toEqual({ id: 'a'.repeat(24) });
+      expect(messages(body, { id: 'a hub' })).toEqual(['id is 24 hex characters.']);
+      expect(messages(body, {})).toHaveLength(1);
+    }
   });
 
   it('says why a hub or a warehouse is refused: a retired place, a pincode of another state, or a switch that is on', () => {

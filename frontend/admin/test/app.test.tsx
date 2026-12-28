@@ -13,6 +13,12 @@ import {
   createSessionEvents,
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
+import {
+  INBOX_PERMISSION,
+  INBOX_ROUTES,
+  InboxProvider,
+  type InboxClient,
+} from '@beautinique/frontend-inbox';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import { logisticsPermissions, logsRoutes } from '@beautinique/shared-contracts';
@@ -24,7 +30,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { ADMIN_ROUTES, createAdminClient } from '../src/client.ts';
-import { AdminHelp, ChooseSubDistrict, Credits, NAV, SessionLayout } from '../src/pages.tsx';
+import { AdminHelp, ChooseSubDistrict, Credits, Inbox, NAV, SessionLayout } from '../src/pages.tsx';
 import { ADMIN_PITCH } from '../src/pitch.tsx';
 import { adminRoutes } from '../src/routes.tsx';
 
@@ -70,12 +76,13 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['admin', 'Admin', 'beautinique-admin.vercel.app']);
   });
 
-  it("calls the staff sign-in and session routes, logs' client errors and the areas, all open to Admin", () => {
+  it("calls the staff sign-in and session routes, logs' client errors, the areas and the own inbox, all open to Admin", () => {
     expect(Object.keys(ADMIN_ROUTES).sort()).toEqual(
       [
         ...Object.keys(STAFF_AUTH_ROUTES),
         ...Object.keys(AREA_ROUTES),
         ...Object.keys(HUB_ROUTES),
+        ...Object.keys(INBOX_ROUTES),
         'clientErrors',
       ].sort(),
     );
@@ -98,9 +105,10 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
     expect(typeof elsewhere.signInPassword).toBe('function');
   });
 
-  it('the nav has the sub-district, for those who can see areas, and Security (D-534)', () => {
+  it('the nav has the sub-district, for those who can see areas, the Inbox and Security (D-534, D-549)', () => {
     expect(NAV.map((item) => [item.label, item.href, item.permission])).toEqual([
       ['Sub-district', '/', logisticsPermissions.areaRead.name],
+      ['Inbox', '/inbox', INBOX_PERMISSION],
       ['Security', STAFF_AUTH_PATHS.security, undefined],
     ]);
   });
@@ -109,9 +117,42 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
     renderAt(<AdminHelp />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Sub-district' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Inbox' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/Ask the Master to reset your authenticator/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
+  });
+
+  it("the Inbox is the person's own, with what needs them in their sub-districts (D-549)", async () => {
+    const title = 'Haveli hub is short of staff';
+    const { client } = fakeApiClient(INBOX_ROUTES, {
+      inboxUnread: () => Promise.resolve({ unread: 1 }),
+      inbox: () =>
+        Promise.resolve({
+          items: [
+            {
+              id: '1'.repeat(24),
+              title,
+              body: 'Hub Manager 0/1. It stays on. Add the staff, or turn it off.',
+              createdAt: '2026-12-28T05:30:00.000Z',
+              read: false,
+              alert: null,
+              place: { level: 'subDistrict' as const, code: 4185, resolvedAt: null },
+            },
+          ],
+          next: null,
+        }),
+    });
+    renderAt(
+      <QueryClientProvider client={createQueryClient()}>
+        <InboxProvider client={client as InboxClient}>
+          <Inbox />
+        </InboxProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument();
+    expect(screen.getByText(/^What needs you in your sub-districts/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: new RegExp(title) })).toBeInTheDocument();
   });
 
   it('the sign-in pitch has a headline and three points', () => {
@@ -160,7 +201,7 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
     const loaded = await Promise.all(
       pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
     );
-    expect(loaded).toEqual([ChooseSubDistrict, SubDistrictPage, AdminHelp, Credits]);
+    expect(loaded).toEqual([ChooseSubDistrict, SubDistrictPage, Inbox, AdminHelp, Credits]);
     const Loading = all[0]?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);

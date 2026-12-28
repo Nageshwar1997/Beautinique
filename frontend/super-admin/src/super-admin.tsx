@@ -1,11 +1,12 @@
 import { AreasProvider } from '@beautinique/frontend-areas';
+import { InboxProvider } from '@beautinique/frontend-inbox';
 import { StaffProvider } from '@beautinique/frontend-staff';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
 import type { SuperAdminClient } from './client.ts';
 
 // What Super Admin's own pages need besides the staff session: its API client, which the shared
-// pages of the areas and of the staff use too.
+// pages of the areas and of the staff and the person's own inbox use too.
 
 const SuperAdminContext = createContext<SuperAdminClient | null>(null);
 
@@ -24,7 +25,7 @@ export function SuperAdminProvider({ client, children }: SuperAdminProviderProps
     <SuperAdminContext value={client}>
       <AreasProvider client={client}>
         <StaffProvider client={client} alsoRead={alsoRead}>
-          {children}
+          <InboxProvider client={client}>{children}</InboxProvider>
         </StaffProvider>
       </AreasProvider>
     </SuperAdminContext>

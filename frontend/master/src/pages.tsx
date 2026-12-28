@@ -25,7 +25,7 @@ import {
 
 import { APP_NAME, HOST } from './app.ts';
 import { AUDIT_PERMISSION } from './audit-views.ts';
-import { InboxBell } from './bell.tsx';
+import { BoxesBell } from './bell.tsx';
 import { INBOX_PERMISSION } from './boxes.ts';
 
 export { Inbox } from './inbox.tsx';
@@ -109,7 +109,7 @@ export function SessionLayout() {
       helpHref="/help"
       creditsHref="/credits"
       askWho="the owner"
-      actions={<InboxBell />}
+      actions={<BoxesBell />}
     />
   );
 }

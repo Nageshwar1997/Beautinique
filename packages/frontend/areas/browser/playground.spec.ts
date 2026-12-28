@@ -116,3 +116,19 @@ test('on a phone a holiday is added, and the promise moves as its day is typed (
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(350);
 });
+
+test('a hub is archived after a yes, and the focus stays in its card (D-548, DS-8.4)', async ({
+  page,
+}) => {
+  await page.goto('/sub-districts/4185');
+  const card = page.getByRole('region', { name: 'Hub' });
+  await card.getByRole('button', { name: 'Archive' }).press('Enter');
+  const dialog = page.getByRole('alertdialog', { name: 'Archive Haveli hub?' });
+  await expect(dialog.getByText(/^It closes for good/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Archive' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(card.getByText('No hub yet')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Archive' })).toHaveCount(0);
+  await expect(card.locator(':focus')).toContainText('No hub yet');
+  await expect(card.getByRole('button', { name: 'Set up the hub' })).toBeVisible();
+});

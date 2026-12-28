@@ -19,12 +19,18 @@ test("Master's account signs in to Super Admin with a code: its first page, its 
   const cspBlocks = await cspBlocksOf(page);
   await signIn(page, APP, authenticatorOf(APP));
   await expect(page).toHaveTitle(`Choose a district · ${APP_NAMES[APP] ?? ''}`);
-  // D-537, D-541, D-547: the district, the state (for a right of a whole state), the staff (for
-  // whoever appoints) and Security in the nav (Help and Credits in the account menu), and no inbox
-  // bell.
+  // D-537, D-541, D-547, D-549: the district, the state (for a right of a whole state), the staff (for
+  // whoever appoints), the Inbox and Security in the nav (Help and Credits in the account menu), and
+  // the bell of the inbox.
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('link')).toHaveText(['District', 'State', 'Staff', 'Security']);
-  await expect(page.getByRole('button', { name: /Inbox/ })).toHaveCount(0);
+  await expect(nav.getByRole('link')).toHaveText([
+    'District',
+    'State',
+    'Staff',
+    'Inbox',
+    'Security',
+  ]);
+  await expect(page.getByRole('button', { name: /^Inbox/ })).toBeVisible();
   for (const [path, heading] of [
     ['/help', 'Help'],
     ['/credits', 'Credits'],

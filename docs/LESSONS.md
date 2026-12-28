@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.45 (2026-12-28). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.48 (2026-12-29). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -157,6 +157,20 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Ab kya karte hain:** nakli ghadi aur asli MongoDB wala test release ke turant baad `holdTtls(db)` chalata hai (us service ke `test/utils` me). Dohrane ke liye local container pe `setParameter` se `ttlMonitorSleepSecs: 1`, baad me wapas 60: purana test har baar 401 deta hai.
 - **Kab:** 2026-12-27.
 
+### Secondary ki disk pe int tests 30 second me bhi poore nahi hue (2026-12-28)
+
+- **Kya hua:** notify ke `*.int.test.ts` development wale Mongo pe 30 second ki seema pe rukte the, jabki code sahi tha.
+- **Kyun:** secondary ki HDD pe disk tak pakka likhna (`fsync`) lagbhag 110 ms leta hai, aur us Mongo me ruke hue purane runs ke 145 `bq_test_*` databases pade the, jisse naya collection banana aur dheema hota hai. Ye purane databases 2026-12-29 ko hata diye (owner).
+- **Ab kya karte hain:** bade int suites secondary pe hi RAM wale alag Mongo pe (`docker run --rm`, tmpfs, alag port, tunnel se) aur `BQ_MONGO_PORT=<port> npx vitest run --maxWorkers=2`: logistics, notify, gateway aur identity ke chaaron suites hare. Do suites ek saath theek; frontend ke 5 suites ek saath 5 s ke timeouts dete hain, do-do karke hare. E2E ke saath koi bhaari kaam nahi (lint, `packages:verify`, doosra browser suite): server "The service is busy" kehta hai aur flow girta hai.
+- **Kab:** 2026-12-28.
+
+### "Ek hi pal" wala test hamesha hara, par race kabhi hui hi nahi (2026-12-29)
+
+- **Kya hua:** "switch on aur hub archive ek saath" wale test me switch paancho baar kisi aur wajah se ruk raha tha (upar ke ek test ne staff list badha di thi: Delivery Partner 2/3), aur test ise "archive pehle hua" maan leta tha. Jis code ko wo bachata hai use hata do, tab bhi hara.
+- **Kyun:** test me sirf status `409` dekha gaya, uski wajah nahi.
+- **Ab kya karte hain:** race ke test me haarne wale ka poora sandesh jaancho, aur ek baar copy me us bachav ko hata ke dekho ki test laal hota hai.
+- **Kab:** 2026-12-29.
+
 ## 6. Mutation testing (StrykerJS)
 
 ### Pehle run ke sabak (2026-11-29)
@@ -284,4 +298,5 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.39 se v1.1.40 | 2026-12-24 | §4: secret scan ke log options (merge commit bhi). §6: badli lines ke mutation ki seema, aur fake timers ke test.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | v1.1.41 se v1.1.43 | 2026-12-26 | §7: naye page pe `paste` se pehle click, dialog ka test jo asli galti nikla, aur `waitFor` ke turant baad ka page. |
 | v1.1.44 | 2026-12-27 | §5: nakli ghadi wale test aur MongoDB ka TTL monitor. |
-| v1.1.45 | 2026-12-28 | §7: ComboBox ke option pe click aur scroll, test keyboard se. |
+| v1.1.45 se v1.1.46 | 2026-12-28 | §7: ComboBox ke option pe click aur scroll, test keyboard se. §5: secondary ki disk pe dheeme int tests, RAM wala Mongo. |
+| v1.1.47 se v1.1.48 | 2026-12-29 | §5: race ka test jisme race kabhi hui hi nahi. Purane `bq_test_*` databases hataye. |

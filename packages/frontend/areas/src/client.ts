@@ -22,8 +22,14 @@ export const AREA_ROUTES = Object.freeze({
   deliverySubDistrict: logisticsRoutes.deliverySubDistrict,
 });
 
-/** The save of a hub, for the app of a sub-district's Admin alone (D-529 rule 2, D-537 rule 3). */
-export const HUB_ROUTES = Object.freeze({ hubSave: logisticsRoutes.hubSave });
+/**
+ * The save and the archive of a hub, for the app of a sub-district's Admin alone (D-529 rule 2,
+ * D-537 rule 3, D-548).
+ */
+export const HUB_ROUTES = Object.freeze({
+  hubSave: logisticsRoutes.hubSave,
+  hubArchive: logisticsRoutes.hubArchive,
+});
 
 /** The read of a district's delivery settings, for the app with a page of a district (D-538). */
 export const DISTRICT_DELIVERY_ROUTES = Object.freeze({
@@ -52,8 +58,8 @@ export const DELIVERY_ROUTES = Object.freeze({
 export type DeliveryClient = ApiClient<typeof DELIVERY_ROUTES>;
 
 /**
- * The client of an app with these pages; with `hubSave` in it a hub can be set up and edited, and
- * with `deliveryDistrict` a refresh reads a district's delivery again too.
+ * The client of an app with these pages; with `HUB_ROUTES` in it a hub can be set up, edited and
+ * archived, and with `deliveryDistrict` a refresh reads a district's delivery again too.
  */
 export type AreasClient = ApiClient<typeof AREA_ROUTES> &
   Partial<ApiClient<typeof HUB_ROUTES>> &

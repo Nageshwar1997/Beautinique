@@ -1,6 +1,6 @@
 # TASK 19: Super Admin app (state aur district)
 
-> **Status:** v1.0.14 (2026-12-28). Halat: implementation; ST-1 aur ST-2 ho gaye (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); live smoke release PR #238 pe Pass, sign-in ke baad ki live jaanch baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). ST-3 aur ST-4 ho gaye (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch release #247 pe Pass (owner). ST-5 (appointments, D-547) ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live aur jaancha. Progress: 10 / 11 points.
+> **Status:** v1.0.15 (2026-12-28). Halat: implementation; ST-1 aur ST-2 ho gaye (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); live smoke release PR #238 pe Pass, sign-in ke baad ki live jaanch baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). ST-3 aur ST-4 ho gaye (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch release #247 pe Pass (owner). ST-5 (appointments, D-547) ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live aur jaancha. Progress: 10 / 11 points.
 
 ## 1. Lakshya
 
@@ -23,7 +23,7 @@ State aur district chalane wali team ka app: district ka switch aur live, distri
 4. **Area band karna:** pehle checkout pe rok, phir band, aur khule orders pe asar ki saaf jaankari (AC-SUPER_ADMIN-4, D-300). Roop (D-541 niyam 5): "Turn off" ka dialog pehle asar batata hai (live sub-districts, state, aur kitne order aur return khule); phir "Closing" card, kab "Off" hoga, aur "Keep it open".
 5. **State Admin:** state ke districts aur Super Admins ki nigrani, naye district kholne ki tayyari, state ke kanooni kaam ki checklist (sab dummy), aur escalations ([PRODUCT.md](../../PRODUCT.md) §3.2). Roop (D-541 niyam 7 aur 8): `/states/<code>`, tabs "Districts" aur "Legal checklist"; state ka switch sirf padhne ke liye. ST-5 se "Super Admins" ka column aur "Escalations" tab (D-547 niyam 3).
 6. **Appointments:** State Admin apne state ke Super Admins, aur Super Admin apne district ke Admins appoint kare ([ARCHITECTURE.md](../../ARCHITECTURE.md) §11 niyam 5). Roop (D-547): sidebar me "Staff", tabs "People" aur "Invites"; allowlist aur authenticator ka reset Master ke paas.
-7. **Staff kam ho jaaye:** in-app aur email ki chetavni, aur faisla Admin ka (staff bhare ya hub OFF) (D-022).
+7. **Staff kam ho jaaye:** Inbox aur email me khabar; hub ka faisla Admin ka (staff bhare ya hub OFF), warehouse ka Super Admin ka (D-022, D-549).
 
 **Code ka roop (ST-1 aur ST-2, D-537):**
 
@@ -49,6 +49,13 @@ State aur district chalane wali team ka app: district ka switch aur live, distri
 - **Identity soyi ho** to baaki page chalta hai: column me "Not known" aur upar "Try again"; "No Admin" tabhi jab jawab aaya ho.
 - **Client:** `stateStaff` aur `districtStaff` bhi; kisi badlav ke baad ye dono dobara padhe jaate hain.
 - **Tests:** package ke Vitest (52) aur playground pe axe; app ke `staff-watch.test.tsx`; server ke [08-identity](../08-identity/TASK.md) §3.19 niyam 8 me; E2E `fl-03-appoint.spec.ts` (State Admin, Super Admin ko; Super Admin, Admin ko; hatate hi bahar).
+
+**Code ka roop (ST-6, D-548, D-549):**
+
+- **Inbox aur ghanti** saajhe package `frontend-inbox` se, Admin app jaise ([18-app-admin](../18-app-admin/TASK.md) ST-3); State Admin aur Super Admin dono ko. Nav me "Inbox".
+- **Archive:** `frontend-areas` ka `ArchiveSite` "Warehouse" card me, client me `warehouseArchive`. Hub ka archive Admin app me hi.
+- **Tables:** naam ka shabd beech se nahi toot-ta; jagah kam ho to table ka dibba side me sarakta hai (D-549 niyam 6). "Give a place" ke field dialog me ek ke neeche ek.
+- **Tests:** `district.test.tsx` me archive, naya `inbox.test.tsx`; E2E `fl-03-appoint.spec.ts` aur `fl-06-areas.spec.ts`.
 
 ## 4. Niyam
 
@@ -86,7 +93,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ST-3 | Area band karne ka kram                                                           | 2      | S (1)  | Ho gaya |
 | ST-4 | State Admin: nigrani, naye district ki tayyari aur kanooni checklist              | 2      | M (2)  | Ho gaya |
 | ST-5 | Appointments: Super Admins aur Admins, aur Admins ki nigrani (D-537, D-547)       | 3      | S (1)  | Ho gaya |
-| ST-6 | Staff kam hone ki chetavni, aur main warehouse ka archive button                  | 3      | S (1)  | Baaki   |
+| ST-6 | Staff kam hone ki khabar aur Inbox, aur main warehouse ka archive button          | 3      | S (1)  | Baaki   |
 |      | **Kul**                                                                           |        | **11** |         |
 
 ## Change log
@@ -98,4 +105,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.2 se v1.0.5 | 2026-12-22 | ST-2 me pincode ka "Change" dialog, data se bahar ke primary ke saath (D-534). ST-1 aur ST-2 ka roop aur code (D-537): district ka page, saajha package `frontend-areas`, Admins ki nigrani ST-5 me. ST-1 aur ST-2 ho gaye: PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); 6 / 11.                                  |
 | v1.0.6 se v1.0.9 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). Release #238 pe live smoke Pass. ST-3 aur ST-4 ka roop aur code (D-541): "Closing" aur "Keep it open", State ka page aur kanooni checklist. Dono ho gaye: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki; 9 / 11. |
 | v1.0.10 se v1.0.11          | 2026-12-26 | Super Admin aur State Admin ke apne account Master ke invite se (D-545). ST-5 me: accept pe invite bhejne wale ka haq dobara dekhna ([08-identity](../08-identity/TASK.md) §3.17). ST-3 aur ST-4 ki live jaanch release #247 pe Pass (owner): kanooni checklist aur "Turn off" ka dialog.                                                                                                                                                   |
-| v1.0.12 se v1.0.14 | 2026-12-28 | ST-5 ka roop aur code (D-547): "Staff" page saajhe package `frontend-staff` me, "Admin" aur "Super Admins" ke columns, "Escalations" tab. Branch pe. ST-5 ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live; 10 / 11. ST-6 me main warehouse ka archive button bhi (D-548). |
+| v1.0.12 se v1.0.15 | 2026-12-28 | ST-5 ka roop aur code (D-547): "Staff" page saajhe package `frontend-staff` me, "Admin" aur "Super Admins" ke columns, "Escalations" tab. Branch pe. ST-5 ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live; 10 / 11. ST-6 me main warehouse ka archive button bhi (D-548). ST-6 ka roop aur code (D-548, D-549), `18` ST-3 ke saath ek hi PR me. Branch `feat/staff-short-notices` pe. |

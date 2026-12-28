@@ -40,6 +40,7 @@ import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
 import { createAllowlist, type Allowlist } from './allowlist.ts';
+import { createAreaStaff } from './area-staff.ts';
 import { contextOf } from './audit-trail.ts';
 import {
   createAuthenticatorFlows,
@@ -446,6 +447,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   const endAll = createEndAll({ client, db, clock, sessions, outbox, notify: news });
   const myDevices = createMyDevices({ client, db, clock, sessions, outbox });
   const staffWatch = createStaffWatch({ clock, accounts, grants, places });
+  const areaStaff = createAreaStaff(grants);
   const staff = createStaff({
     client,
     db,
@@ -585,6 +587,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         emailOf: async ({ accountId }) => (await accounts.emailOf(accountId)) ?? null,
         authenticate: (input) => sessions.authenticate(input),
         liveSessions: ({ sessionIds }) => sessions.liveOf(sessionIds),
+        areaStaff: ({ places: asked }) => areaStaff(asked),
       }),
       // Its part of the owner's ops page, which only the gateway asks for (D-508).
       bindFacade(

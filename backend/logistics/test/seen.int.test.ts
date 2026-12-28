@@ -131,12 +131,20 @@ describe.skipIf(!runs)(
         const opened = await saved({ seen: null });
         expect(await save({ seen: null, phone: '9876543210' }, site.other)).toMatchObject(refused);
         clock.advance(60_000);
-        const gone = await bench.call(site.archive, site.other, { params: site.params });
-        expect(gone.status).toBe(204);
+        const archive = () =>
+          bench.call(site.archive, site.other, { params: site.params, body: { id: opened.id } });
+        expect((await archive()).status).toBe(204);
         // The same values too: what they were is archived, so they would set up another.
         expect(await save({ seen: opened.updatedAt })).toMatchObject(refused);
         expect(await records()).toMatchObject([{ archived: true }]);
-        expect((await saved({ seen: null })).id).not.toBe(opened.id);
+        const next = await saved({ seen: null });
+        expect(next.id).not.toBe(opened.id);
+        // Asked again of the one that is archived (D-548), it leaves the new one as it is.
+        expect(await archive()).toMatchObject({
+          status: 404,
+          body: { error: { code: 'NOT_FOUND' } },
+        });
+        expect((await records()).filter((record) => !record['archived'])).toHaveLength(1);
       });
 
       it('takes the same values again as done, though its form is behind: an answer may be lost', async () => {
