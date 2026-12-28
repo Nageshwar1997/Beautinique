@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.45 (2026-12-27). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.46 (2026-12-28). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -698,7 +698,7 @@ Roles ki list aur har role ka kaam [PRODUCT.md](PRODUCT.md) §3 me; yahan sirf s
    | Har team ka Lead     | Apni team ke roles (Seller Ops Lead, Support Lead, Senior Catalog Reviewer, Finance Manager, Marketing Head)                         |
    | Seller Account Owner | Apne seller ka staff; Own-Brand Manager Unibelle ka staff                                                                            |
 
-   Master area ke teeno roles ko seedha appoint kar sakta hai; State Admin aur Super Admin sirf apne se theek neeche wale ko, apne area me (D-545). Sub-role wahi appoint kare jo uske mool role ko kar sakta hai; sub-role khud kisi ko nahi (D-546). Koi role khud ko ya apne barabar ke role ko appoint nahi kar sakta (SR-037). Shuru ke staff ki list (D-123) data me hai aur use sirf Master badalta hai (D-022).
+   Master area ke teeno roles ko seedha appoint kar sakta hai; State Admin aur Super Admin sirf apne se theek neeche wale ko, apne area me (D-545). Sub-role wahi appoint kare jo uske mool role ko kar sakta hai; sub-role khud kisi ko nahi (D-546). Dono ko sirf apne hi log dikhte hain, aur invite accept hote waqt bhejne wale ka haq dobara dekha jaata hai (D-547). Koi role khud ko ya apne barabar ke role ko appoint nahi kar sakta (SR-037). Shuru ke staff ki list (D-123) data me hai aur use sirf Master badalta hai (D-022).
 
 6. **Kaam ka bantwara (separation of duties), har ek ka test:**
    1. Jisne reject kiya, wo us appeal ka faisla nahi karta (D-084, D-147).
@@ -738,6 +738,7 @@ Naam aur folder D-002 ke hisaab se: `packages/<shared|frontend|backend>/<name>`,
 | frontend | `frontend-forms`      | Form ke fields, galti ke sandesh aur accessibility (DESIGN §8)                                                                       |
 | frontend | `frontend-data-table` | Staff apps ki tables: cursor pages, URL me filters, phone pe cards                                                                   |
 | frontend | `frontend-areas`      | District aur sub-district ke saajhe pages: Admin aur Super Admin (D-537); Master ka "Delivery" tab (D-538)                           |
+| frontend | `frontend-staff`      | Staff page: log, unki jagah aur invites; Master aur Super Admin (D-547)                                                              |
 | frontend | `frontend-maps`       | Ola Maps ka alag chunk: address ka pin aur stop ki detail (SR-091)                                                                   |
 | frontend | `frontend-pwa`        | Service worker, install aur push (SR-072, SR-074)                                                                                    |
 | frontend | `frontend-test-utils` | Tests ke helpers, fakes aur fixtures (RULES §4.2)                                                                                    |
@@ -763,3 +764,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.41 se v1.3.43 | 2026-12-25 | §10.2 niyam 3: 2 second ki seema request ki har read pe, aur uske bahar kya hai. §5 niyam 4: naya field server me ek release pehle (D-544). §9: 450 MB ka memory ka pehra pehle upload maqsad ke saath (owner). |
 | v1.3.44            | 2026-12-26 | §11 niyam 5: Master teeno ko seedha appoint kare; §2.3 me identity se logistics ki call; §3: role khatam hone ki khabar ka timer, invite ki expiry code ke samay se (D-545).                                    |
 | v1.3.45 | 2026-12-27 | §11 niyam 2 aur 5: sub-role mool role ke neeche, aur use kaun appoint kare (D-546). |
+| v1.3.46 | 2026-12-28 | §11 niyam 5: State Admin aur Super Admin ko sirf apne log, aur bhejne wale ka haq accept pe dobara; §12: naya package `frontend-staff` (D-547). |

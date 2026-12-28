@@ -6,7 +6,12 @@ import { parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
 import { createMongoClient, QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import { CLIENT_IP_HEADER, type Actor, type FacadeResolver } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import { CONTRACT_ROUTES, SESSION_COOKIES, type SubRoleId } from '@beautinique/shared-contracts';
+import {
+  CONTRACT_ROUTES,
+  SESSION_COOKIES,
+  type SubRoleId,
+  type App,
+} from '@beautinique/shared-contracts';
 import express from 'express';
 import { ObjectId, type CommandStartedEvent, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -46,6 +51,8 @@ describe.skipIf(!runs)(
     const dbName = `bq_test_identity_time_${randomUUID().slice(0, 8)}`;
     const jar = new Map<string, string>();
     const called = new Set<string>();
+    /** The app of the test's session, as the routes see it. */
+    let actsIn: App = 'master';
     let emailCode = '';
     let admin: MongoClient;
     /** The service's own client: what runs in a transaction of its own needs its session. */
@@ -77,6 +84,18 @@ describe.skipIf(!runs)(
                 within: '',
                 retired: false,
                 area: { state: '27', district: '490', subDistrict: String(code) },
+              })),
+            ),
+          placesInside: ({ level }: { level: string }) =>
+            Promise.resolve(
+              (level === 'district' ? [490] : [4185, 4186]).map((code) => ({
+                level,
+                code,
+                name: `Place ${String(code)}`,
+                within: '',
+                retired: false,
+                area: { state: '27', district: '490', subDistrict: String(code) },
+                on: true,
               })),
             ),
         },
@@ -151,7 +170,7 @@ describe.skipIf(!runs)(
           if (token === undefined) return undefined;
           const input = { token, app: 'master', background: false } as const;
           const checked = await service.sessions.authenticate(input);
-          return 'actor' in checked ? checked.actor : undefined;
+          return 'actor' in checked ? { ...checked.actor, app: actsIn } : undefined;
         },
         facades,
         delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
@@ -194,7 +213,9 @@ describe.skipIf(!runs)(
         { clock, owner: 'query-time' },
       );
       const token = /^Setup code[^:]*: (\S+)/m.exec(lines.join('\n'))?.[1] ?? '';
-      secret = String((await call('identity.setup.authenticator', { body: { token } }))['secret']);
+      secret = String(
+        (await call('identity.setup.authenticator', { body: { token, app } }))['secret'],
+      );
       await call('identity.setup.finish', {
         body: { token, password: PHRASE, code: codeNow(), app },
       });
@@ -301,6 +322,20 @@ describe.skipIf(!runs)(
       });
       await call('identity.staff.remove_role', { params: held, status: 204 });
       await call('identity.staff.list', {});
+
+      // Who answers for the places of a state and a district (D-547), with one Admin there now.
+      await call('identity.staff.give_role', {
+        params: at,
+        body: { placeCode: 4186, lastDay: '2027-06-30' },
+        status: 201,
+      });
+      await call('identity.staff.roles');
+      actsIn = 'super-admin';
+      const ofState = await call('identity.staff.of_state', { params: { stateCode: '27' } });
+      expect(ofState['escalations']).toHaveLength(1);
+      const inDistrict = { params: { districtCode: '490' } };
+      expect((await call('identity.staff.of_district', inDistrict))['admins']).toHaveLength(2);
+      actsIn = 'master';
 
       // A sub-role (D-546): made, offered, given, changed, and deleted with nobody in it.
       const subRole = await call('identity.sub_roles.create', {

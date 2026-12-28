@@ -34,8 +34,10 @@ import { useStaffAuth, useStaffSession, useStepUp } from '@beautinique/frontend-
 import { useCan } from '@beautinique/frontend-authz';
 import { Button, Link, Sheet } from '@beautinique/frontend-components';
 import { DataTable, type DataColumn } from '@beautinique/frontend-data-table';
+import { inviteHref, useGivenRoles } from '@beautinique/frontend-staff';
 import {
   WAREHOUSE_STAFF_ROLES,
+  identityPermissions,
   logisticsPermissions,
   type DistrictArea,
   type DistrictState,
@@ -48,11 +50,12 @@ import { useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { Lacks } from './lacks.tsx';
+import { byPlace, PlaceStaff } from './place-staff.tsx';
 import { useSuperAdminClient } from './super-admin.tsx';
 
 // A district's page (D-537 rule 2): its main warehouse and its switch on top, then its
-// sub-districts with what each hub still needs. The address keeps the filter, so a link opens the
-// same list. A sub-district opens on its own page.
+// sub-districts with who answers for each (D-547 rule 3) and what its hub still needs. The address
+// keeps the filter, so a link opens the same list. A sub-district opens on its own page.
 
 const DESCRIPTION = {
   on: 'It goes live when its state is on too: then the sub-districts that are on can take orders.',
@@ -210,14 +213,27 @@ function WarehouseCard({
 // --- The sub-districts -----------------------------------------------------------------------------
 
 function SubDistricts({
+  stateCode,
   code,
   list,
   show,
 }: {
+  stateCode: number;
   code: number;
   list: readonly SubDistrictArea[];
   show: 'all' | 'short';
 }) {
+  const client = useSuperAdminClient();
+  const canSeeStaff = useCan(identityPermissions.staffRead.name);
+  const canAppoint = useCan(identityPermissions.staffAppoint.name);
+  const staff = useQuery({
+    ...client.districtStaff.query({ params: { districtCode: String(code) } }),
+    enabled: canSeeStaff,
+  });
+  // A State Admin looks on: the Admins are the Super Admin's to give (D-545).
+  const given = useGivenRoles({ enabled: canAppoint });
+  const canInvite = given.data?.roles.includes('admin') === true;
+  const admins = byPlace(staff.data?.admins);
   const self = useStaffSession().session.accountId;
   const short = list.filter((sub) => sub.gaps.length > 0);
   const base = districtHref(code);
@@ -238,6 +254,32 @@ function SubDistricts({
         </span>
       ),
     },
+    ...(canSeeStaff
+      ? [
+          {
+            id: 'admin',
+            header: 'Admin',
+            cell: (sub: SubDistrictArea) => (
+              <PlaceStaff
+                role="admin"
+                place={sub.name}
+                page={staff}
+                people={admins === undefined ? undefined : (admins.get(sub.code) ?? [])}
+                isOn={sub.switch.on}
+                inviteHref={
+                  canInvite && !sub.gaps.includes('retired')
+                    ? inviteHref('admin', {
+                        state: stateCode,
+                        district: code,
+                        subDistrict: sub.code,
+                      })
+                    : null
+                }
+              />
+            ),
+          },
+        ]
+      : []),
     { id: 'lacks', header: 'Still needs', cell: (sub) => <Lacks its={sub} isOn={sub.switch.on} /> },
     { id: 'changed', header: 'Last change', cell: (sub) => lastChange(sub.switch, self) },
   ];
@@ -266,6 +308,9 @@ function SubDistricts({
           ]}
         />
       </div>
+      {canSeeStaff ? (
+        <ReadProblem page={staff} route={client.districtStaff.route} what="Who answers for them" />
+      ) : null}
       <DataTable
         label="Sub-districts"
         columns={columns}
@@ -291,6 +336,7 @@ function DistrictView({ code }: { code: string }) {
   const delivery = useQuery(client.deliveryDistrict.query({ params: { districtCode: code } }));
   const fetching =
     useIsFetching({ queryKey: client.areaDistrict.routeKey }) +
+      useIsFetching({ queryKey: client.districtStaff.routeKey }) +
       useIsFetching({ queryKey: client.deliveryDistrict.routeKey }) >
     0;
   if (page.isPending) return <PlaceLoading label="Loading the district" />;
@@ -305,7 +351,11 @@ function DistrictView({ code }: { code: string }) {
   const { district, state, warehouse, subDistricts } = page.data;
   return (
     <>
-      <PlaceHeader name={district.name} isFetching={fetching}>
+      <PlaceHeader
+        name={district.name}
+        isFetching={fetching}
+        refreshAlso={[client.districtStaff.routeKey]}
+      >
         <span>{state.name}</span>
         <ChooseAnother level="district" stateCode={state.code} districtCode={district.code} />
       </PlaceHeader>
@@ -318,6 +368,7 @@ function DistrictView({ code }: { code: string }) {
       />
       <DeliveryCard page={delivery} route={client.deliveryDistrict.route} index={1} />
       <SubDistricts
+        stateCode={state.code}
         code={district.code}
         list={subDistricts}
         show={search.get('show') === 'short' ? 'short' : 'all'}

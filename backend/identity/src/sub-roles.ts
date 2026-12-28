@@ -78,6 +78,8 @@ export interface SubRoles {
   ): Promise<SubRoleView>;
   /** Deletes one that nobody has in a place now and no invite is to. */
   remove(id: SubRoleId, context: ChangeContext): Promise<void>;
+  /** The sub-roles that are there under these roles, by their names: what may be given (D-547). */
+  under(bases: readonly AreaRole[]): Promise<Pick<SubRoleView, 'id' | 'name' | 'base'>[]>;
   /** The sub-roles among these roles, the deleted ones too; `null` for a role of the system. */
   among(roles: Iterable<string>): Promise<(role: string) => SubRoleOf | null>;
   /**
@@ -195,14 +197,17 @@ export function createSubRoles({ client, db, clock, sessions, outbox }: SubRoles
   });
   const targetOf = (id: SubRoleId) => ({ target: { type: 'role', id }, version: 0 });
 
+  const byName = () =>
+    roles
+      // Only one that is there has it, and no role of the system does.
+      .find({ nameKey: { $exists: true } }, timeOf())
+      .sort({ nameKey: 1 })
+      .limit(SUB_ROLES_MAX)
+      .toArray();
+
   return Object.freeze({
     async list() {
-      const found = await roles
-        // Only one that is there has it, and no role of the system does.
-        .find({ nameKey: { $exists: true } }, timeOf())
-        .sort({ nameKey: 1 })
-        .limit(SUB_ROLES_MAX)
-        .toArray();
+      const found = await byName();
       const { stateAdmin, superAdmin, admin } = SUB_ROLE_CHOICES;
       return {
         subRoles: await viewsOf(found),
@@ -328,6 +333,12 @@ export function createSubRoles({ client, db, clock, sessions, outbox }: SubRoles
         },
         { clock },
       );
+    },
+
+    async under(bases: readonly AreaRole[]) {
+      return (await byName())
+        .map(({ _id: id, name }) => ({ id, name, base: baseRoleOf(id) }))
+        .filter(({ base }) => bases.includes(base));
     },
 
     async among(held: Iterable<string>) {

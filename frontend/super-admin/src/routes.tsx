@@ -8,7 +8,7 @@ import {
 import { staffAuthRoutes, staffSecurityRoute } from '@beautinique/frontend-auth-ui';
 import { Spinner, ToastRegion, type ToastQueue } from '@beautinique/frontend-components';
 import type { Clock } from '@beautinique/shared-clock';
-import { logisticsPermissions } from '@beautinique/shared-contracts';
+import { identityPermissions, logisticsPermissions } from '@beautinique/shared-contracts';
 import { Outlet, type RouteObject } from 'react-router';
 
 import { APP_NAME } from './app.ts';
@@ -28,6 +28,8 @@ const pages = () => import('./pages.tsx');
 const district = () => import('./district.tsx');
 const subDistrict = () => import('./sub-district.tsx');
 const state = () => import('./state.tsx');
+// With its forms and calendar (D-547).
+const staff = () => import('./staff.tsx');
 
 /** While the first page's chunk loads. */
 function Loading() {
@@ -101,6 +103,11 @@ export function superAdminRoutes({
                       path: 'states/:code',
                       handle: { title: 'State', permission: ofState },
                       lazy: async () => ({ Component: (await state()).StatePage }),
+                    },
+                    {
+                      path: 'staff',
+                      handle: { title: 'Staff', permission: identityPermissions.staffRead.name },
+                      lazy: async () => ({ Component: (await staff()).Staff }),
                     },
                     staffSecurityRoute(),
                     {

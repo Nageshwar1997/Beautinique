@@ -6,9 +6,13 @@ export {
   type AreasClient,
   type DeliveryClient,
 } from './client.ts';
+export { ConfirmDialog, type ConfirmDialogProps } from './confirm-dialog.tsx';
 export { formatCount } from './count.ts';
 export { DeliveryCard, type DeliveryCardProps } from './delivery-card.tsx';
 export { DeliveryTab, useDeliveryRefresh, type DeliveryTabProps } from './delivery-tab.tsx';
+export { dayWords } from './delivery-words.ts';
+export { useFocusAfterChange } from './focus.ts';
+export { NextPageProblem, isReadAgain, type NextPageProblemProps } from './next-page.tsx';
 export {
   AreasProvider,
   useAreaRefresh,
@@ -39,6 +43,7 @@ export {
   SwitchBadge,
   gapLines,
   lastChange,
+  momentWords,
   ofWords,
   openWords,
   toLookWords,

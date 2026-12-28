@@ -1,6 +1,7 @@
 import { hashToken, newTotpSecret, randomToken, verifyTotp } from '@beautinique/backend-crypto';
 import type { Outbox } from '@beautinique/backend-events';
 import { defineCollection, timeOf, withTransaction } from '@beautinique/backend-mongo';
+import type { CallContext } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { SETUP_TOKEN_HOURS, type App } from '@beautinique/shared-contracts';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
@@ -138,7 +139,7 @@ export interface Setup {
    * A new secret for the token's authenticator, and its QR code's link: a new one every time. `app`
    * is where the person is: an invite of another app's role says so (SR-025).
    */
-  start(token: string, app?: App): Promise<SetupStart>;
+  start(token: string, app: App, call: CallContext): Promise<SetupStart>;
   /**
    * The password and the first code: the token is spent, and the password, the authenticator and
    * ten recovery codes are written, with the audit event, in one transaction. It lifts the
@@ -194,7 +195,7 @@ export function createSetup(deps: SetupDeps): Setup {
   });
 
   return Object.freeze({
-    async start(token: string, app?: App) {
+    async start(token: string, app: App, call: CallContext) {
       const hash = hashOf(token);
       const secret = newTotpSecret();
       const sealed = authenticators.sealPending(secret, {
@@ -209,7 +210,7 @@ export function createSetup(deps: SetupDeps): Setup {
       );
       if (record === null) {
         // No setup token: an invite's code, or a text that is neither.
-        const invited = await deps.invites.start(hash, app);
+        const invited = await deps.invites.start(hash, app, call);
         return startOf(invited.email, invited.secret);
       }
       return startOf((await accountOf(record)).emailNorm, secret);

@@ -57,16 +57,18 @@ export async function expectFitsPhones(page: Page) {
   if (before !== null) await page.setViewportSize(before);
 }
 
-/** Puts an email on the allowlist, from any page of Master with a step-up. */
-export async function allowEmail(page: Page, email: string): Promise<void> {
+/** Puts emails on the allowlist, from any page of Master with a step-up. */
+export async function allowEmails(page: Page, ...emails: readonly string[]): Promise<void> {
   await page.getByRole('link', { name: 'Access' }).first().click();
   await page.getByRole('button', { name: 'Show the allowlist' }).click();
   const allow = page.getByRole('form', { name: 'Add an email to the allowlist' });
-  await allow.getByRole('textbox', { name: /Email/ }).fill(email);
-  await allow.getByRole('button', { name: 'Add email' }).click();
-  await expect(
-    page.getByRole('grid', { name: 'Allowlist' }).getByRole('rowheader', { name: email }),
-  ).toBeVisible();
+  for (const email of emails) {
+    await allow.getByRole('textbox', { name: /Email/ }).fill(email);
+    await allow.getByRole('button', { name: 'Add email' }).click();
+    await expect(
+      page.getByRole('grid', { name: 'Allowlist' }).getByRole('rowheader', { name: email }),
+    ).toBeVisible();
+  }
 }
 
 export async function signInTo(
@@ -79,6 +81,19 @@ export async function signInTo(
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Code from your authenticator app').fill(await code());
+}
+
+/** Opens a tab of the Staff page, from any page of the app. */
+export async function openStaffTab(page: Page, name: string): Promise<void> {
+  await page.getByRole('link', { name: 'Staff' }).first().click();
+  await page.getByRole('navigation', { name: 'Staff' }).getByRole('link', { name }).click();
+}
+
+/** Gives the fresh code that a change of the staff asks for: a sign-in is not one (SR-026). */
+export async function giveCode(page: Page, next: () => Promise<string>): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: "Confirm it's you" });
+  await dialog.getByRole('textbox').fill(await next());
+  await expect(dialog).toHaveCount(0);
 }
 
 /** The person takes the code of the email to the app of the role, sets up there and signs in. */

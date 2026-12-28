@@ -1,8 +1,9 @@
 import { createFakeClock } from '@beautinique/shared-clock';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { AREA_SWITCHES, type SwitchRecord } from '../src/areas.ts';
 import { logisticsFacade, PLACES_MAX } from '../src/facade.ts';
-import { namedPlaces, type PlaceRef } from '../src/place-names.ts';
+import { namedPlaces, placesInside, type PlaceRef } from '../src/place-names.ts';
 import { DISTRICTS, STATES, SUB_DISTRICTS } from '../src/places.ts';
 import { openBench, type Bench } from './utils/bench.ts';
 import { integrationRuns } from './utils/mongo.ts';
@@ -137,5 +138,129 @@ describe.skipIf(!runs)("identity's question for the staff's places (D-545)", () 
     expect(issues({ places: [], extra: 1 })).toEqual([
       'placesOf takes { places } and nothing else.',
     ]);
+  });
+});
+
+describe.skipIf(!runs)("identity's question for the places inside others (D-547)", () => {
+  let bench: Bench;
+  const { input, output } = logisticsFacade.methods.placesInside;
+  type Level = 'district' | 'subDistrict';
+  const ask = async (level: Level, ...within: { level: 'state' | 'district'; code: number }[]) =>
+    output.parse(await placesInside(bench.db, input.parse({ level, within })));
+  const namesOf = (places: { name: string }[]) => places.map(({ name }) => name).sort();
+  const MAHARASHTRA = { level: 'state', code: 27 } as const;
+  const GUJARAT = { level: 'state', code: 24 } as const;
+  const PUNE = { level: 'district', code: 490 } as const;
+
+  beforeAll(async () => {
+    bench = await openBench('places_inside', clock);
+    await putPlaces(bench.db, NOW, {
+      states: [
+        [27, 'Maharashtra'],
+        [24, 'Gujarat'],
+      ],
+      districts: [
+        [490, 'Pune', 27],
+        [487, 'Nashik', 27],
+        [459, 'Surat', 24],
+      ],
+      subDistricts: [
+        [4185, 'Haveli', 490, 27],
+        [4186, 'Mulshi', 490, 27],
+        [4160, 'Niphad', 487, 27],
+        [3990, 'Choryasi', 459, 24],
+      ],
+    });
+    await bench.db
+      .collection<{ _id: number }>(SUB_DISTRICTS)
+      .updateOne({ _id: 4186 }, { $set: { retired: true } });
+    const put = (
+      level: Level | 'state',
+      code: number,
+      districtCode: number | null,
+      on: boolean,
+    ) => ({
+      _id: `${level}:${String(code)}`,
+      level,
+      code,
+      stateCode: 27,
+      districtCode,
+      on,
+      changedAt: NOW,
+      changedBy: null,
+      version: 1,
+    });
+    await bench.db
+      .collection<SwitchRecord>(AREA_SWITCHES)
+      .insertMany([
+        put('state', 27, null, true),
+        put('district', 490, 490, true),
+        put('district', 487, 487, false),
+        put('subDistrict', 4185, 490, true),
+        put('subDistrict', 4160, 487, false),
+      ]);
+  });
+
+  afterAll(async () => {
+    await bench.close();
+  });
+
+  it('a state’s districts and sub-districts, each with its own switch, the retired ones too', async () => {
+    const districts = await ask('district', MAHARASHTRA);
+    expect(namesOf(districts)).toEqual(['Nashik', 'Pune']);
+    expect(districts.find(({ code }) => code === 490)).toEqual({
+      level: 'district',
+      code: 490,
+      name: 'Pune',
+      within: 'Maharashtra',
+      retired: false,
+      area: { state: '27', district: '490' },
+      on: true,
+    });
+    const inside = await ask('subDistrict', MAHARASHTRA);
+    expect(namesOf(inside)).toEqual(['Haveli', 'Mulshi', 'Niphad']);
+    expect(inside.filter(({ on }) => on).map(({ name }) => name)).toEqual(['Haveli']);
+    expect(inside.find(({ code }) => code === 4186)).toEqual({
+      level: 'subDistrict',
+      code: 4186,
+      name: 'Mulshi',
+      within: 'Pune, Maharashtra',
+      retired: true,
+      area: { state: '27', district: '490', subDistrict: '4186' },
+      on: false,
+    });
+  });
+
+  it('a district’s sub-districts, those of more than one place, and none of nowhere', async () => {
+    expect(namesOf(await ask('subDistrict', PUNE))).toEqual(['Haveli', 'Mulshi']);
+    expect(namesOf(await ask('subDistrict', PUNE, GUJARAT))).toEqual([
+      'Choryasi',
+      'Haveli',
+      'Mulshi',
+    ]);
+    // In both of them, and there once.
+    expect(namesOf(await ask('subDistrict', PUNE, MAHARASHTRA))).toEqual([
+      'Haveli',
+      'Mulshi',
+      'Niphad',
+    ]);
+    // A district is inside itself.
+    expect(namesOf(await ask('district', PUNE))).toEqual(['Pune']);
+    expect(await ask('district')).toEqual([]);
+    expect(await ask('subDistrict', { level: 'state', code: 99 })).toEqual([]);
+    // A state and a district may have the same code: the level says which is meant.
+    expect(await ask('subDistrict', { level: 'district', code: 27 })).toEqual([]);
+  });
+
+  it('takes a level and at most 200 places above it, and nothing else', () => {
+    const issues = (value: unknown) => input.safeParse(value).error?.issues.map((one) => one.path);
+    const many = (length: number) => Array.from({ length }, () => PUNE);
+    expect(issues({ level: 'district', within: many(PLACES_MAX) })).toBeUndefined();
+    expect(issues({ level: 'district', within: many(PLACES_MAX + 1) })).toEqual([['within']]);
+    expect(issues({ level: 'state', within: [] })).toEqual([['level']]);
+    expect(issues({ level: 'district', within: [{ level: 'subDistrict', code: 1 }] })).toEqual([
+      ['within', 0, 'level'],
+    ]);
+    expect(issues({ level: 'district', within: [], extra: 1 })).toEqual([[]]);
   });
 });

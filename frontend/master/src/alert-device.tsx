@@ -1,5 +1,6 @@
 import { ApiError, toUiError } from '@beautinique/frontend-api-client';
 import { ReadProblem } from '@beautinique/frontend-app-shell';
+import { useFocusAfterChange } from '@beautinique/frontend-areas';
 import { useStaffAuth } from '@beautinique/frontend-auth-ui';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@beautinique/frontend-components';
 import { NotificationsIcon } from '@beautinique/frontend-icons';
@@ -7,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
 import { BOXES } from './boxes.ts';
-import { useFocusAfterChange } from './focus.ts';
 import { at } from './format.ts';
 import { useMasterClient, usePush } from './master.tsx';
 import { OtherAlertDevices } from './other-alert-devices.tsx';

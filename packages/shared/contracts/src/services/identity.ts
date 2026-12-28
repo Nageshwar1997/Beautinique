@@ -26,7 +26,7 @@ import { SERVICES } from '../constants/services.ts';
 import { defineErrors } from '../error-codes.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
-import { AREA_LEVELS, type AreaLevel } from './logistics.ts';
+import { AREA_LEVELS, LGD_CODE, type AreaLevel } from './logistics.ts';
 
 /** How an allowlist entry matches: the email only, or the email and its `+` aliases (D-405). */
 export const ALLOWLIST_KINDS = ['exact', 'aliases'] as const;
@@ -264,10 +264,14 @@ const settingsChange = definePermission({
   subRoleAllowed: false,
 });
 
-/** Reading the staff, their roles and the open invites, with their names and emails: Master's. */
+/**
+ * Reading the staff, their roles and the open invites, with their names and emails: Master's for
+ * everyone, a State Admin's and a Super Admin's for those they may appoint, inside their own area
+ * (D-547 rule 1). Never a sub-role's.
+ */
 const staffRead = definePermission({
   name: 'identity.staff.read',
-  scope: 'global',
+  scope: 'subDistrict',
   authenticator: true,
   stepUp: false,
   subRoleAllowed: false,
@@ -547,8 +551,13 @@ export const staffMemberSchema = strictObject({
   /** The signed-in account itself, which never changes its own roles (SR-037). */
   you: boolean(),
   joinedAt: iso.datetime(),
-  /** The places in force now: none when its last one ended or was taken away. */
+  /** The places in force now that the reader sees: none when the last one ended or was taken away. */
   grants: array(staffGrantSchema),
+  /**
+   * It has a place outside the reader's own area too, which is never named (D-547 rule 1). A server
+   * of before the State Admins' and Super Admins' own list leaves it out.
+   */
+  elsewhere: boolean().optional(),
 });
 
 /** A page of the staff, the newest first; `next` is the cursor of the page after it. */
@@ -574,6 +583,11 @@ export const staffInviteSchema = strictObject({
   /** When its code stops working. */
   expiresAt: iso.datetime(),
   expired: boolean(),
+  /**
+   * Whoever sent it may not give this role any more, so its code opens nothing until someone who may
+   * sends it again (D-547 rule 4). A server of before that check leaves it out.
+   */
+  stopped: boolean().optional(),
 });
 export const staffInvitesSchema = strictObject({
   /** Those to a role of an area: an app of before the sub-roles reads these alone. */
@@ -581,6 +595,53 @@ export const staffInvitesSchema = strictObject({
   /** Those to a sub-role (D-546). A server of before the sub-roles leaves them out. */
   subRoleInvites: array(staffInviteSchema).optional(),
 });
+
+/**
+ * The roles that the signed-in account may give (SR-037): of an area, and the sub-roles under them
+ * (D-546), by their names. What the Staff page's filter and its forms offer.
+ */
+export const givenRolesSchema = strictObject({
+  roles: array(enumOf(AREA_ROLES)),
+  subRoles: array(strictObject({ id: subRoleId(), name: string(), base: enumOf(AREA_ROLES) })),
+});
+
+/** Who answers for a place now, on the page of the area it is in: a name, and never an email. */
+export const placeStaffSchema = strictObject({
+  /** The LGD code of the place, of the level of the role. */
+  placeCode: int().min(1),
+  name: string().nullable(),
+  since: iso.datetime(),
+  lastDay: iso.date(),
+  endsSoon: boolean(),
+});
+
+/** What an escalation about the staff of a state is of (D-547 rule 3). */
+export const STAFF_ESCALATIONS = ['noSuperAdmin', 'noAdmin', 'endsSoon'] as const;
+export type StaffEscalation = (typeof STAFF_ESCALATIONS)[number];
+
+/**
+ * One thing of a state's staff to put right, worked out from the roles as they are: it goes by
+ * itself once it is.
+ */
+export const staffEscalationSchema = strictObject({
+  kind: enumOf(STAFF_ESCALATIONS),
+  /** The role that nobody has there, or that ends soon. */
+  role: enumOf(['superAdmin', 'admin']),
+  district: strictObject({ code: int().min(1), name: string() }),
+  /** `null` for a Super Admin's. */
+  subDistrict: strictObject({ code: int().min(1), name: string() }).nullable(),
+  /** Whose role ends; `null` where nobody has it. */
+  name: string().nullable(),
+  lastDay: iso.date().nullable(),
+});
+
+/** The Super Admins of a state's districts, and what of its staff is to be put right. */
+export const stateStaffSchema = strictObject({
+  superAdmins: array(placeStaffSchema),
+  escalations: array(staffEscalationSchema),
+});
+/** The Admins of a district's sub-districts. */
+export const districtStaffSchema = strictObject({ admins: array(placeStaffSchema) });
 
 /** A sub-role with who has it (D-546): what the Staff page's list and its dialogs show. */
 export const subRoleSchema = strictObject({
@@ -630,6 +691,8 @@ const subRoleFields = {
 const placeCodeField = int('placeCode is an LGD code, a whole number.')
   .min(1, 'placeCode is an LGD code of 1 or more.')
   .max(999_999, 'placeCode is an LGD code of at most 6 digits.');
+const areaCodeParam = (key: string) =>
+  string(`${key} is text.`).regex(LGD_CODE, `${key} is an LGD code.`);
 const lastDayField = iso.date('lastDay is a day, YYYY-MM-DD.');
 const accountParam = string('accountId is required.').regex(
   OBJECT_ID,
@@ -777,9 +840,8 @@ export const identityRoutes = Object.freeze({
       apps: STAFF_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
-      // The app the person is in: an invite of another app says so before anything is typed. The
-      // apps give it from the release after this one (D-544 rule 11); the last step always has it.
-      body: { token: tokenField, app: staffApp.optional() },
+      // The app the person is in: an invite of another app says so before anything is typed.
+      body: { token: tokenField, app: staffApp },
       response: strictObject({ email: string(), secret: string(), otpauthUri: string() }),
       errors: {
         IDENTITY_SETUP_INVALID: 400,
@@ -944,8 +1006,8 @@ export const identityRoutes = Object.freeze({
       method: 'GET',
       path: '/api/v1/identity/staff',
       summary:
-        'The staff accounts with their roles and places, the newest first, a page at a time.',
-      apps: ['master'],
+        'The staff accounts with their roles and places, the newest first, a page at a time: those of the caller’s own area, or everyone for Master.',
+      apps: ['super-admin', 'master'],
       permission: staffRead,
       rateLimit: 'read',
       query: {
@@ -964,12 +1026,45 @@ export const identityRoutes = Object.freeze({
       },
       response: staffPageSchema,
     }),
+    roles: defineRoute({
+      id: 'identity.staff.roles',
+      method: 'GET',
+      path: '/api/v1/identity/staff/roles',
+      summary: 'The roles that the signed-in account may give: of an area, and the sub-roles.',
+      apps: ['super-admin', 'master'],
+      permission: staffRead,
+      rateLimit: 'read',
+      response: givenRolesSchema,
+    }),
+    ofState: defineRoute({
+      id: 'identity.staff.of_state',
+      method: 'GET',
+      path: '/api/v1/identity/staff/states/:stateCode',
+      summary:
+        'The Super Admins of a state’s districts by name, and what of its staff is to be put right.',
+      apps: ['super-admin'],
+      permission: staffRead,
+      rateLimit: 'read',
+      params: { stateCode: areaCodeParam('stateCode') },
+      response: stateStaffSchema,
+    }),
+    ofDistrict: defineRoute({
+      id: 'identity.staff.of_district',
+      method: 'GET',
+      path: '/api/v1/identity/staff/districts/:districtCode',
+      summary: 'The Admins of a district’s sub-districts by name.',
+      apps: ['super-admin'],
+      permission: staffRead,
+      rateLimit: 'read',
+      params: { districtCode: areaCodeParam('districtCode') },
+      response: districtStaffSchema,
+    }),
     giveRole: defineRoute({
       id: 'identity.staff.give_role',
       method: 'POST',
       path: '/api/v1/identity/staff/:accountId/grants',
       summary: 'Gives a staff account its role in one more place, until a day.',
-      apps: ['master'],
+      apps: ['super-admin', 'master'],
       permission: staffAppoint,
       rateLimit: 'write',
       params: { accountId: accountParam },
@@ -988,7 +1083,7 @@ export const identityRoutes = Object.freeze({
       method: 'PUT',
       path: '/api/v1/identity/staff/:accountId/grants/:grantId',
       summary: 'Changes the last day of a staff account’s role in a place.',
-      apps: ['master'],
+      apps: ['super-admin', 'master'],
       permission: staffAppoint,
       rateLimit: 'write',
       params: grantParams,
@@ -1001,7 +1096,7 @@ export const identityRoutes = Object.freeze({
       path: '/api/v1/identity/staff/:accountId/grants/:grantId',
       summary:
         'Takes a staff account’s role in a place away, at once; with its last place its sessions end too.',
-      apps: ['master'],
+      apps: ['super-admin', 'master'],
       permission: staffAppoint,
       rateLimit: 'write',
       params: grantParams,
@@ -1014,8 +1109,9 @@ export const identityRoutes = Object.freeze({
       id: 'identity.invites.list',
       method: 'GET',
       path: '/api/v1/identity/invites',
-      summary: 'The staff invites that are not accepted yet, the newest first.',
-      apps: ['master'],
+      summary:
+        'The staff invites that are not accepted yet, the newest first: those of the caller’s own area, or all for Master.',
+      apps: ['super-admin', 'master'],
       permission: staffRead,
       rateLimit: 'read',
       response: staffInvitesSchema,
@@ -1026,7 +1122,7 @@ export const identityRoutes = Object.freeze({
       path: '/api/v1/identity/invites',
       summary:
         'Invites a person of the allowlist to a role in a place: a one-time code goes to their email.',
-      apps: ['master'],
+      apps: ['super-admin', 'master'],
       permission: staffAppoint,
       rateLimit: 'write',
       body: {
@@ -1054,7 +1150,7 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/invites/:inviteId/send',
       summary: 'Emails an invite’s new code; the one before stops working.',
-      apps: ['master'],
+      apps: ['super-admin', 'master'],
       permission: staffAppoint,
       rateLimit: 'write',
       params: inviteParams,
@@ -1066,7 +1162,7 @@ export const identityRoutes = Object.freeze({
       method: 'DELETE',
       path: '/api/v1/identity/invites/:inviteId',
       summary: 'Cancels an invite: its code stops working.',
-      apps: ['master'],
+      apps: ['super-admin', 'master'],
       permission: staffAppoint,
       rateLimit: 'write',
       params: inviteParams,

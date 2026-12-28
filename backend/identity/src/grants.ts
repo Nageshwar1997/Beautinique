@@ -19,6 +19,7 @@ import {
   notifyPermissions,
   STAFF_ROLE_APPS,
   type App,
+  type AreaLevel,
   type AreaRole,
   type PermissionDefinition,
   type StaffAccountRole,
@@ -68,7 +69,10 @@ const OF_ITS_OWN: readonly PermissionDefinition[] = [
   notifyPermissions.pushManage,
 ];
 
-/** A Super Admin's district (D-015, D-529): its hubs are read there, and kept by the Admins. */
+/**
+ * A Super Admin's district (D-015, D-529): its hubs are read there, and kept by the Admins, whom the
+ * Super Admin appoints and sees (D-547).
+ */
 const OF_A_DISTRICT: readonly PermissionDefinition[] = [
   logisticsPermissions.areaRead,
   logisticsPermissions.districtSwitch,
@@ -77,6 +81,7 @@ const OF_A_DISTRICT: readonly PermissionDefinition[] = [
   logisticsPermissions.pincodeLook,
   logisticsPermissions.pincodePrimary,
   logisticsPermissions.pincodeOverride,
+  identityPermissions.staffRead,
   identityPermissions.staffAppoint,
 ];
 
@@ -162,6 +167,10 @@ const APPOINTS: Readonly<Record<StaffAccountRole, ReadonlySet<AreaRole>>> = {
   admin: new Set(),
 };
 
+/** The roles of an area that a role gives, the highest first; a sub-role gives none (SR-037). */
+export const rolesGivenBy = (role: string): AreaRole[] =>
+  isStaffRole(role) ? AREA_ROLES.filter((one) => APPOINTS[role].has(one)) : [];
+
 /**
  * The grant that lets an account give, change or take away the role in a place, of those that reach
  * the place (`authorize` has already answered 404 for a place outside them all). A 403 when none of
@@ -169,10 +178,36 @@ const APPOINTS: Readonly<Record<StaffAccountRole, ReadonlySet<AreaRole>>> = {
  */
 export function appointingGrant(reaching: readonly Grant[], role: PlaceRole): Grant {
   const base = baseRoleOf(role);
-  const grant = reaching.find((one) => isStaffRole(one.role) && APPOINTS[one.role].has(base));
+  const grant = reaching.find((one) => rolesGivenBy(one.role).includes(base));
   if (grant === undefined) throw forbidden();
   return grant;
 }
+
+/** The place and those above it, by code: what `authorize` takes. */
+export type AreaOf = Partial<Record<AreaLevel, string>>;
+
+/** A role in a place, and who gave or offered it. */
+export interface GivenRole {
+  accountId: string;
+  role: PlaceRole;
+  area: AreaOf;
+}
+
+/**
+ * Whether one of these grants of an account lets it give the role in the place (D-547 rule 4), as
+ * `authorize` and `appointingGrant` decide it for one who is signed in: for an invite, whose sender
+ * is not there when it is accepted.
+ */
+export const givingGrant = (
+  held: readonly GrantRecord[],
+  { role, area }: Pick<GivenRole, 'role' | 'area'>,
+): GrantRecord | undefined =>
+  held.find(
+    ({ role: its, scope }) =>
+      rolesGivenBy(its).includes(baseRoleOf(role)) &&
+      (scope.type === 'global' ||
+        Object.entries(area).some(([level, id]) => level === scope.type && id === scope.id)),
+  );
 
 /** Whether one of the account's roles in force opens the staff app (D-545 rule 5). */
 export const opensApp = (grants: readonly Grant[], app: App): boolean =>
@@ -289,6 +324,14 @@ export interface Grants {
   ofAccounts(accountIds: readonly string[]): Promise<GrantRecord[]>;
   /** The accounts that have, or had, the role: an account has one role for good (D-017). */
   accountsOf(role: StaffAccountRole | SubRoleId): Promise<string[]>;
+  /** Every grant of a role of an area in these places, those that have ended too. */
+  inPlaces(scopes: readonly AreaScope[]): Promise<AreaGrantRecord[]>;
+  /**
+   * Whether an account may still give the role in the place, in the transaction that makes it real.
+   * The grant that lets it is written too: one taken away at the same moment waits for this
+   * transaction, or was first, and then this is `false` (D-547 rule 4).
+   */
+  stillGives(given: GivenRole, session: ClientSession): Promise<boolean>;
   /** Whether a grant is in force now. */
   isNow(grant: GrantRecord): boolean;
   /** The grants of an area that end within `GRANT_ENDING_DAYS` and nobody was told of yet. */
@@ -311,7 +354,7 @@ export function createGrants(db: Db, clock: Clock): Grants {
   ): Promise<T[]> => (await Promise.all([read(grants), read(subRoleGrants)])).flat();
 
   // The grants in a place, of the roles that this version knows.
-  async function inPlaces(filter: Filter<GrantRecord>): Promise<AreaGrantRecord[]> {
+  async function placed(filter: Filter<GrantRecord>): Promise<AreaGrantRecord[]> {
     const [ofAreas, ofSubRoles] = await Promise.all([
       grants.find({ ...filter, role: { $in: [...AREA_ROLES] } }, timeOf()).toArray(),
       subRoleGrants.find(filter, timeOf()).toArray(),
@@ -428,7 +471,7 @@ export function createGrants(db: Db, clock: Clock): Grants {
       return again as AreaGrantRecord;
     },
     async areaGrant(accountId: string, grantId: string) {
-      const [found] = await inPlaces({
+      const [found] = await placed({
         _id: ObjectId.createFromHexString(grantId),
         accountId,
         ...inForce(clock.now()),
@@ -462,10 +505,28 @@ export function createGrants(db: Db, clock: Clock): Grants {
     async accountsOf(role: StaffAccountRole | SubRoleId) {
       return storeOf(role).distinct('accountId', { role }, timeOf());
     },
+    async inPlaces(scopes: readonly AreaScope[]) {
+      const byLevel = Map.groupBy(scopes, (scope) => scope.type);
+      const found = await Promise.all(
+        [...byLevel].map(([level, places]) =>
+          placed({ 'scope.id': { $in: places.map(({ id }) => id) }, 'scope.type': level }),
+        ),
+      );
+      return found.flat();
+    },
+    async stillGives({ accountId, ...given }: GivenRole, session: ClientSession) {
+      const held = await grants
+        .find({ accountId, ...inForce(clock.now()) }, timeOf(session))
+        .toArray();
+      const grant = givingGrant(held, given);
+      if (grant === undefined) return false;
+      await grants.updateOne({ _id: grant._id }, { $inc: { kept: 1 } }, timeOf(session));
+      return true;
+    },
     isNow,
     async endingSoon() {
       const now = clock.now();
-      return inPlaces({
+      return placed({
         validFrom: { $lte: now },
         validUntil: { $gt: now, $lte: new Date(now.getTime() + GRANT_ENDING_DAYS * DAY_MS) },
         remindedAt: { $exists: false },

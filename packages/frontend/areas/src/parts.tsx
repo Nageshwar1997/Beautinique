@@ -63,15 +63,20 @@ export const pincodeCount = (count: number) =>
 export const toLookWords = (count: number) =>
   `${pincodeCount(count)} ${count === 1 ? 'needs' : 'need'} a look`;
 
+/** "14 Dec 2026, 9:30 am" for an ISO instant. */
+export function momentWords(iso: string): string {
+  const instant = new Date(iso);
+  return `${formatDate(instant)}, ${formatTime(instant)}`;
+}
+
 /** A switch's last change: "21 Dec 2026, 11:30 am, You", or "Never changed" (D-537 rule 4). */
 export function lastChange(
   change: Pick<AreaSwitch, 'changedAt' | 'changedBy'>,
   self: string,
 ): string {
   if (change.changedAt === null) return 'Never changed';
-  const at = new Date(change.changedAt);
   const who = change.changedBy === self ? 'You' : 'an account';
-  return `${formatDate(at)}, ${formatTime(at)}, ${who}`;
+  return `${momentWords(change.changedAt)}, ${who}`;
 }
 
 const countOf = (count: number, one: string) =>

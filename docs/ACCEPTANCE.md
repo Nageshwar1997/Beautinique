@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.35 (2026-12-27). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.36 (2026-12-28). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -57,7 +57,7 @@
 7. **AC-IDENTITY-7** (SR-031, D-186): **Given** `alg:none`, HS256 ka khel, doosre app ka `aud` ya expired token, **When** kisi app pe aaye, **Then** 401; signing keys na milein to 503, 401 nahi.
 8. **AC-IDENTITY-8** (D-021, SR-017): **Given** social sign-in, **When** `state` badla ho, PKCE na ho, ya provider ka email verified na ho, **Then** sign-in ya maujooda account se jod nahi; band account pe social sign-in bhi band; aakhri sign-in tareeka hatana mana.
 9. **AC-IDENTITY-9** (D-199, D-185, SR-011, SR-026): **Given** staff app, **When** bina authenticator code ya wahi code dobara se sign-in ho, **Then** mana; D-185 ki list ka kaam bina taaza code ke 403, aur misaal 5 minute ki khidki ke baad naya code.
-10. **AC-IDENTITY-10** (SR-022, SR-025, D-200): **Given** invite, **When** dobara, misaal 72 ghante ke baad, ya doosre email se use ho, **Then** mana; doosre role ki app me khole to bhi mana, sahi app ke naam ke saath (D-545); recovery code ek hi baar; authenticator reset pe saare sessions band, security email aur owner ko alert; D-200 ke bahar ka role reset kare to 403.
+10. **AC-IDENTITY-10** (SR-022, SR-025, D-200): **Given** invite, **When** dobara, misaal 72 ghante ke baad, ya doosre email se use ho, **Then** mana; doosre role ki app me khole to bhi mana, sahi app ke naam ke saath (D-545); bhejne wale ka haq ja chuka ho to bhi mana (D-547); recovery code ek hi baar; authenticator reset pe saare sessions band, security email aur owner ko alert; D-200 ke bahar ka role reset kare to 403.
 11. **AC-IDENTITY-11** (D-038, D-255, CL-089, CL-101, CL-102): **Given** sign-up, **When** account bane, **Then** har consent ka record (notice ka version, samay, raasta) sirf jodne wala, marketing opt-in alag aur khaali shuru, aur 18+ ki ghoshna ka record.
 12. **AC-IDENTITY-12** (D-151, D-304, SR-016, SR-066): **Given** account delete, **When** dobara pehchaan ke baad maanga jaaye, **Then** misaal 7 din me wapsi ho sake, aur 7 din baad `identity.account.erased` har service ke handler (ARCHITECTURE §10.3 ki table) tak pahunche; wahi email doosre app parivaar me alag account ho sake.
 13. **AC-IDENTITY-13** (SR-092, D-017, D-133, D-405): **Given** owner ke base email ke 10 `+` aliases, **When** sign-up ke codes maange jaayein, **Then** mailbox key ki seema pe rukein; tester ki `exact` entry ke email ka alias "demo store" paaye; bade akshar ya domain ke peeche jude text wala email allowlist se bahar.
@@ -387,3 +387,4 @@ Kul 238 criteria (R1).
 | v1.0.32 se v1.0.33 | 2026-12-25 | AC-CUSTOMER-1: beech me soye server ke jawab 503 aur 429 bhi, aur lautne ki ping. AC-IDENTITY-4: poora hua reset ya setup rok aur ginti hataata hai (owner). |
 | v1.0.34            | 2026-12-26 | AC-IDENTITY-10: invite doosre role ki app me nahi. AC-MASTER-6: kaun kise appoint kare (D-545).                                                              |
 | v1.0.35 | 2026-12-27 | AC-MASTER-6: mana permission API se seedhe bhi mana, aur sub-role ka badlav turant (D-546). |
+| v1.0.36 | 2026-12-28 | AC-IDENTITY-10: bhejne wale ka haq ja chuka ho to invite nahi chalta (D-547). |

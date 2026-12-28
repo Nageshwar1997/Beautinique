@@ -84,6 +84,7 @@ import {
 } from './settings.ts';
 import { createSignIn, type SignIn, type SignInTried } from './sign-in.ts';
 import { createStaffPlaces } from './staff-places.ts';
+import { createStaffWatch } from './staff-watch.ts';
 import { createStaff, placeText, roleTextOf, type Staff } from './staff.ts';
 import { createSubRoles } from './sub-roles.ts';
 import { createTokenSigner } from './tokens.ts';
@@ -444,6 +445,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   });
   const endAll = createEndAll({ client, db, clock, sessions, outbox, notify: news });
   const myDevices = createMyDevices({ client, db, clock, sessions, outbox });
+  const staffWatch = createStaffWatch({ clock, accounts, grants, places });
   const staff = createStaff({
     client,
     db,
@@ -564,6 +566,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         endAll,
         myDevices,
         staff,
+        staffWatch,
         invites,
         subRoles,
         onReused,

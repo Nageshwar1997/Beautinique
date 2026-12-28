@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test';
 import { clearInboxOf } from '../harness/inbox.ts';
 import {
   acceptInvite,
-  allowEmail,
+  allowEmails,
   choose,
   expectFitsPhones,
   signInTo,
@@ -61,7 +61,7 @@ test("Master's Staff (AC-IDENTITY-10, D-545): an Admin comes by invite, signs in
   await expect(form.getByText(/allowlist/).last()).toBeVisible();
   await expect(page.getByText('No invite is waiting.')).toBeVisible();
 
-  await allowEmail(page, PERSON.email);
+  await allowEmails(page, PERSON.email);
 
   await page.getByRole('link', { name: 'Staff' }).first().click();
   await invites.click();

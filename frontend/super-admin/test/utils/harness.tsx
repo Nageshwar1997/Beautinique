@@ -10,6 +10,7 @@ import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient, type FakeReply } from '@beautinique/frontend-test-utils/fake-client';
 import {
   DEFAULT_DELIVERY_TERMS,
+  identityPermissions,
   logisticsPermissions,
   type DeliverySettings,
   type DistrictArea,
@@ -28,6 +29,7 @@ import { APP, APP_NAME, HOST } from '../../src/app.ts';
 import { SUPER_ADMIN_ROUTES, type SuperAdminClient } from '../../src/client.ts';
 import { DistrictPage } from '../../src/district.tsx';
 import { ChooseDistrict, ChooseState, SessionLayout } from '../../src/pages.tsx';
+import { Staff } from '../../src/staff.tsx';
 import { StatePage } from '../../src/state.tsx';
 import { SubDistrictPage } from '../../src/sub-district.tsx';
 import { SuperAdminProvider } from '../../src/super-admin.tsx';
@@ -50,6 +52,12 @@ export const MASTERS_OWN = deliverySettingsChange.name;
 export const PERMISSIONS = [
   'identity.session.read',
   ...Object.values(ofSuperAdmin).map((permission) => permission.name),
+];
+/** Whoever appoints too: a State Admin or a Super Admin, not a role under one (D-547). */
+export const APPOINTER = [
+  ...PERMISSIONS,
+  identityPermissions.staffRead.name,
+  identityPermissions.staffAppoint.name,
 ];
 export const FRESH = '2099-01-01T00:00:00.000Z';
 export const OWNER_ID = '6750a1b2c3d4e5f6a7b8c9d0';
@@ -244,6 +252,11 @@ export function openSuperAdmin(options: OpenOptions = {}) {
     areaStates: () => Promise.resolve({ items: [stateArea()] }),
     areaState: () => Promise.resolve({ state: stateArea(), districts: [district()] }),
     legal: () => Promise.resolve(checklist()),
+    stateStaff: () => Promise.resolve({ superAdmins: [], escalations: [] }),
+    districtStaff: () => Promise.resolve({ admins: [] }),
+    givenRoles: () => Promise.resolve({ roles: ['admin'], subRoles: [] }),
+    staff: () => Promise.resolve({ staff: [], next: null }),
+    invites: () => Promise.resolve({ invites: [] }),
     deliveryDistrict: () => Promise.resolve(deliveryOfPune()),
     deliverySubDistrict: () => Promise.resolve(deliveryOfPune()),
     pincodePlaces: ({ params }: { params: { pincode: string } }) =>
@@ -296,6 +309,7 @@ export function openSuperAdmin(options: OpenOptions = {}) {
                     handle: { title: 'Sub-district' },
                     element: <SubDistrictPage />,
                   },
+                  { path: 'staff', handle: { title: 'Staff' }, element: <Staff /> },
                 ],
               },
             ],

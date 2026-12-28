@@ -24,19 +24,30 @@ import {
   switchAct,
 } from '@beautinique/frontend-areas';
 import { useStaffSession } from '@beautinique/frontend-auth-ui';
+import { useCan } from '@beautinique/frontend-authz';
 import { Link } from '@beautinique/frontend-components';
 import { DataTable, type DataColumn } from '@beautinique/frontend-data-table';
-import type { DistrictArea, StateArea } from '@beautinique/shared-contracts';
-import { useIsFetching, useQuery } from '@tanstack/react-query';
+import { inviteHref } from '@beautinique/frontend-staff';
+import {
+  identityPermissions,
+  type DistrictArea,
+  type RouteOutput,
+  type StateArea,
+} from '@beautinique/shared-contracts';
+import { useIsFetching, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useLocation } from 'react-router';
 
+import type { SuperAdminClient } from './client.ts';
+import { EscalationsTab } from './escalations.tsx';
 import { Lacks } from './lacks.tsx';
 import { LegalTab } from './legal.tsx';
+import { byPlace, PlaceStaff } from './place-staff.tsx';
 import { useSuperAdminClient } from './super-admin.tsx';
 
 // A state's page (D-541 rule 7), for whoever answers for a whole one: its switch, which only the
-// Master turns, its districts by how far they are, and its legal checklist. A district is made ready
-// on its own page. The address keeps the tab and the filter, so a link opens the same list.
+// Master turns, its districts by how far they are with their Super Admins, what of its staff is to be
+// put right (D-547 rule 3), and its legal checklist. A district is made ready on its own page. The
+// address keeps the tab and the filter, so a link opens the same list.
 
 /** How far a district is: on (or closing), something of it is in, or nothing yet. */
 export type DistrictStage = 'on' | 'ready' | 'none';
@@ -91,15 +102,23 @@ function StateCard({ state }: { state: StateArea }) {
   );
 }
 
+type StateStaff = RouteOutput<SuperAdminClient['stateStaff']['route']>;
+
 function Districts({
   state,
   districts,
   show,
+  staff,
 }: {
   state: StateArea;
   districts: readonly DistrictArea[];
   show: DistrictStage | null;
+  /** Who answers for the districts; `null` for a person who does not see the staff. */
+  staff: UseQueryResult<StateStaff> | null;
 }) {
+  const client = useSuperAdminClient();
+  const canAppoint = useCan(identityPermissions.staffAppoint.name);
+  const superAdmins = byPlace(staff?.data?.superAdmins);
   const self = useStaffSession().session.accountId;
   const base = stateHref(state.code);
   const counts: Record<DistrictStage, number> = { on: 0, ready: 0, none: 0 };
@@ -122,15 +141,41 @@ function Districts({
         </span>
       ),
     },
+    ...(staff === null
+      ? []
+      : [
+          {
+            id: 'super-admins',
+            header: 'Super Admins',
+            cell: (district: DistrictArea) => (
+              <PlaceStaff
+                role="superAdmin"
+                place={district.name}
+                page={staff}
+                people={
+                  superAdmins === undefined ? undefined : (superAdmins.get(district.code) ?? [])
+                }
+                isOn={district.switch.on}
+                inviteHref={
+                  canAppoint && !district.gaps.includes('retired')
+                    ? inviteHref('superAdmin', { state: state.code, district: district.code })
+                    : null
+                }
+              />
+            ),
+          },
+        ]),
     {
       id: 'sub-districts',
       header: 'Sub-districts on',
-      className: 'tabular-nums whitespace-nowrap',
+      className: 'min-w-32 tabular-nums',
       cell: (district) => ofWords(district.subDistrictsOn, district.subDistricts),
     },
     {
       id: 'lacks',
       header: 'Still needs',
+      // On a tablet the table scrolls inside its box, rather than break these words letter by letter.
+      className: 'min-w-44',
       cell: (district) => <Lacks its={district} isOn={district.switch.on} />,
     },
     {
@@ -142,6 +187,7 @@ function Districts({
     {
       id: 'changed',
       header: 'Last change',
+      className: 'min-w-28',
       cell: (district) => lastChange(district.switch, self),
     },
   ];
@@ -167,6 +213,9 @@ function Districts({
           ]}
         />
       </div>
+      {staff === null ? null : (
+        <ReadProblem page={staff} route={client.stateStaff.route} what="Who answers for them" />
+      )}
       <DataTable
         label="Districts"
         columns={columns}
@@ -183,8 +232,14 @@ function StateView({ code }: { code: string }) {
   const client = useSuperAdminClient();
   const search = new URLSearchParams(useLocation().search);
   const page = useQuery(client.areaState.query({ params: { stateCode: code } }));
+  const canSeeStaff = useCan(identityPermissions.staffRead.name);
+  const staff = useQuery({
+    ...client.stateStaff.query({ params: { stateCode: code } }),
+    enabled: canSeeStaff,
+  });
   const fetching =
     useIsFetching({ queryKey: client.areaState.routeKey }) +
+      useIsFetching({ queryKey: client.stateStaff.routeKey }) +
       useIsFetching({ queryKey: client.legal.routeKey }) >
     0;
   if (page.isPending) return <PlaceLoading label="Loading the state" />;
@@ -198,11 +253,29 @@ function StateView({ code }: { code: string }) {
   }
   const { state, districts } = page.data;
   const base = stateHref(state.code);
-  const view = search.get('view') === 'legal' ? 'legal' : 'districts';
+  const views = [
+    { id: 'districts', label: 'Districts', href: base },
+    ...(canSeeStaff
+      ? [
+          {
+            id: 'escalations',
+            label: 'Escalations',
+            href: `${base}?view=escalations`,
+            count: staff.data?.escalations.length ?? 0,
+          },
+        ]
+      : []),
+    { id: 'legal', label: 'Legal checklist', href: `${base}?view=legal` },
+  ];
+  const view = views.find(({ id }) => id === search.get('view')) ?? views[0];
   const show = STAGES.find(({ id }) => id === search.get('show'))?.id ?? null;
   return (
     <>
-      <PlaceHeader name={state.name} isFetching={fetching} refreshAlso={[client.legal.routeKey]}>
+      <PlaceHeader
+        name={state.name}
+        isFetching={fetching}
+        refreshAlso={[client.legal.routeKey, client.stateStaff.routeKey]}
+      >
         <span>India</span>
         <ChooseAnotherState />
       </PlaceHeader>
@@ -210,24 +283,24 @@ function StateView({ code }: { code: string }) {
       <StateCard state={state} />
       <Choices
         label="Lists"
-        items={[
-          { id: 'districts', label: 'Districts', href: base, active: view === 'districts' },
-          {
-            id: 'legal',
-            label: 'Legal checklist',
-            href: `${base}?view=legal`,
-            active: view === 'legal',
-          },
-        ]}
+        countLabel="to put right"
+        items={views.map((each) => ({ ...each, active: each === view }))}
       />
       <section aria-labelledby="state-view" className="flex flex-col gap-4">
         <h2 id="state-view" className="sr-only">
-          {view === 'districts' ? 'Districts' : 'Legal checklist'}
+          {view?.label}
         </h2>
-        {view === 'districts' ? (
-          <Districts state={state} districts={districts} show={show} />
-        ) : (
+        {view?.id === 'legal' ? (
           <LegalTab code={code} />
+        ) : view?.id === 'escalations' ? (
+          <EscalationsTab stateCode={state.code} page={staff} />
+        ) : (
+          <Districts
+            state={state}
+            districts={districts}
+            show={show}
+            staff={canSeeStaff ? staff : null}
+          />
         )}
       </section>
     </>

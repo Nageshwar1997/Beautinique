@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { clearInboxOf } from '../harness/inbox.ts';
-import { acceptInvite, allowEmail, choose, expectFitsPhones } from '../harness/invited.ts';
+import { acceptInvite, allowEmails, choose, expectFitsPhones } from '../harness/invited.ts';
 import { clientErrorsOf } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { seedHaveliAsImported } from '../harness/seed-areas.ts';
@@ -50,7 +50,7 @@ test("AC-MASTER-6: a role that Master makes opens its part of an Admin's work, c
   await expect(role).toContainText('Check the pincodes');
   await expectFitsPhones(page);
 
-  await allowEmail(page, PERSON.email);
+  await allowEmails(page, PERSON.email);
   await openTab('Invites');
   const form = page.getByRole('form', { name: 'Invite someone' });
   await form.getByRole('textbox', { name: /^Name/ }).fill(PERSON.name);
