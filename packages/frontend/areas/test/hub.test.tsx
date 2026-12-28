@@ -615,8 +615,9 @@ describe('the hub card (D-534 rule 2)', () => {
       const { app, sheet } = await openRefused(() => Promise.resolve(pageOf(area(), theirs)));
       const load = () => sheet.queryByRole('button', { name: 'Load the new values' });
       expect(load()).toBeInTheDocument();
-      // "Save" is at the end of the sheet, and this at its top: it is brought into view, once.
-      expect(scrollIntoView).toHaveBeenCalledOnce();
+      // "Save" is at the end of the sheet, and this at its top: it is brought into view, after the
+      // form's error.
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'center' });
       expect(sheet.getByRole('textbox', { name: /^Name/ })).toHaveValue('Mine');
       expect(sheet.queryByDisplayValue('owner+dp3@example.com')).toBeNull();
       // The page behind has the new record already: a second Save is still of the old form.

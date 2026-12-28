@@ -1,4 +1,4 @@
-import { createQueryClient } from '@beautinique/frontend-api-client';
+import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
 import { AppRoot, NotFoundState, RouteError } from '@beautinique/frontend-app-shell';
 import {
   STAFF_AUTH_ROUTES,
@@ -160,6 +160,10 @@ const fake = fakeApiClient(ROUTES, {
   }: {
     body: Pick<Hub, 'name' | 'addressLines' | 'pincode' | 'phone' | 'roster'>;
   }) => {
+    // The server's error, for a look at where the form says it.
+    if (name === 'Refused') {
+      throw new ApiError(409, 'CONFLICT', 'This hub cannot be saved now.', null, 'req_demo_1');
+    }
     const updatedAt = new Date().toISOString();
     now.hub = { ...now.hub, name, addressLines, pincode, phone, roster, updatedAt };
     return now.hub;

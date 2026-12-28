@@ -28,6 +28,22 @@ test("the hub's form says where the pincode is as it is typed (D-537 rule 5)", a
   await expect(page.getByText('Plot 4, Market Yard, Gultekdi, 412108')).toBeVisible();
 });
 
+test('a refused save shows why at the top of the sheet, though "Save" is at its end (DS-6.11)', async ({
+  page,
+}) => {
+  await page.goto('/sub-districts/4185');
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Edit the hub' });
+  const name = sheet.getByRole('textbox', { name: /^Name/ });
+  await name.fill('Refused');
+  const save = sheet.getByRole('button', { name: 'Save' });
+  await save.scrollIntoViewIfNeeded();
+  await expect(name).not.toBeInViewport();
+  await save.click();
+  await expect(sheet.getByRole('alert')).toContainText('This hub cannot be saved now.');
+  await expect(sheet.getByRole('alert')).toBeInViewport({ ratio: 1 });
+});
+
 test('on a phone the pincodes are cards, and "Looks right" empties the list of a look', async ({
   page,
 }) => {
