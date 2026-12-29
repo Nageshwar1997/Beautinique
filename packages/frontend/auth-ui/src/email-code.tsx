@@ -41,11 +41,20 @@ export interface ResendCodeProps {
   /** The call that sends a code, and its route, for the words of its errors. */
   send: () => Promise<{ challengeId: string }>;
   route: AnyRoute;
+  /** Off for now: while the code of the last one is checked, a new code would end it. */
+  isDisabled?: boolean;
   onResent: (sent: SentCode) => void;
 }
 
 /** "Resend code", with its wait on the button, until the page has asked for `max` codes. */
-export function ResendCode({ sent, max, send, route, onResent }: ResendCodeProps) {
+export function ResendCode({
+  sent,
+  max,
+  send,
+  route,
+  isDisabled = false,
+  onResent,
+}: ResendCodeProps) {
   const { clock } = useDashboardAuth();
   const waitLeft = useSecondsUntil(sent.resendAt, clock);
   const [resend, setResend] = useState<{ pending: boolean; error?: string; lockedUntil?: number }>({
@@ -61,7 +70,7 @@ export function ResendCode({ sent, max, send, route, onResent }: ResendCodeProps
         <Button
           variant="ghost"
           size="sm"
-          isDisabled={left > 0}
+          isDisabled={left > 0 || isDisabled}
           isPending={resend.pending}
           onPress={() => {
             setResend({ pending: true });

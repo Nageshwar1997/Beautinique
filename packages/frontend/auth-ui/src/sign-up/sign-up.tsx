@@ -167,6 +167,8 @@ function EmailCodeForm({
   app,
   client,
   sent,
+  resending,
+  onChecking,
   onMade,
   onOver,
   onPaused,
@@ -174,6 +176,9 @@ function EmailCodeForm({
   app: SignUpApp;
   client: SignUpClient;
   sent: SentCode;
+  /** A new code is on its way, and ends this one: nothing goes out until it is here. */
+  resending: boolean;
+  onChecking: (checking: boolean) => void;
   onMade: (made: NewAuthenticator) => void;
   onOver: () => void;
   onPaused: OnPaused;
@@ -185,6 +190,7 @@ function EmailCodeForm({
       form={form}
       aria-label="Your email code"
       onSubmit={async ({ emailCode }) => {
+        onChecking(true);
         try {
           onMade(
             await client.signUpEmail({ body: { challengeId: sent.challengeId, emailCode, app } }),
@@ -201,6 +207,8 @@ function EmailCodeForm({
           }
           lock(failure.retryAfterSeconds);
           applyServerErrors(form, failure);
+        } finally {
+          onChecking(false);
         }
       }}
     >
@@ -209,11 +217,11 @@ function EmailCodeForm({
         control={form.control}
         name="emailCode"
         label="Code from the email"
-        submitOnComplete={!locked}
+        submitOnComplete={!locked && !resending}
         // The person just asked for the code: it is next.
         autoFocus
       />
-      <SubmitButton variant="gradient" fullWidth isDisabled={locked}>
+      <SubmitButton variant="gradient" fullWidth isDisabled={locked || resending}>
         {labelOr('Continue')}
       </SubmitButton>
     </Form>
@@ -253,6 +261,10 @@ export function SignUpPage({ app, client, noticeHref }: SignUpPageProps) {
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>({ kind: 'person' });
   const [person, setPerson] = useState(NOBODY);
+  // The two calls of the code's step go one at a time, the check of a code and a new code: the answer
+  // of one would undo what the other just did.
+  const [checking, setChecking] = useState(false);
+  const [resending, setResending] = useState(false);
   // Whether the owner paused sign-ups (SR-009), of use before the first step only. The form does not
   // wait for the answer: the server refuses every step too, and the page then says so.
   const state = useQuery(client.signUpState.query());
@@ -316,6 +328,8 @@ export function SignUpPage({ app, client, noticeHref }: SignUpPageProps) {
             app={app}
             client={client}
             sent={step.sent}
+            resending={resending}
+            onChecking={setChecking}
             onMade={(made) => {
               setStep({
                 kind: 'finish',
@@ -330,8 +344,16 @@ export function SignUpPage({ app, client, noticeHref }: SignUpPageProps) {
           <ResendCode
             sent={step.sent}
             max={MAX_SIGN_UP_CODES}
-            send={() => askCode(client, app, person)}
+            send={async () => {
+              setResending(true);
+              try {
+                return await askCode(client, app, person);
+              } finally {
+                setResending(false);
+              }
+            }}
             route={client.signUpCode.route}
+            isDisabled={checking}
             onResent={(sent) => {
               setStep({ kind: 'email', sent });
             }}

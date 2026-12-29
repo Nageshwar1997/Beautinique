@@ -75,8 +75,8 @@ export const SECTIONS: readonly Section[] = [
           to find misuse.
         </Item>
         <Item title="Emails to you">
-          Which emails went to your address, and whether they arrived: codes and news of your
-          account, never advertising.
+          That an email about your account went to our email company, or failed, and when. Of an
+          email with a code: that one went, not to whom. We send no advertising.
         </Item>
         <Item title="Limits against misuse">
           How often a browser, an IP address or an email asks for a code or tries to sign in: so
@@ -127,9 +127,10 @@ export const SECTIONS: readonly Section[] = [
     title: 'Where it is',
     body: (
       <Text>
-        On servers in Singapore. When this app starts to take files, photos of your products will be
-        with a provider in the United States, and private documents with one in the European Union
-        (the Netherlands).
+        On servers in Singapore. Our encrypted backups are on a computer of our own, and our emails
+        go out through a company whose servers are in the European Union. When this app starts to
+        take files, photos of your products will be with a provider in the United States, and
+        private documents with one in the European Union (the Netherlands).
       </Text>
     ),
   },
@@ -138,9 +139,9 @@ export const SECTIONS: readonly Section[] = [
     body: (
       <Items>
         <Item title="Your account">
-          While it is open. Once you close it, it is gone from the app at once. An encrypted copy
-          stays locked away for {HOLD_DAYS} days (a year, from about May 2027), opens only for a
-          demand by law, and is then erased.
+          While it is open. To close it, write to the contact below. Once it is closed, it is gone
+          from the app; an encrypted copy stays locked away for {HOLD_DAYS} days (a year, from about
+          May 2027), opens only for a demand by law, and is then erased.
         </Item>
         <Item title="A sign-up that you do not finish">Gone by itself within an hour.</Item>
         <Item title="Records of sign-ins and of security">
@@ -208,9 +209,9 @@ export const SECTIONS: readonly Section[] = [
     body: (
       <Text>
         Two cookies keep you signed in. A third recognises your browser for the limits against
-        misuse, and goes 400 days after your last visit. Your browser also remembers how you set the
-        screen, such as the dark theme. There is no advertising and nobody else&apos;s analytics
-        here.
+        misuse, and goes a year after your last sign-in or sign-up; our own record of that browser
+        goes 400 days after it. Your browser also remembers how you set the screen, such as the dark
+        theme. There is no advertising and nobody else&apos;s analytics here.
       </Text>
     ),
   },

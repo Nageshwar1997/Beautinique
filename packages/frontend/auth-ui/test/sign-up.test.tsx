@@ -139,11 +139,19 @@ describe('the sign-up, step by step', () => {
   });
 
   it('D-515: every step says that it is a demo, and the way to sign in is beside it', async () => {
-    openSignUp();
-    expect(
-      await screen.findByText('This is a demo: it has no real payments, sales or deliveries.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+    const app = openSignUp();
+    const expectFooter = async (step: string) => {
+      expect(await screen.findByText(step)).toBeInTheDocument();
+      expect(
+        screen.getByText('This is a demo: it has no real payments, sales or deliveries.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
+    };
+    await expectFooter('Step 1 of 4: your name and email');
+    await askCode(app);
+    await expectFooter('Step 2 of 4: the code from the email');
+    await typeEmailCode(app);
+    await expectFooter('Step 3 of 4: password and authenticator');
   });
 
   it('D-255: both ticks start empty, and without them nothing goes out', async () => {
@@ -270,6 +278,61 @@ describe('"Resend code"', () => {
   });
 });
 
+describe('the check of a code and "Resend code" go one at a time', () => {
+  const resendButton = () =>
+    screen.findByRole('button', { name: 'Resend code' }, { timeout: 3000 });
+
+  it('while the code is checked no new one can be asked for: it would end this sign-up', async () => {
+    const clock = fakeClockAt();
+    const { promise, resolve } = Promise.withResolvers<typeof MADE>();
+    const app = openSignUp({ signUpEmail: () => promise }, clock);
+    await askCode(app);
+    await screen.findByText('Step 2 of 4: the code from the email');
+    clock.advance(MINUTE);
+    expect(await resendButton()).toBeEnabled();
+    await typeEmailCode(app);
+    await waitFor(() => {
+      expect(app.fake.inputs('signUpEmail')).toHaveLength(1);
+    });
+    expect(await resendButton()).toBeDisabled();
+    resolve(MADE);
+    expect(await screen.findByText('Step 3 of 4: password and authenticator')).toBeInTheDocument();
+    expect(app.fake.inputs('signUpCode')).toHaveLength(1);
+  });
+
+  it('while a new code is on its way the old one does not go out, and the new one does', async () => {
+    const clock = fakeClockAt();
+    const { promise, resolve } = Promise.withResolvers<{ challengeId: string }>();
+    let asked = 0;
+    const app = openSignUp(
+      {
+        signUpCode: () => {
+          asked += 1;
+          return asked === 1 ? { challengeId: 'challenge-1' } : promise;
+        },
+      },
+      clock,
+    );
+    await askCode(app);
+    await screen.findByText('Step 2 of 4: the code from the email');
+    clock.advance(MINUTE);
+    await app.user.click(await resendButton());
+    await typeEmailCode(app, '111111');
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    expect(app.fake.inputs('signUpEmail')).toHaveLength(0);
+    resolve({ challengeId: 'challenge-2' });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Code from the email')).toHaveValue('');
+    });
+    await typeEmailCode(app, '222222');
+    await waitFor(() => {
+      expect(app.fake.inputs('signUpEmail')).toEqual([
+        { body: { challengeId: 'challenge-2', emailCode: '222222', app: 'seller' } },
+      ]);
+    });
+  });
+});
+
 describe('SR-009: sign-ups are paused', () => {
   it('the page says so in place of the form, with the way to sign in', async () => {
     openSignUp({ signUpState: () => ({ paused: PAUSED }) });
@@ -368,26 +431,33 @@ describe('what the shared pages say to a partner (D-551 rule 7)', () => {
     expect(screen.queryByText(/invite/i)).not.toBeInTheDocument();
   });
 
-  it('D-181: a partner’s session is not warned of an idle end after half an hour', async () => {
+  it.each([
+    ['seller', 60],
+    ['master', 5],
+  ] as const)('D-181: %s tells the server of an act every %i minutes', async (name, every) => {
     const clock = fakeClockAt();
     const now = clock.now().getTime();
-    renderApp({
-      app: 'seller',
+    const app = renderApp({
+      app: name,
       clock,
       replies: {
         currentSession: () =>
           sessionOf(clock, {
-            app: 'seller',
+            app: name,
             permissions: ['identity.session.read'],
             idleExpiresAt: new Date(now + 7 * 24 * 60 * MINUTE).toISOString(),
             endsAt: new Date(now + 30 * 24 * 60 * MINUTE).toISOString(),
           }),
       },
     });
-    expect(await screen.findByRole('heading', { name: 'Welcome' })).toBeInTheDocument();
-    clock.advance(6 * 24 * 60 * MINUTE);
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Welcome' })).toBeInTheDocument();
+    const page = await screen.findByRole('heading', { name: 'Welcome' });
+    clock.advance((every - 1) * MINUTE);
+    await app.user.click(page);
+    expect(app.fake.inputs('currentSession')).toHaveLength(1);
+    clock.advance(MINUTE);
+    await app.user.click(page);
+    await waitFor(() => {
+      expect(app.fake.inputs('currentSession')).toHaveLength(2);
+    });
   });
 });
