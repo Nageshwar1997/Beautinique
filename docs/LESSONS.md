@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.48 (2026-12-29). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.49 (2026-12-29). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -171,6 +171,13 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Ab kya karte hain:** race ke test me haarne wale ka poora sandesh jaancho, aur ek baar copy me us bachav ko hata ke dekho ki test laal hota hai.
 - **Kab:** 2026-12-29.
 
+### Nakli server wala test hara, asli server pe script pehle kadam pe gira (2026-12-29)
+
+- **Kya hua:** `npm run memory:measure` authenticator ke setup pe 400 se ruka: PR #254 se server us body me `app` maangta hai, aur script nahi bhejta tha. Script ke tests hare the.
+- **Kyun:** test ka nakli gateway body dekhta hi nahi tha, aur release #255 se pehle naap chala nahi.
+- **Ab kya karte hain:** nakla gateway staff ke chaaron kadam ki body asli contract (`identityRoutes`) se jaanchta hai. Contract ka koi field zaroori ho to `scripts/` aur `e2e/` me bhi us route ko bulane wale dekho.
+- **Kab:** 2026-12-29.
+
 ## 6. Mutation testing (StrykerJS)
 
 ### Pehle run ke sabak (2026-11-29)
@@ -299,4 +306,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.41 se v1.1.43 | 2026-12-26 | §7: naye page pe `paste` se pehle click, dialog ka test jo asli galti nikla, aur `waitFor` ke turant baad ka page. |
 | v1.1.44 | 2026-12-27 | §5: nakli ghadi wale test aur MongoDB ka TTL monitor. |
 | v1.1.45 se v1.1.46 | 2026-12-28 | §7: ComboBox ke option pe click aur scroll, test keyboard se. §5: secondary ki disk pe dheeme int tests, RAM wala Mongo. |
-| v1.1.47 se v1.1.48 | 2026-12-29 | §5: race ka test jisme race kabhi hui hi nahi. Purane `bq_test_*` databases hataye. |
+| v1.1.47 se v1.1.49 | 2026-12-29 | §5: race ka test jisme race kabhi hui hi nahi. Purane `bq_test_*` databases hataye. §5: nakli server wala test jo contract ka badlav nahi dekhta tha. |

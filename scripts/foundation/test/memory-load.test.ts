@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, test } from 'vitest';
 
 import { totpCode, totpStep } from '../../../packages/backend/crypto/src/index.ts';
+import { identityRoutes } from '../../../packages/shared/contracts/src/index.ts';
 import {
   atRate,
   authenticator,
@@ -246,7 +247,11 @@ describe("the measure's authenticator", () => {
   });
 });
 
-// A fake gateway with the staff routes of the measure: setup, sign-in, the reads and refresh.
+const { setup, signIn } = identityRoutes;
+const STAFF_STEPS = [setup.authenticator, setup.finish, signIn.password, signIn.authenticator];
+
+// A fake gateway with the staff routes of the measure: setup, sign-in, the reads and refresh. It
+// refuses a body that the contract does, so that a step which lags behind it fails here first.
 async function fakeGateway(secret: string) {
   const calls: string[] = [];
   let signIns = 0;
@@ -255,7 +260,10 @@ async function fakeGateway(secret: string) {
     calls.push(`${request.method ?? ''} ${path}`);
     const given = body === '' ? {} : (JSON.parse(body) as Record<string, string>);
     const codeOk = given['code'] === totpCode(secret, totpStep(Date.now()));
+    const step = STAFF_STEPS.find((route) => route.path === path);
+    const refused = step?.body.safeParse(given).error;
     const answer = ((): [number, unknown, string?] => {
+      if (refused !== undefined) return [400, refused.issues.map(({ message }) => message)];
       if (path === '/health' || path === '/ready') return [200, {}];
       if (path === '/api/v1/identity/setup/authenticator') {
         return [200, { email: 'm@example.com', secret, otpauthUri: '' }];
