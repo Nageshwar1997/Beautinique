@@ -1,13 +1,10 @@
-import { createApiClient } from '@beautinique/frontend-api-client';
-import type { ShellEvents } from '@beautinique/frontend-app-shell';
 import { AREA_ROUTES, HUB_ROUTES } from '@beautinique/frontend-areas';
 import {
-  STAFF_AUTH_ROUTES,
-  STAFF_REFRESH_ROUTE,
-  type SessionEvents,
+  STAFF_APP_ROUTES,
+  createStaffClient,
+  type StaffClientParts,
 } from '@beautinique/frontend-auth-ui';
 import { INBOX_ROUTES } from '@beautinique/frontend-inbox';
-import { logsRoutes } from '@beautinique/shared-contracts';
 
 import { APP } from './app.ts';
 
@@ -17,40 +14,14 @@ import { APP } from './app.ts';
  * the person's own inbox (D-549).
  */
 export const ADMIN_ROUTES = Object.freeze({
-  ...STAFF_AUTH_ROUTES,
+  ...STAFF_APP_ROUTES,
   ...AREA_ROUTES,
   ...HUB_ROUTES,
   ...INBOX_ROUTES,
-  clientErrors: logsRoutes.clientErrors,
 });
 
-export interface AdminClientOptions {
-  appVersion: string;
-  /** The session's store: a refresh that fails ends the session in every tab. */
-  sessionEvents: SessionEvents;
-  /** The shell's store: a 426 (an old app) and a sleeping server. */
-  shellEvents: ShellEvents;
-  /** Where `/api` is. @default the app's own origin (Vercel's rewrite, Vite's proxy) */
-  baseUrl?: string;
-}
-
-/** Admin's API client: on the app's own origin, whose `/api` goes to the gateway (D-480). */
-export function createAdminClient({
-  appVersion,
-  sessionEvents,
-  shellEvents,
-  baseUrl,
-}: AdminClientOptions) {
-  return createApiClient({
-    app: APP,
-    appVersion,
-    routes: ADMIN_ROUTES,
-    refreshRoute: STAFF_REFRESH_ROUTE,
-    onSessionEnd: sessionEvents.sessionEnded,
-    onAppOutdated: shellEvents.appOutdated,
-    onServerAsleep: shellEvents.serverAsleep,
-    ...(baseUrl === undefined ? {} : { baseUrl }),
-  });
-}
+/** Admin's API client. */
+export const createAdminClient = (parts: StaffClientParts) =>
+  createStaffClient({ app: APP, routes: ADMIN_ROUTES, ...parts });
 
 export type AdminClient = ReturnType<typeof createAdminClient>;

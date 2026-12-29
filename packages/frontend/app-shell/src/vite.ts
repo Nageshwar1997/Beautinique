@@ -1,6 +1,7 @@
 // The app's Vite build: `import { themeBoot, securityTxt, gatewayProxy } from
-// '@beautinique/frontend-app-shell/vite'`.
+// '@beautinique/frontend-app-shell/vite'`, or `staffAppConfig`, a staff app's whole config.
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { systemClock, type Clock } from '@beautinique/shared-clock';
 
@@ -163,4 +164,68 @@ export function gatewayProxy({
     );
   }
   return { '/api': { target, changeOrigin: false, headers: { [EDGE_SECRET_HEADER]: value } } };
+}
+
+export interface StaffAppConfigOptions {
+  /** The app's name in the contracts: `master`. */
+  app: string;
+  /** The app's one address, without `https://`. */
+  host: string;
+  /** `import.meta.url` of the app's `vite.config.ts`, in `frontend/<app>/`. */
+  configUrl: string;
+  /** Vite's command: `serve` is the laptop's dev server. */
+  command: 'build' | 'serve';
+  /** The gateway of a build. @default the environment's `BQ_GATEWAY_ORIGIN`, else live's */
+  gatewayOrigin?: string;
+  /** Reads a file; for tests. */
+  readFile?: (path: string) => string;
+}
+
+/** A staff app's Vite config, without the plugins of React and Tailwind. */
+export interface StaffAppConfig {
+  plugins: [ThemeBootPlugin, SecurityTxtPlugin];
+  define: { __BQ_APP_VERSION__: string; __BQ_WAKE_URL__: string };
+  build: { target: 'es2024'; sourcemap: false; chunkSizeWarningLimit: number };
+  server: { proxy?: GatewayProxy };
+}
+
+/**
+ * The Vite config of every staff app (D-505, D-550); the app adds React's and Tailwind's plugins.
+ * The laptop's `npm run dev` sends `/api` to its gateway with this app's secret, as Vercel's rewrite
+ * does live. A build calls live's gateway on Render, or the one `BQ_GATEWAY_ORIGIN` names (the E2E's,
+ * on the laptop and in CI). `/wake` is always called on the gateway itself (SR-089).
+ */
+export function staffAppConfig({
+  app,
+  host,
+  configUrl,
+  command,
+  gatewayOrigin = process.env['BQ_GATEWAY_ORIGIN'] ?? LIVE_GATEWAY_ORIGIN,
+  readFile = (path) => readFileSync(path, 'utf8'),
+}: StaffAppConfigOptions): StaffAppConfig {
+  const pathOf = (path: string) => fileURLToPath(new URL(path, configUrl));
+  const { version } = JSON.parse(readFile(pathOf('package.json'))) as { version: string };
+  const gateway = command === 'serve' ? LAPTOP_GATEWAY_ORIGIN : gatewayOrigin;
+  return {
+    plugins: [themeBoot(), securityTxt({ host })],
+    define: {
+      __BQ_APP_VERSION__: JSON.stringify(version),
+      __BQ_WAKE_URL__: JSON.stringify(`${gateway}/wake`),
+    },
+    // The first load is one chunk (about 1 MB, 320 KB gzip): split into vendor chunks it gzips
+    // larger and pulls motion's lazy features into the first load. Its limit is DS-10.9's gzip
+    // budget, checked by `npm run apps:budget`; Vite's own 500 kB warning only flags a chunk far
+    // past today's.
+    build: { target: 'es2024', sourcemap: false, chunkSizeWarningLimit: 1_200 },
+    server:
+      command === 'serve'
+        ? {
+            proxy: gatewayProxy({
+              app,
+              envFile: pathOf('../../backend/gateway/.env.development'),
+              readFile,
+            }),
+          }
+        : {},
+  };
 }

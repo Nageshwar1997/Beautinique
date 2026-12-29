@@ -23,6 +23,46 @@ Import the Tailwind CSS of this package and of the packages it renders in every 
 
 ## Usage
 
+A staff app is its pages and one call (D-550):
+
+```tsx
+// client.ts
+export const MASTER_ROUTES = Object.freeze({ ...STAFF_APP_ROUTES, ...masterRoutes });
+export const createMasterClient = (parts: StaffClientParts) =>
+  createStaffClient({ app: 'master', routes: MASTER_ROUTES, ...parts });
+
+// routes.tsx: the pages inside the session are one lazy chunk.
+const pages = () => import('./pages.tsx');
+export const masterRoutesOf = (parts: StaffAppParts) =>
+  staffAppRoutes({
+    ...parts,
+    appName: 'Master',
+    layout: async () => (await pages()).SessionLayout, // a StaffSession with the app's nav
+    help: async () => (await pages()).MasterHelp, // a HelpPage
+    pages: [
+      {
+        index: true,
+        handle: { title: 'Home' },
+        lazy: async () => ({ Component: (await pages()).Home }),
+      },
+    ],
+  });
+
+// main.tsx, after the app's own no-eval.ts
+startStaffApp({
+  app: 'master',
+  appName: 'Master',
+  host: 'beautinique-master.vercel.app',
+  pitch: MASTER_PITCH,
+  appVersion: __BQ_APP_VERSION__,
+  wakeUrl: __BQ_WAKE_URL__,
+  createClient: createMasterClient,
+  routes: masterRoutesOf,
+});
+```
+
+The same by hand, from its parts:
+
 ```tsx
 import { createApiClient, createQueryClient } from '@beautinique/frontend-api-client';
 import { AppRoot } from '@beautinique/frontend-app-shell';
@@ -111,7 +151,14 @@ await stepUp.run(
 
 ## API
 
-The setup of an app:
+A whole staff app (D-550):
+
+- `startStaffApp` (`app`, `appName`, `host`, `pitch`, `appVersion`, `wakeUrl`, `createClient`, `routes`, `Provider?`): makes the app's one client, its stores, the error reporter (which listens before the first render) and the router, and renders into `#root`. `Provider` (`client`, `children`) holds what the app's own pages need, around the router. It gives back a function that stops it all, for tests.
+- `staffAppRoutes` (`appName`, `layout`, `help`, `pages`, and the `StaffAppParts` that `startStaffApp` gives): the root, `staffAuthRoutes()`, and inside the session the app's pages, then Security, Help, Credits and "Not found", each with its error screen. The layout, Help and Credits load only when they are asked for.
+- `createStaffClient` (`app`, `routes`, `appVersion`, `sessionEvents`, `shellEvents`, `baseUrl?`): the app's API client, which refreshes with `STAFF_REFRESH_ROUTE` and tells the stores. `STAFF_APP_ROUTES`: `STAFF_AUTH_ROUTES` and logs' `clientErrors`. `StaffAppClient`, `StaffClientParts`.
+- `StaffSignInHelp` (`children?`): the "Signing in" part of a Help page: a lost phone, a forgotten password, and who resets the authenticator (`children` in place of "Ask the Master ...").
+
+The setup of an app, by its parts:
 
 - `STAFF_AUTH_ROUTES` and `STAFF_REFRESH_ROUTE`: the identity routes these pages call, for the app's one client, and the client's `refreshRoute` (a 401 refreshes once; a refused refresh ends the session, D-477). `StaffAuthClient`, `StaffAuthRoutes`, `StaffApp`, `CurrentSession`.
 - `createSessionEvents()`: the store of the session's end. `sessionEnded(code?)` goes to `createApiClient({ onSessionEnd })`: the code `IDENTITY_SIGNED_OUT_ELSEWHERE` of a refused refresh means another device signed this one out (D-535), which every listener hears as `SessionEndCause` (`byOtherDevice`). The tabs of the app tell each other "signed out" over `BroadcastChannel` `bq-session` (`SESSION_CHANNEL`), a message with nothing about the person, only whether another device did it. A tab never hears its own message. `close()` for tests.

@@ -1,10 +1,8 @@
-import { createApiClient } from '@beautinique/frontend-api-client';
-import type { ShellEvents } from '@beautinique/frontend-app-shell';
 import { DELIVERY_ROUTES } from '@beautinique/frontend-areas';
 import {
-  STAFF_AUTH_ROUTES,
-  STAFF_REFRESH_ROUTE,
-  type SessionEvents,
+  STAFF_APP_ROUTES,
+  createStaffClient,
+  type StaffClientParts,
 } from '@beautinique/frontend-auth-ui';
 import { STAFF_ROUTES } from '@beautinique/frontend-staff';
 import {
@@ -12,7 +10,6 @@ import {
   gatewayRoutes,
   identityRoutes,
   logisticsRoutes,
-  logsRoutes,
   notifyRoutes,
 } from '@beautinique/shared-contracts';
 
@@ -30,8 +27,7 @@ import { APP } from './app.ts';
  * Master makes (D-546).
  */
 export const MASTER_ROUTES = Object.freeze({
-  ...STAFF_AUTH_ROUTES,
-  clientErrors: logsRoutes.clientErrors,
+  ...STAFF_APP_ROUTES,
   opsStatus: gatewayRoutes.opsStatus,
   retryDeadLetter: gatewayRoutes.retryDeadLetter,
   retryFailedTimer: gatewayRoutes.retryFailedTimer,
@@ -81,33 +77,8 @@ export const MASTER_ROUTES = Object.freeze({
   waitlistDistrict: logisticsRoutes.waitlistDistrict,
 });
 
-export interface MasterClientOptions {
-  appVersion: string;
-  /** The session's store: a refresh that fails ends the session in every tab. */
-  sessionEvents: SessionEvents;
-  /** The shell's store: a 426 (an old app) and a sleeping server. */
-  shellEvents: ShellEvents;
-  /** Where `/api` is. @default the app's own origin (Vercel's rewrite, Vite's proxy) */
-  baseUrl?: string;
-}
-
-/** Master's API client: on the app's own origin, whose `/api` goes to the gateway (D-480). */
-export function createMasterClient({
-  appVersion,
-  sessionEvents,
-  shellEvents,
-  baseUrl,
-}: MasterClientOptions) {
-  return createApiClient({
-    app: APP,
-    appVersion,
-    routes: MASTER_ROUTES,
-    refreshRoute: STAFF_REFRESH_ROUTE,
-    onSessionEnd: sessionEvents.sessionEnded,
-    onAppOutdated: shellEvents.appOutdated,
-    onServerAsleep: shellEvents.serverAsleep,
-    ...(baseUrl === undefined ? {} : { baseUrl }),
-  });
-}
+/** Master's API client. */
+export const createMasterClient = (parts: StaffClientParts) =>
+  createStaffClient({ app: APP, routes: MASTER_ROUTES, ...parts });
 
 export type MasterClient = ReturnType<typeof createMasterClient>;
