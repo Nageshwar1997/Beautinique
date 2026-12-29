@@ -22,6 +22,7 @@ export const APP_PORTS: Readonly<Record<string, number>> = Object.freeze({
   master: 3005,
   admin: 3003,
   'super-admin': 3004,
+  'support-desk': 3006,
   customer: 3001,
 });
 

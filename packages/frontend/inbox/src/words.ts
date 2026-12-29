@@ -13,5 +13,5 @@ export const SEVERITY_TONES: Readonly<Record<Severity, BadgeTone>> = Object.free
 
 /** What an item is about that can be put right: an alert, or a place (D-549). */
 export function trouble(item: InboxItem): { resolvedAt: string | null } | null {
-  return item.alert ?? item.place ?? null;
+  return item.alert ?? item.place;
 }

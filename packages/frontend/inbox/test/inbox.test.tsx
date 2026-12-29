@@ -224,15 +224,6 @@ describe('an alert box (D-508)', () => {
     expect(sheet.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('opens an item of the last release’s server, whose items had no place yet', async () => {
-    const older = Object.fromEntries(Object.entries(alertOf(1)).filter(([key]) => key !== 'place'));
-    const app = openInbox({ ops: () => ({ items: [older], next: null }) }, box());
-    await app.user.click(await screen.findByRole('button', { name: /Alert 1/ }));
-    const sheet = within(await screen.findByRole('dialog', { name: 'Alert 1' }));
-    expect(sheet.getByText('Not yet')).toBeInTheDocument();
-    expect(sheet.queryByRole('link')).not.toBeInTheDocument();
-  });
-
   it('asks for the open ones alone, and says when there is none', async () => {
     const app = openInbox({ ops: () => ({ items: [], next: null }) }, box(true));
     expect(await screen.findByText('No open alerts.')).toBeInTheDocument();

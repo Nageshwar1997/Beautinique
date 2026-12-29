@@ -1,13 +1,7 @@
-import {
-  CreditsPage,
-  HelpPage,
-  HelpTopic,
-  type ShellNavItem,
-} from '@beautinique/frontend-app-shell';
+import { HelpPage, HelpTopic, type ShellNavItem } from '@beautinique/frontend-app-shell';
 import { Choose } from '@beautinique/frontend-areas';
-import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
+import { STAFF_AUTH_PATHS, StaffSession, StaffSignInHelp } from '@beautinique/frontend-auth-ui';
 import { MailIcon, MapPointIcon, SecurityIcon } from '@beautinique/frontend-icons';
-import { IconCredits } from '@beautinique/frontend-icons/credits';
 import { INBOX_PATH, INBOX_PERMISSION, OwnInbox, OwnInboxBell } from '@beautinique/frontend-inbox';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 
@@ -69,37 +63,10 @@ export function Inbox() {
   );
 }
 
-export function Credits() {
-  return (
-    <CreditsPage>
-      <IconCredits headingLevel={2} />
-    </CreditsPage>
-  );
-}
-
 /** Admin's Help page (D-505): what each part is for, and who helps with signing in. */
 export function AdminHelp() {
   return (
-    <HelpPage
-      appName={APP_NAME}
-      host={HOST}
-      signInHelp={
-        <>
-          <p>
-            Authenticator not with you? Sign in with one of your recovery codes in place of the
-            code, then make new codes on the Security page.
-          </p>
-          <p>
-            Forgot your password? Use &quot;Forgot password?&quot; on the sign-in page: a code goes
-            to your email, and you also need your authenticator or a recovery code.
-          </p>
-          <p>
-            Lost the authenticator and the codes both? Ask the Master to reset your authenticator:
-            you get a setup code, then you choose a new password and set up the authenticator again.
-          </p>
-        </>
-      }
-    >
+    <HelpPage appName={APP_NAME} host={HOST} signInHelp={<StaffSignInHelp />}>
       <HelpTopic title="Sub-district">
         Its hub, its staff and its switch: it turns on once the hub, the staff and every pincode are
         in place, and goes live when its district and its state are on too. Turned off, it is

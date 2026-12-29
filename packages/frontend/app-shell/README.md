@@ -41,6 +41,16 @@ export default defineConfig(({ command }) => ({
 // The CSP allows the one inline script by its hash: THEME_BOOT_SCRIPT_HASH.
 ```
 
+A staff app takes all of it at once:
+
+```ts
+import { staffAppConfig } from '@beautinique/frontend-app-shell/vite';
+export default defineConfig(({ command }) => {
+  const shared = staffAppConfig({ app: APP, host: HOST, configUrl: import.meta.url, command });
+  return { ...shared, plugins: [react(), tailwindcss(), ...shared.plugins] };
+});
+```
+
 ```tsx
 import { createApiClient } from '@beautinique/frontend-api-client';
 import {
@@ -159,7 +169,7 @@ The errors the server hears of, and Help (D-505):
 - `routeTemplate(matches)`: the matched routes' paths joined, such as `/orders/:id`, never the ids themselves.
 - `HelpPage` (`appName`, `host`, `signInHelp`, `children?` of `HelpTopic`, `reportHref?`) and `HelpTopic` (`title`, `children`): the one Help page of the staff apps: "In <App>", "Signing in", the app's one address, and "Report a security problem".
 - `LIVE_GATEWAY_ORIGIN`, `LAPTOP_GATEWAY_ORIGIN`, `SECURITY_REPORT_URL` and `SECURITY_TXT_PATH` (also from `./vite`).
-- From `./vite`: `securityTxt({ host, contact?, clock? })`, a build plugin that writes `/.well-known/security.txt` (Contact, an Expires 364 days on, Canonical), and `securityTxtText` for its text; `gatewayProxy({ app, envFile, target? })`, the dev server's `/api` proxy with `EDGE_SECRET_HEADER` from the gateway's `GATEWAY_APP_SECRETS`.
+- From `./vite`: `securityTxt({ host, contact?, clock? })`, a build plugin that writes `/.well-known/security.txt` (Contact, an Expires 364 days on, Canonical), and `securityTxtText` for its text; `gatewayProxy({ app, envFile, target? })`, the dev server's `/api` proxy with `EDGE_SECRET_HEADER` from the gateway's `GATEWAY_APP_SECRETS`; `staffAppConfig({ app, host, configUrl, command, gatewayOrigin? })`, the whole config of a staff app in `frontend/<app>/` but React's and Tailwind's plugins: the two plugins above, `__BQ_APP_VERSION__` (its `package.json`) and `__BQ_WAKE_URL__`, the build and the dev server's proxy. A build calls live's gateway, or the one of the environment's `BQ_GATEWAY_ORIGIN` (D-550).
 
 The rest:
 

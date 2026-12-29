@@ -1,6 +1,6 @@
 # FLOWS: Beautinique
 
-> **Status:** v1.1.13 (2026-12-28). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.14 (2026-12-29). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -36,7 +36,7 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 **FL-3. Staff ka sign-in aur bada kaam.** Shuru: staff (7 staff apps).
 
 1. Invite se account: Master (Staff page) allowlist ke email pe naam, role, jagah aur aakhri din ke saath bhejta hai; code sirf us email pe, ek baar ka, misaal 72 ghante, role ki app me; accept pe password, authenticator aur 10 recovery codes (identity, notify; SR-022, SR-025, D-545). Role Master ka banaya sub-role bhi ho sakta hai: wahi raasta, uske mool role ki app me (D-546). State Admin apne state ke Super Admin ko aur Super Admin apne district ke Admin ko isi tarah invite karta hai, Super Admin app ke Staff page se; allowlist phir bhi Master ki. Accept pe bhejne wale ka haq dobara dekha jaata hai (D-547).
-2. Har sign-in pe password + authenticator (identity; SR-011), sirf apne role ki app me: doosri me "This account has no role in this app." (D-545). Session 12 ghante, 30 minute bina kaam pe band, 2 minute pehle chetavni (identity; D-181, DS-6.10).
+2. Har sign-in pe password + authenticator (identity; SR-011), sirf apne role ki app me: doosri me "This account has no role in this app." (D-545). Owner ka Master account Master, Super Admin, Admin aur Support Desk me (D-550). Session 12 ghante, 30 minute bina kaam pe band, 2 minute pehle chetavni (identity; D-181, DS-6.10).
 3. D-185 ki list ke kaam pe StepUpDialog, misaal 5 minute ki khidki (identity; SR-026).
 
 **Fail ho to:** invite bhejne wale ka haq chala gaya: code nahi chalta, jiska haq ho wo "Send again" kare (D-547); authenticator kho gaya: recovery code, phir Master se reset (D-200); Master ka reset recovery codes ya laptop ka break-glass command (D-200).
@@ -219,3 +219,4 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 | v1.1.10 | 2026-12-26 | FL-3: invite ka poora raasta aur role ki app (D-545). |
 | v1.1.11 | 2026-12-27 | FL-3: invite sub-role ka bhi (D-546). |
 | v1.1.12 se v1.1.13 | 2026-12-28 | FL-3: State Admin aur Super Admin ke invite, aur bhejne wale ka haq dobara (D-547). FL-6: staff kam hone ki khabar (D-549). |
+| v1.1.14 | 2026-12-29 | FL-3: Master ka account Support Desk me bhi (D-550). |

@@ -30,7 +30,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { ADMIN_ROUTES, createAdminClient } from '../src/client.ts';
-import { AdminHelp, ChooseSubDistrict, Credits, Inbox, NAV, SessionLayout } from '../src/pages.tsx';
+import { AdminHelp, ChooseSubDistrict, Inbox, NAV, SessionLayout } from '../src/pages.tsx';
 import { ADMIN_PITCH } from '../src/pitch.tsx';
 import { adminRoutes } from '../src/routes.tsx';
 
@@ -199,9 +199,12 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
       typeof route?.lazy === 'function' ? (await route.lazy()).Component : undefined;
     expect(await lazyOf(session)).toBe(SessionLayout);
     const loaded = await Promise.all(
-      pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
+      // Security and Credits are the package's own pages.
+      pages
+        .filter((page) => page.lazy && !page.path?.startsWith('/') && page.path !== 'credits')
+        .map(lazyOf),
     );
-    expect(loaded).toEqual([ChooseSubDistrict, SubDistrictPage, Inbox, AdminHelp, Credits]);
+    expect(loaded).toEqual([ChooseSubDistrict, SubDistrictPage, Inbox, AdminHelp]);
     const Loading = all[0]?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);
@@ -224,11 +227,5 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Choose a sub-district' }),
     ).toBeInTheDocument();
     expect(fake.inputs('myAreas')).toHaveLength(1);
-  });
-
-  it('Credits lists the icons and the fonts', async () => {
-    renderAt(<Credits />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Credits' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Fonts' })).toBeInTheDocument();
   });
 });

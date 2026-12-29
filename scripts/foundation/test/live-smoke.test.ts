@@ -353,6 +353,12 @@ describe('what the smoke calls', () => {
         family: 'staff',
         version: versionOf('super-admin'),
       },
+      {
+        app: 'support-desk',
+        origin: 'https://beautinique-support-desk.vercel.app',
+        family: 'staff',
+        version: versionOf('support-desk'),
+      },
     ]);
   });
 

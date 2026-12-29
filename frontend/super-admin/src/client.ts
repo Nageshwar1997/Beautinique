@@ -1,14 +1,12 @@
-import { createApiClient } from '@beautinique/frontend-api-client';
-import type { ShellEvents } from '@beautinique/frontend-app-shell';
 import { AREA_ROUTES, DISTRICT_DELIVERY_ROUTES } from '@beautinique/frontend-areas';
 import {
-  STAFF_AUTH_ROUTES,
-  STAFF_REFRESH_ROUTE,
-  type SessionEvents,
+  STAFF_APP_ROUTES,
+  createStaffClient,
+  type StaffClientParts,
 } from '@beautinique/frontend-auth-ui';
 import { INBOX_ROUTES } from '@beautinique/frontend-inbox';
 import { STAFF_ROUTES } from '@beautinique/frontend-staff';
-import { identityRoutes, logisticsRoutes, logsRoutes } from '@beautinique/shared-contracts';
+import { identityRoutes, logisticsRoutes } from '@beautinique/shared-contracts';
 
 import { APP } from './app.ts';
 
@@ -21,14 +19,13 @@ import { APP } from './app.ts';
  * app (D-529 rule 2).
  */
 export const SUPER_ADMIN_ROUTES = Object.freeze({
-  ...STAFF_AUTH_ROUTES,
+  ...STAFF_APP_ROUTES,
   ...AREA_ROUTES,
   ...DISTRICT_DELIVERY_ROUTES,
   ...STAFF_ROUTES,
   ...INBOX_ROUTES,
   stateStaff: identityRoutes.staff.ofState,
   districtStaff: identityRoutes.staff.ofDistrict,
-  clientErrors: logsRoutes.clientErrors,
   districtSwitch: logisticsRoutes.districtSwitch,
   warehouseSave: logisticsRoutes.warehouseSave,
   warehouseArchive: logisticsRoutes.warehouseArchive,
@@ -38,33 +35,8 @@ export const SUPER_ADMIN_ROUTES = Object.freeze({
   legalRemove: logisticsRoutes.legalRemove,
 });
 
-export interface SuperAdminClientOptions {
-  appVersion: string;
-  /** The session's store: a refresh that fails ends the session in every tab. */
-  sessionEvents: SessionEvents;
-  /** The shell's store: a 426 (an old app) and a sleeping server. */
-  shellEvents: ShellEvents;
-  /** Where `/api` is. @default the app's own origin (Vercel's rewrite, Vite's proxy) */
-  baseUrl?: string;
-}
-
-/** Super Admin's API client: on the app's own origin, whose `/api` goes to the gateway (D-480). */
-export function createSuperAdminClient({
-  appVersion,
-  sessionEvents,
-  shellEvents,
-  baseUrl,
-}: SuperAdminClientOptions) {
-  return createApiClient({
-    app: APP,
-    appVersion,
-    routes: SUPER_ADMIN_ROUTES,
-    refreshRoute: STAFF_REFRESH_ROUTE,
-    onSessionEnd: sessionEvents.sessionEnded,
-    onAppOutdated: shellEvents.appOutdated,
-    onServerAsleep: shellEvents.serverAsleep,
-    ...(baseUrl === undefined ? {} : { baseUrl }),
-  });
-}
+/** Super Admin's API client. */
+export const createSuperAdminClient = (parts: StaffClientParts) =>
+  createStaffClient({ app: APP, routes: SUPER_ADMIN_ROUTES, ...parts });
 
 export type SuperAdminClient = ReturnType<typeof createSuperAdminClient>;

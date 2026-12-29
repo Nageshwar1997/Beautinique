@@ -14,6 +14,7 @@ export const APP_NAMES: Readonly<Record<string, string>> = Object.freeze({
   master: 'Master',
   admin: 'Admin',
   'super-admin': 'Super Admin',
+  'support-desk': 'Support Desk',
 });
 
 /** The heading of each app's first page, up once the sign-in is done. */
@@ -21,6 +22,7 @@ export const FIRST_PAGES: Readonly<Record<string, string>> = Object.freeze({
   master: 'Ops',
   admin: 'Choose a sub-district',
   'super-admin': 'Choose a district',
+  'support-desk': 'Welcome',
 });
 
 /** The app's first page heading, or an error that names the app with none. */
@@ -35,12 +37,14 @@ export const ACCOUNTS: Readonly<Record<string, { email: string; password: string
   Object.freeze({ master: { email: 'owner@example.com', password: 'copper willow harbour dawn' } });
 
 /**
- * The app whose account another app signs in with: in phase 2 the owner's Master account signs in
- * to Admin and Super Admin (D-527), so their setups run after Master's and share its authenticator.
+ * The app whose account another app signs in with: the owner's Master account signs in to Admin,
+ * Super Admin (D-527) and Support Desk (D-550), so their setups run after Master's and share its
+ * authenticator.
  */
 export const ACCOUNT_APPS: Readonly<Record<string, string>> = Object.freeze({
   admin: 'master',
   'super-admin': 'master',
+  'support-desk': 'master',
 });
 
 /** The app whose account `app` signs in with: its own, or the one `ACCOUNT_APPS` names. */
