@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.112 (2026-12-29). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.113 (2026-12-29). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 241 / 566 points = 43%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 241 / 604 points = 40%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 245 / 566 points = 43%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 245 / 604 points = 41%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -124,7 +124,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `18-app-admin`         | R1             | 22         | 8     | 36%  |
 | `19-app-super-admin`   | R1             | 11         | 11    | 100% |
 | `20-app-master`        | R1             | 30         | 22    | 73%  |
-| `21-app-support-desk`  | R1 (patla), R2 | 15         | 0     | 0%   |
+| `21-app-support-desk`  | R1 (patla), R2 | 15         | 4     | 27%  |
 | `22-app-finance`       | R1             | 12         | 0     | 0%   |
 | `23-app-logistics-ops` | R1             | 21         | 0     | 0%   |
 | `24-app-delivery`      | R1             | 15         | 0     | 0%   |
@@ -159,7 +159,7 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 - **Charan 1 ke andar (D-478):** chalta dhaancha pehle: `09` ST-1 aur `04` ST-1 aur ST-4 (composition root aur pehli service); `09` ST-2 aur `27` ST-1 aur ST-4 (pehla Render deploy); phir `07`, `05`, `08`, `09` ST-3 se ST-5, `04` ST-2, ST-3 aur ST-5, `06`, `03` ST-5 se ST-9, `20` aur `27` ST-2, aur aakhir me `27` ST-3 aur ST-5 se ST-7.
 - **Charan 2 ke andar (D-527, D-531):** neeche se upar, har backend kadam apni screen ke saath aur har kadam ek PR aur live jaanch: `10` ST-1 aur `20` ST-6 ka import wala hissa; `10` ST-3 aur `20` ST-6 ka state wala hissa; `18` ST-1; `10` ST-2 aur `18` ST-2 ek PR me (hub ka record ST-3 se, screen Admin app me); `08` ST-12 ("My devices" ka saajha hissa, Master aur Admin me, D-533); `19` ST-1 aur ST-2; `10` ST-4; `10` ST-5, `19` ST-3 aur ST-4 ke saath `07` ST-5 (D-541); aur aakhir me `16` ST-1 aur ST-2, `03` ST-19 (Customer ka layout) ke saath (D-542). Inke alawa `27` ST-8 (backup command aur laptop pe restore, D-013) bhi charan 2 ka hai. Charan 2 me Admin aur Super Admin apps me owner ka Master account; area ke roles aur scope charan 3 me.
 - **Charan 2 ke ant me QA review (D-539):** `16` ST-1 aur ST-2, aur `27` ST-8 ke baad, charan 3 ke pehle kadam se pehle. Scope sirf wo code jo Senior QA review (D-499 se D-501) ke baad bana ya badla: logistics, "Areas" ke pages, Admin aur Super Admin apps, "My devices", aur charan 2 ke bache kadam.
-- **Charan 3 ke andar (D-545):** paanch PR, har ek ke baad release aur live jaanch: (1) `08` ST-5 ka area ke teen roles wala hissa, `08` ST-6 aur `20` ST-7 ka staff wala hissa (ho gaya: PR #248, release #249); (2) sub-roles (D-546): `08` ST-5 aur `20` ST-7 ka bacha hissa (ho gaya: PR #251, release #252); (3) `19` ST-5, D-547 (ho gaya: PR #254, release #255); (4) `18` ST-3 aur `19` ST-6, hub aur warehouse ke archive button ke saath, D-548 (ho gaya: PR #256, release #257); (5) `21` ST-1, Support Desk ka dhaancha (D-550).
+- **Charan 3 ke andar (D-545):** paanch PR, har ek ke baad release aur live jaanch: (1) `08` ST-5 ka area ke teen roles wala hissa, `08` ST-6 aur `20` ST-7 ka staff wala hissa (ho gaya: PR #248, release #249); (2) sub-roles (D-546): `08` ST-5 aur `20` ST-7 ka bacha hissa (ho gaya: PR #251, release #252); (3) `19` ST-5, D-547 (ho gaya: PR #254, release #255); (4) `18` ST-3 aur `19` ST-6, hub aur warehouse ke archive button ke saath, D-548 (ho gaya: PR #256, release #257); (5) `21` ST-1, Support Desk ka dhaancha, D-550 (ho gaya: PR #258, release #259). Charan 3 2026-12-29 ko poora.
 - Har module ki `TASK.md` us charan se pehle likhi jaati hai jisme wo pehli baar aata hai, aur har subtask ke saath uska charan likha hota hai.
 - Kisi charan me dependency ki wajah se kram badalna pade, to owner ki haan se.
 
@@ -197,4 +197,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.103 se v1.5.104 | 2026-12-26               | `27-operations` ST-8 (backup aur laptop pe restore, D-543) ho gaya, pehle live backup aur uske restore ke baad (OT-40): 14 / 20; 227 / 566, R1 40%, ecosystem 227 / 604 = 38%. §5: charan 3 ke andar ka kram (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | v1.5.105 se v1.5.106 | 2026-12-27               | `08-identity` ST-6 (invites, D-545) ho gaya: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live: 18 / 34; 229 / 566, R1 40%, ecosystem 229 / 604 = 38%. `08` ST-5 aur `20` ST-7 ka sirf pehla hissa hua, isliye unke points abhi nahi. §5: sub-roles (D-546) branch pe. |
 | v1.5.107 se v1.5.109 | 2026-12-28 | `08-identity` ST-5 aur `20-app-master` ST-7 (sub-roles, D-546) ho gaye: PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live: 22 / 34 aur 22 / 30; 237 / 566, R1 42%, ecosystem 237 / 604 = 39%. `19-app-super-admin` ST-5 (appointments, D-547) ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live: 10 / 11; 238 / 566, R1 42%, ecosystem 238 / 604 = 39%. Charan 3 ke chauthe PR me archive ke button (D-548). |
-| v1.5.110 se v1.5.112 | 2026-12-29 | `18-app-admin` ST-3 aur `19-app-super-admin` ST-6 (staff kam hone ki khabar, Inbox aur archive ke button, D-548, D-549) ho gaye: PR #256 merge, release PR #257 (`6ca49a83`) live: 8 / 22 aur 11 / 11; 241 / 566, R1 43%, ecosystem 241 / 604 = 40%. §5: charan 3 ka chautha PR ho gaya; paanchva `21` ST-1 (D-550). |
+| v1.5.110 se v1.5.113 | 2026-12-29 | `18-app-admin` ST-3 aur `19-app-super-admin` ST-6 (staff kam hone ki khabar, Inbox aur archive ke button, D-548, D-549) ho gaye: PR #256 merge, release PR #257 (`6ca49a83`) live: 8 / 22 aur 11 / 11; 241 / 566, R1 43%, ecosystem 241 / 604 = 40%. §5: charan 3 ka chautha PR ho gaya. `21-app-support-desk` ST-1 (D-550) ho gaya: PR #258 merge, release PR #259 (`34e5a88c`) live: 4 / 15; 245 / 566, R1 43%, ecosystem 245 / 604 = 41%; charan 3 poora. |

@@ -1,6 +1,6 @@
 # TASK 21: Support Desk app (support, grievance aur salah ki team)
 
-> **Status:** v1.0.2 (2026-12-29). Halat: implementation; ST-1 ka code branch `feat/app-support-desk-shell` pe (D-550). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `21-app-support-desk`; charan 3 me dhaancha, R1 ka patla hissa charan 10 me (D-446, D-105). Progress: 0 / 15 points.
+> **Status:** v1.0.3 (2026-12-29). Halat: implementation; ST-1 ho gaya (D-550; PR #258, release #259 `34e5a88c`, live jaanch Pass). Agla ST-2 charan 8 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `21-app-support-desk`; charan 3 me dhaancha, R1 ka patla hissa charan 10 me (D-446, D-105). Progress: 4 / 15 points.
 
 ## 1. Lakshya
 
@@ -43,7 +43,7 @@ SR-039 (chhupi jaankari), SR-051 (refund aur faisle ki seema), SR-058 (fraud ke 
 ## 7. Dependencies
 
 - **Tika hai:** `03-frontend-kit`, `08-identity`, `09-gateway`; charan 10 me `15-support`, `13-commerce`, `12-payments`, `06-media`.
-- **Owner ke kaam:** Support Desk ki `.env.example`, Vercel project aur live jaanch ([OWNER_TASKS.md](../../OWNER_TASKS.md) §1, OT-47).
+- **Owner ke kaam:** Support Desk ki `.env.example`, Vercel project aur live jaanch ho gaye ([OWNER_TASKS.md](../../OWNER_TASKS.md) §2, OT-47).
 
 ## 8. Acceptance criteria, manuals aur testing
 
@@ -57,7 +57,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 | #    | Subtask                                                                           | Charan | Size   | Halat |
 | ---- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 3      | L (4)  | Baaki |
+| ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 3      | L (4)  | Ho gaya |
 | ST-2 | Production Support Engineer ke marammat ke kaam                                   | 8      | S (1)  | Baaki |
 | ST-3 | Maamlon ki queue aur seema                                                        | 10     | M (2)  | Baaki |
 | ST-4 | Return, daawe aur refund ke faisle                                                | 10     | L (4)  | Baaki |
@@ -71,4 +71,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Module 21 ka pehla spec aur 6 subtasks (D-446); code abhi nahi.    |
 | v1.0.1  | 2026-12-23 | Criteria ke id `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). |
-| v1.0.2  | 2026-12-29 | ST-1 ka roop aur code (D-550): §3 niyam 1; branch pe.              |
+| v1.0.2 se v1.0.3 | 2026-12-29 | ST-1 ka roop aur code (D-550): §3 niyam 1. ST-1 ho gaya: PR #258 merge, release PR #259 (`34e5a88c`) live, live jaanch Pass; 4 / 15. |
