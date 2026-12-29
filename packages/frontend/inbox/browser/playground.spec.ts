@@ -20,6 +20,8 @@ test('on a phone a row opens what happened, and the bell counts one less', async
     'href',
     '/sub-districts/4185',
   );
+  // The focus comes in just after the sheet, and Escape is for what has the focus.
+  await expect(sheet).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Inbox, 1 unread' })).toBeVisible();
