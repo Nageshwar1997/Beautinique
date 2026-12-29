@@ -1,6 +1,6 @@
 import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { ConfirmDialog, dayWords, useSubmitChange } from '@beautinique/frontend-areas';
-import { isStepUpCancelled, useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
+import { isStepUpCancelled, useDashboardAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { Button, Dialog } from '@beautinique/frontend-components';
 import {
   ComboBoxFormField,
@@ -75,7 +75,7 @@ function GiveForm({
 }: FormProps & { member: StaffMember; role: PlaceRole }) {
   const client = useStaffClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   const submitChange = useSubmitChange();
   const form = useZodForm(giveSchema(today), {
@@ -139,7 +139,7 @@ function MoveForm({
 }: FormProps & { member: StaffMember; grant: StaffGrant }) {
   const client = useStaffClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   const submitChange = useSubmitChange();
   const form = useZodForm(moveSchema(today), { defaultValues: { lastDay: grant.lastDay } });
@@ -244,7 +244,7 @@ export function RemoveDialog({
   if (open !== null && open !== last) setLast(open);
   const client = useStaffClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   type Taken = NonNullable<typeof open>;
   const taken = ({ member, grant }: Taken) => {

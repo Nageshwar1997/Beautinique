@@ -1,6 +1,6 @@
 # TASK 17: Seller app (sellers ki team aur Unibelle)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 0 / 25 points.
+> **Status:** v1.0.2 (2026-12-29). Halat: implementation; charan 4 ka kram aur ST-1 ka roop tay (D-551); ST-1 ka code ban gaya (roop §3 ke neeche), branch `feat/seller-account`; Vercel project aur live jaanch baaki (OT-48). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 0 / 25 points.
 
 ## 1. Lakshya
 
@@ -17,7 +17,7 @@ Seller ki team ka app: onboarding aur dastavez, apna staff, listings aur daam, m
 
 ## 3. Functional requirements
 
-1. **Dhaancha aur sign-in (charan 4):** seller sign-up allowlist se (SR-018); authenticator Account Owner, Finance, aur daam, payout, bank, staff ya maal bhejne ke haq wale users pe (D-184).
+1. **Dhaancha aur sign-in (charan 4):** seller sign-up allowlist se (SR-018); authenticator Account Owner, Finance, aur daam, payout, bank, staff ya maal bhejne ke haq wale users pe (D-184). **ST-1 ka roop (D-551):** sign-up ek hi baar me ([08-identity](../08-identity/TASK.md) §3.7); form ke neeche demo ka sandesh (D-515); seller ka Data notice app ke apne page pe, version aur DUMMY badge ke saath; `/` pe Support Desk jaisa chhota Home, sidebar me Home aur Security, Help aur Credits account ke menu me. Checklist ST-2 ke saath, ghanti aur Inbox pehli khabar ke saath.
 2. **Onboarding (charan 4):** brand ka saboot (D-032), dummy KYC aur dastavez (D-026, D-193), jis state ke warehouse me maal us state ka GSTIN ki guide aur checklist (D-036), seller agreement aur undertaking ka accept, version ke saath (DS-9.26), seller ka block aur grievance officer (D-238). Staff ki manzoori ki halat aur reject ki wajah.
 3. **Seller ka staff (charan 4):** roles sirf Account Owner de (AC-SELLER-1, SR-024); Unibelle ka Own-Brand Manager sirf seller ke haq se, apni listing khud manzoor nahi karta (D-031, D-271).
 4. **Listings (charan 5):** products aur variants likhna aur badalna; jokhim wale badlav jaanch me (D-098); daam ka bada badlav dobara confirm ke saath, MRP se upar ki galti field ke paas, bhara data saaf nahi (AC-SELLER-4, D-087).
@@ -26,6 +26,15 @@ Seller ki team ka app: onboarding aur dastavez, apna staff, listings aur daam, m
 7. **Orders (charan 8):** apne orders aur unki halat, sirf order number, shehar aur pincode; customer se seedha sampark nahi (D-143).
 8. **Reviews (charan 11):** apne products ke reviews padhna, reviewer ka contact kahin nahi, R1 me jawab ka raasta nahi (AC-SELLER-6, D-160).
 9. **Finance (charan 12):** statements, har bikri ki line kab payable aur kis payout me (AC-SELLER-5, D-081); reports aur CSV sirf apne rows, customer ke fields hi nahi, formula wale cells ka bachav (AC-SELLER-3, D-143, D-144, SR-075); bank badalna dobara code ke saath, khabar aur sirf aakhri 4 ank (AC-SELLER-2, D-190, SR-052).
+
+**Code ka roop (ST-1, D-551):** `frontend/seller` (`@beautinique/app-seller`, private); laptop pe `npm run dev -w @beautinique/app-seller` (`127.0.0.1:3002`, `/api` laptop ke gateway pe). Shuruaat, sign-in ke raaste, session ka layout, Security, Help, Credits aur Not found saajhe hisson se ([03-frontend-kit](../03-frontend-kit/TASK.md) §3.9); sign-up `@beautinique/frontend-auth-ui/sign-up` se. App ka apna:
+
+- `/sign-up` (`sign-up.tsx`) aur `/data-notice` (`data-notice.tsx`): dono session ke bahar, apne-apne chunk me.
+- **Data notice:** seller ke liye 16 hisse (kya data, kyun, kab tak, kaun dekhta hai, haq, shikayat), DUMMY badge, tareekh, aur version contracts ke `DATA_NOTICE_VERSIONS.seller` se (v1.0.0). Upar likha hai ki kisi licensed lawyer ne ise abhi nahi dekha. Text badle to version bhi usi PR me.
+- `pages.tsx`: nav (Home, Security), Home ("Welcome", email, "Your session" card: aakhri seema aur 7 din wali baat) aur Help (Home, Security, "Your data").
+- `pitch.tsx` (sign-in ka panel), `client.ts` (routes ki list me `SIGN_UP_ROUTES` bhi), install ke icons aur manifest ("BQ Seller"), `vercel.json` template se.
+
+Pehli load JS 335.2 kB (350 tak, D-506). Tests: app ke 12 (Vitest), auth-ui me sign-up ke, identity me [08-identity](../08-identity/TASK.md) §3.20 ke, aur E2E `fl-15-sign-up.spec.ts` aur FL-3 ka project `seller`.
 
 ## 4. Niyam
 
@@ -74,3 +83,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | Version | Date       | Badlav                                                          |
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 17 ka pehla spec aur 9 subtasks (D-446); code abhi nahi. |
+| v1.0.1 se v1.0.2 | 2026-12-29 | §3 niyam 1: ST-1 ka roop (D-551), aur uske code ka roop. |

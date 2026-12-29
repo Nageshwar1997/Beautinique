@@ -1,6 +1,6 @@
 import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { Choices, ReadProblem } from '@beautinique/frontend-app-shell';
-import { useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
   Alert,
@@ -231,7 +231,7 @@ function ChangeForm({
 }) {
   const client = useAreasClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const refresh = useAreaRefresh();
   const submitChange = useSubmitChange();
   const canMoveOutside = useCan(logisticsPermissions.pincodeOverride.name);
@@ -408,7 +408,7 @@ function LookButton({
 }) {
   const { route, label, name, variant } = LOOKS[id];
   const client = useAreasClient();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const refresh = useAreaRefresh();
   const placeRef = useRef<HTMLSpanElement>(null);
   // The button leaves once its look is saved: a focus on it goes to the count, not to the page's top.
@@ -693,7 +693,7 @@ function MapForm({
 }) {
   const client = useAreasClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const refresh = useAreaRefresh();
   const submitChange = useSubmitChange();
   const form = useZodForm(strictObject({ reason: reasonField }), { defaultValues: { reason: '' } });

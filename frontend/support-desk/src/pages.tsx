@@ -1,9 +1,9 @@
 import { Card, HelpPage, HelpTopic, type ShellNavItem } from '@beautinique/frontend-app-shell';
 import {
-  STAFF_AUTH_PATHS,
-  StaffSession,
-  StaffSignInHelp,
-  useStaffSession,
+  AUTH_PATHS,
+  DashboardSession,
+  DashboardSignInHelp,
+  useDashboardSession,
   type CurrentSession,
 } from '@beautinique/frontend-auth-ui';
 import { Link } from '@beautinique/frontend-components';
@@ -21,14 +21,14 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
   {
     id: 'security',
     label: 'Security',
-    href: STAFF_AUTH_PATHS.security,
+    href: AUTH_PATHS.security,
     icon: <SecurityIcon size={20} />,
   },
 ]);
 
 /** The session's layout: the staff shell, its nav and the account menu. */
 export function SessionLayout() {
-  return <StaffSession nav={NAV} helpHref="/help" creditsHref="/credits" />;
+  return <DashboardSession nav={NAV} helpHref="/help" creditsHref="/credits" />;
 }
 
 /** When the session ends whatever the user does (D-181), in India's time. */
@@ -53,7 +53,7 @@ export function HomeView({ session }: { session: Pick<CurrentSession, 'email' | 
         <p className="text-foreground-muted">
           It ends by {sessionEnd(session.endsAt)} at the latest, and sooner if you leave {APP_NAME}{' '}
           idle. Your devices and your recovery codes are on the{' '}
-          <Link href={STAFF_AUTH_PATHS.security}>Security</Link> page.
+          <Link href={AUTH_PATHS.security}>Security</Link> page.
         </p>
       </Card>
     </div>
@@ -61,14 +61,14 @@ export function HomeView({ session }: { session: Pick<CurrentSession, 'email' | 
 }
 
 export function Home() {
-  const { session } = useStaffSession();
+  const { session } = useDashboardSession();
   return <HomeView session={session} />;
 }
 
 /** Support Desk's Help page (D-505): what each part is for, and who helps with signing in. */
 export function SupportDeskHelp() {
   return (
-    <HelpPage appName={APP_NAME} host={HOST} signInHelp={<StaffSignInHelp />}>
+    <HelpPage appName={APP_NAME} host={HOST} signInHelp={<DashboardSignInHelp />}>
       <HelpTopic title="Home">Who is signed in, and when your session ends.</HelpTopic>
       <HelpTopic title="Security">
         &quot;My devices&quot; shows where you are signed in, in every app, and signs out one of

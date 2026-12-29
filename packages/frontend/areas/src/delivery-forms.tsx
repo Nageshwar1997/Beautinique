@@ -1,4 +1,4 @@
-import { useStaffAuth } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth } from '@beautinique/frontend-auth-ui';
 import { Alert, Button, Dialog, FieldRow, IconButton } from '@beautinique/frontend-components';
 import {
   CheckboxFormField,
@@ -206,7 +206,7 @@ function PromisePreview({
   /** The setting as the form has it. */
   terms: Partial<PromiseTerms>;
 }) {
-  const { clock } = useStaffAuth();
+  const { clock } = useDashboardAuth();
   // The moment the form was opened: the preview moves with the form, not with the time.
   const [now] = useState(() => clock.now());
   const next = deliveryPromise(

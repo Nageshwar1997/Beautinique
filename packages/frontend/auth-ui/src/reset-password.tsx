@@ -1,5 +1,5 @@
 import { NO_WORD_KINDS } from '@beautinique/frontend-api-client';
-import { Alert, Button, Link } from '@beautinique/frontend-components';
+import { Alert, Link } from '@beautinique/frontend-components';
 import {
   CodeFormField,
   Form,
@@ -12,35 +12,25 @@ import {
 } from '@beautinique/frontend-forms';
 import { ChevronRightIcon, MailIcon } from '@beautinique/frontend-icons';
 import { formatTime } from '@beautinique/shared-clock';
-import { EMAIL_CODE_VALID_MINUTES } from '@beautinique/shared-contracts';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { AuthPage } from './auth-page.tsx';
-import { STAFF_AUTH_PATHS, useStaffAuth } from './config.tsx';
-import { minutesAndSeconds, useLock, useSecondsUntil, type Lock } from './countdown.ts';
+import { AUTH_PATHS, useDashboardAuth } from './config.tsx';
+import { useLock, type Lock } from './countdown.ts';
+import { ResendCode, sentCode, type SentCode } from './email-code.tsx';
 import { failureOf, withFieldHint, type Failure } from './failure.ts';
+import { FAMILY_WORDS } from './family.ts';
 import { useHandoff } from './handoff.ts';
 import { PROOF_HINTS, ProofSwitch, type ProofKind } from './proof.tsx';
 import { authenticatorCode, recoveryCode, resetEmailSchema, resetFinishSchema } from './schemas.ts';
 
-// The staff password reset (D-188, D-491, D-504 rule 7): a code by email, then that code, the new
+// The password reset (D-188, D-491, D-504 rule 7): a code by email, then that code, the new
 // password and the authenticator's code (or a recovery code). The answer to the email is the same
 // whether it has an account or not (SR-019, DS-10.3).
 
-/** A new code waits this long after the last one (D-504 rule 7). */
-export const RESEND_AFTER_MS = 60_000;
 /** The codes one reset asks for: the first and 3 resends (DS-10.3, SR-015), under the 5 an hour. */
 export const MAX_CODES = 4;
-
-interface Sent {
-  email: string;
-  challengeId: string;
-  /** How many codes this reset asked for. */
-  count: number;
-  resendAt: number;
-  expiresAt: number;
-}
 
 /** The server names the proof's field `code` or `recoveryCode`; the form has one, `proof`. */
 function asProofField(failure: Failure): Failure {
@@ -49,8 +39,8 @@ function asProofField(failure: Failure): Failure {
   return { ...failure, fieldErrors: proof === undefined ? rest : { ...rest, proof } };
 }
 
-function EmailStep({ email, onSent }: { email: string; onSent: (sent: Sent) => void }) {
-  const auth = useStaffAuth();
+function EmailStep({ email, onSent }: { email: string; onSent: (sent: SentCode) => void }) {
+  const auth = useDashboardAuth();
   const form = useZodForm(resetEmailSchema, { defaultValues: { email } });
   const { locked, labelOr, lock } = useLock();
   return (
@@ -62,14 +52,7 @@ function EmailStep({ email, onSent }: { email: string; onSent: (sent: Sent) => v
           const { challengeId } = await auth.client.passwordResetCode({
             body: { email: values.email, app: auth.app },
           });
-          const now = auth.clock.now().getTime();
-          onSent({
-            email: values.email,
-            challengeId,
-            count: 1,
-            resendAt: now + RESEND_AFTER_MS,
-            expiresAt: now + EMAIL_CODE_VALID_MINUTES * 60_000,
-          });
+          onSent(sentCode(values.email, challengeId, auth.clock));
         } catch (error) {
           const failure = failureOf(error, auth.client.passwordResetCode.route);
           lock(failure.retryAfterSeconds);
@@ -84,10 +67,10 @@ function EmailStep({ email, onSent }: { email: string; onSent: (sent: Sent) => v
       <TextFormField
         control={form.control}
         name="email"
-        label="Work email"
+        label={FAMILY_WORDS[auth.family].emailLabel}
         type="email"
         autoComplete="username"
-        placeholder="name@company.in"
+        placeholder={FAMILY_WORDS[auth.family].emailPlaceholder}
         startIcon={<MailIcon size={20} />}
       />
       <SubmitButton
@@ -119,7 +102,7 @@ function FinishForm({
 }: {
   kind: ProofKind;
   typed: Typed;
-  sent: Sent;
+  sent: SentCode;
   wait: Lock;
   onKind: (kind: ProofKind, typed: Typed) => void;
   onDone: () => void;
@@ -127,7 +110,7 @@ function FinishForm({
   /** The try had no answer: it may have changed the password. */
   onNoWord: () => void;
 }) {
-  const auth = useStaffAuth();
+  const auth = useDashboardAuth();
   // One form for each kind (its key has the kind), so its check is fixed for the form's life.
   const schema = useMemo(
     () => resetFinishSchema.extend({ proof: kind === 'code' ? authenticatorCode : recoveryCode }),
@@ -220,17 +203,12 @@ function CodeSent({
   onResent,
   onExpired,
 }: {
-  sent: Sent;
-  onResent: (sent: Sent) => void;
+  sent: SentCode;
+  onResent: (sent: SentCode) => void;
   onExpired: (message: string) => void;
 }) {
-  const auth = useStaffAuth();
+  const auth = useDashboardAuth();
   const navigate = useNavigate();
-  const waitLeft = useSecondsUntil(sent.resendAt, auth.clock);
-  const [resend, setResend] = useState<{ pending: boolean; error?: string; lockedUntil?: number }>({
-    pending: false,
-  });
-  const lockLeft = useSecondsUntil(resend.lockedUntil, auth.clock);
   const [kind, setKind] = useState<ProofKind>('code');
   const [typed, setTyped] = useState<Typed>({ emailCode: '', password: '' });
   // Of the step, not of a form: it also holds for the other kind of code.
@@ -239,7 +217,6 @@ function CodeSent({
   const noWord = useRef(false);
   // A new code is a new form: the old code no longer works.
   const formKey = `${sent.challengeId}:${kind}`;
-  const left = Math.max(waitLeft, lockLeft);
   return (
     <>
       <Alert tone="info" live>
@@ -259,7 +236,7 @@ function CodeSent({
         }}
         onDone={() => {
           auth.handOff({ email: sent.email, notice: 'reset' });
-          void navigate(STAFF_AUTH_PATHS.signIn, { replace: true });
+          void navigate(AUTH_PATHS.signIn, { replace: true });
         }}
         onNoWord={() => {
           noWord.current = true;
@@ -270,58 +247,19 @@ function CodeSent({
             return;
           }
           auth.handOff({ email: sent.email, notice: 'maybeReset' });
-          void navigate(STAFF_AUTH_PATHS.signIn, { replace: true });
+          void navigate(AUTH_PATHS.signIn, { replace: true });
         }}
       />
-      <div className="flex flex-col items-start gap-1 text-sm">
-        {sent.count >= MAX_CODES ? (
-          <p className="text-foreground-muted">You can ask for a new code again later.</p>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            isDisabled={left > 0}
-            isPending={resend.pending}
-            onPress={() => {
-              setResend({ pending: true });
-              auth.client.passwordResetCode({ body: { email: sent.email, app: auth.app } }).then(
-                ({ challengeId }) => {
-                  const now = auth.clock.now().getTime();
-                  setResend({ pending: false });
-                  setTyped({ emailCode: '', password: '' });
-                  onResent({
-                    ...sent,
-                    challengeId,
-                    count: sent.count + 1,
-                    resendAt: now + RESEND_AFTER_MS,
-                    expiresAt: now + EMAIL_CODE_VALID_MINUTES * 60_000,
-                  });
-                },
-                (error: unknown) => {
-                  const failure = failureOf(error, auth.client.passwordResetCode.route);
-                  setResend({
-                    pending: false,
-                    error: failure.message,
-                    ...(failure.retryAfterSeconds === undefined
-                      ? {}
-                      : {
-                          lockedUntil:
-                            auth.clock.now().getTime() + failure.retryAfterSeconds * 1000,
-                        }),
-                  });
-                },
-              );
-            }}
-          >
-            {left > 0 ? `Resend code in ${minutesAndSeconds(left)}` : 'Resend code'}
-          </Button>
-        )}
-        {resend.error === undefined ? null : (
-          <p role="alert" className="text-error-subtle-foreground">
-            {resend.error}
-          </p>
-        )}
-      </div>
+      <ResendCode
+        sent={sent}
+        max={MAX_CODES}
+        send={() => auth.client.passwordResetCode({ body: { email: sent.email, app: auth.app } })}
+        route={auth.client.passwordResetCode.route}
+        onResent={(next) => {
+          setTyped({ emailCode: '', password: '' });
+          onResent(next);
+        }}
+      />
     </>
   );
 }
@@ -329,7 +267,7 @@ function CodeSent({
 /** `/reset-password`: the email, then the codes and the new password, then sign-in. */
 export function ResetPasswordPage() {
   const handoff = useHandoff();
-  const [sent, setSent] = useState<Sent | null>(null);
+  const [sent, setSent] = useState<SentCode | null>(null);
   const [email, setEmail] = useState(handoff.email ?? '');
   const [expired, setExpired] = useState<string | null>(null);
   return (
@@ -338,7 +276,7 @@ export function ResetPasswordPage() {
       subtitle={sent === null ? 'Step 1 of 2: your email' : 'Step 2 of 2: the codes'}
       stepKey={sent === null ? 'email' : 'codes'}
       footer={
-        <Link href={STAFF_AUTH_PATHS.signIn} variant="standalone">
+        <Link href={AUTH_PATHS.signIn} variant="standalone">
           Back to sign in
         </Link>
       }

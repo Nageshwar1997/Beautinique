@@ -1,8 +1,8 @@
 import { AREA_ROUTES, DISTRICT_DELIVERY_ROUTES } from '@beautinique/frontend-areas';
 import {
-  STAFF_APP_ROUTES,
-  createStaffClient,
-  type StaffClientParts,
+  DASHBOARD_APP_ROUTES,
+  createDashboardClient,
+  type DashboardClientParts,
 } from '@beautinique/frontend-auth-ui';
 import { INBOX_ROUTES } from '@beautinique/frontend-inbox';
 import { STAFF_ROUTES } from '@beautinique/frontend-staff';
@@ -19,7 +19,7 @@ import { APP } from './app.ts';
  * app (D-529 rule 2).
  */
 export const SUPER_ADMIN_ROUTES = Object.freeze({
-  ...STAFF_APP_ROUTES,
+  ...DASHBOARD_APP_ROUTES,
   ...AREA_ROUTES,
   ...DISTRICT_DELIVERY_ROUTES,
   ...STAFF_ROUTES,
@@ -36,7 +36,7 @@ export const SUPER_ADMIN_ROUTES = Object.freeze({
 });
 
 /** Super Admin's API client. */
-export const createSuperAdminClient = (parts: StaffClientParts) =>
-  createStaffClient({ app: APP, routes: SUPER_ADMIN_ROUTES, ...parts });
+export const createSuperAdminClient = (parts: DashboardClientParts) =>
+  createDashboardClient({ app: APP, routes: SUPER_ADMIN_ROUTES, ...parts });
 
 export type SuperAdminClient = ReturnType<typeof createSuperAdminClient>;

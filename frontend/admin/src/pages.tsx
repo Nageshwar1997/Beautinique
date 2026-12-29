@@ -1,6 +1,6 @@
 import { HelpPage, HelpTopic, type ShellNavItem } from '@beautinique/frontend-app-shell';
 import { Choose } from '@beautinique/frontend-areas';
-import { STAFF_AUTH_PATHS, StaffSession, StaffSignInHelp } from '@beautinique/frontend-auth-ui';
+import { AUTH_PATHS, DashboardSession, DashboardSignInHelp } from '@beautinique/frontend-auth-ui';
 import { MailIcon, MapPointIcon, SecurityIcon } from '@beautinique/frontend-icons';
 import { INBOX_PATH, INBOX_PERMISSION, OwnInbox, OwnInboxBell } from '@beautinique/frontend-inbox';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
@@ -30,7 +30,7 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
   {
     id: 'security',
     label: 'Security',
-    href: STAFF_AUTH_PATHS.security,
+    href: AUTH_PATHS.security,
     icon: <SecurityIcon size={20} />,
   },
 ]);
@@ -41,7 +41,7 @@ const ASK_WHO = 'the person who invited you';
 /** The session's layout: the staff shell, its nav, the Inbox's bell and the account menu. */
 export function SessionLayout() {
   return (
-    <StaffSession
+    <DashboardSession
       nav={NAV}
       helpHref="/help"
       creditsHref="/credits"
@@ -66,7 +66,7 @@ export function Inbox() {
 /** Admin's Help page (D-505): what each part is for, and who helps with signing in. */
 export function AdminHelp() {
   return (
-    <HelpPage appName={APP_NAME} host={HOST} signInHelp={<StaffSignInHelp />}>
+    <HelpPage appName={APP_NAME} host={HOST} signInHelp={<DashboardSignInHelp />}>
       <HelpTopic title="Sub-district">
         Its hub, its staff and its switch: it turns on once the hub, the staff and every pincode are
         in place, and goes live when its district and its state are on too. Turned off, it is

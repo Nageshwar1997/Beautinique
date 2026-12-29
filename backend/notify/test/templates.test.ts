@@ -212,6 +212,42 @@ describe('the account’s security email (SR-028, D-489 rule 6)', () => {
     }
   });
 
+  test.each([
+    ['authenticatorAdded', 'If this was not you, tell Beautinique at once.'],
+    ['authenticatorReset', 'Set up a new one with the setup token Beautinique gives you.'],
+    ['passwordReset', 'If this was not you, tell Beautinique at once.'],
+  ] as const)('%s in Seller: Beautinique helps, no owner (D-551)', (kind, act) => {
+    const email = securityEmailTemplate.render({
+      kind,
+      app: 'seller',
+      at,
+      browser: 'Chrome on Android',
+    });
+    for (const part of [email.text, email.html]) {
+      expect(part).toContain(act);
+      expect(part).not.toMatch(/owner/i);
+      expect(part).not.toMatch(LINKISH);
+    }
+  });
+
+  test('accountExists: a sign-up with an email that has an account says so, and what to do (D-551 rule 2)', () => {
+    const email = securityEmailTemplate.render({
+      kind: 'accountExists',
+      app: 'seller',
+      at,
+      browser: 'Chrome on Android',
+    });
+    expect(email.subject).toBe('You already have a Seller account');
+    for (const part of [email.subject, email.text, email.html]) expect(part).not.toMatch(LINKISH);
+    for (const part of [email.text, email.html]) {
+      expect(part).toContain('nothing was made or changed');
+      expect(part).toContain('sign in with your password');
+      expect(part).toContain('If it was not you, there is nothing to do.');
+      expect(part).toContain('Chrome on Android');
+      expect(part).not.toMatch(/\b\d{6}\b/);
+    }
+  });
+
   test('it is queued on its own template; its values are the kind, app, time and browser only', () => {
     const queued = QUEUED_TEMPLATES.get('security@1');
     expect(queued?.template).toBe(securityEmailTemplate);

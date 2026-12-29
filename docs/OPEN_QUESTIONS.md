@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.145 (2026-12-29). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.148 (2026-12-29). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -11194,6 +11194,145 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi.
 - **Owner ka jawab (2026-12-29):** **(a)**: isi PR me, apne alag commit me. Record: [DECISIONS.md](DECISIONS.md) D-550.
 
+### Q-596. Charan 4 (Sellers) ke andar subtasks ka kram kya ho?
+
+- **Status:** `Tay`. Topic: B16, [PROJECT_PLAN.md](PROJECT_PLAN.md) §5, D-446, D-545, D-550. Group G80.
+- **Sawal:** charan 4 ke 11 subtasks (kul 25 points) kis kram se banein, aur PR kaise bantein? Har PR ke baad release aur live jaanch, charan 3 jaisa.
+- **Kyun zaroori:** kram teen jagah dependency se bandha hai: (1) onboarding ko pehle Seller app aur seller ka account chahiye; (2) manzoori, seller ka staff aur din ka saar tabhi jaanche ja sakte hain jab koi seller onboarding bhej chuka ho; (3) policies aur agreement ka badlav ek account kare aur doosra manzoor kare ([ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 6), aur wo doosra account (Nodal Officer) kisi jagah se bandha nahi, to uska invite poore desh wale grant ke baad hi ja sakta hai (`18` ST-4). Isliye `20` ST-8 onboarding se pehle nahi ho sakta; onboarding ko sirf agreement ka pehla version chahiye, jo catalog ke release ke saath data me aa sakta hai.
+- **Vikalp:**
+  - **(a) Paanch PR, app pehle:**
+    1. **Seller ka account aur app** (lagbhag 7 points): `08` ST-7 ka sign-up aur sign-in wala hissa (sign-up ke codes ki seema aur kill switch ke saath, D-187, D-521), `03` ST-17, `03` ST-20 aur `17` ST-1.
+    2. **Catalog aur onboarding** (8 points): `11` ST-1 (nayi service, agreement ka pehla version data me) aur `17` ST-2. Saath me private files ki do bachi tayyari, kyunki KYC pehla private maqsad hai: memory ka pehra aur storage ki list sirf keys ([tasks/06-media/TASK.md](tasks/06-media/TASK.md) §3.4 niyam 4 aur §4 niyam 5).
+    3. **Manzoori** (5 points): `18` ST-4 (poore desh wala grant aur invite, Seller Ops, appeal) aur `11` ST-2. Isse pehle Admin aur Master ki pehli load me jagah banani hogi (343.9 aur 346.0 kB, budget 350; D-506).
+    4. **Seller ka staff** (lagbhag 3 points): `08` ST-7 ka bacha hissa aur `17` ST-3.
+    5. **Din ka saar aur agreement ke versions** (2 points): `07` ST-6 aur `20` ST-8.
+  - **(b) Chhe PR:** (a) jaisa, par doosra PR do me: pehle sirf `11` ST-1 (service live), phir `17` ST-2.
+  - **(c) Catalog pehle:** pehla PR `11` ST-1, phir Seller app aur onboarding, baaki (a) jaisa.
+- **Salah:** **(a)**. Har release ke baad owner ke paas asli app me karke dekhne layak kuch hota hai, aur pehle PR ko koi naya database nahi chahiye.
+- **Trade-off:**
+  - (a) ka doosra PR sabse bada hai, aur usi me nayi service live pe pehli baar chalti hai. Charan ka aakhri version wala screen ant me aata hai: tab tak agreement ka sirf pehla version chalta hai.
+  - (b) me nayi service ki dikkat (memory, database) akele pakdi jaati hai. Par us release me dekhne ko koi screen nahi, uske routes ko koi app nahi bulata, aur ek backup, release aur live jaanch zyada.
+  - (c) me sabse jokhim wala hissa pehle. Par (b) wali dikkat ke saath, sellers ka haq aur permission bina seller account ke sirf tests me jaanchi jaati hai.
+- **R1 ya baad me:** R1, abhi (charan 4).
+- **Owner ka jawab (2026-12-29):** **(a)**: paanch PR, app pehle: account aur app; catalog aur onboarding; manzoori; seller ka staff; din ka saar aur agreement ke versions. Record: [DECISIONS.md](DECISIONS.md) D-551.
+
+### Q-597. Seller ka sign-up kis kram se ho, aur account kab bane?
+
+- **Status:** `Tay`. Topic: B2 aur B14, D-133, D-184, D-187, SR-015, SR-018 se SR-020, [FLOWS.md](FLOWS.md) FL-15. Group G80.
+- **Sawal:** sign-up karne wala Account Owner hota hai, to uspe authenticator zaroori hai (D-184). Email ka code, password aur authenticator ek hi baar me ho, ya account pehle bane aur authenticator baad me?
+- **Kyun zaroori:** ye pehla flow hai jisme account khud banta hai, invite se nahi. Isi se tay hoga ki adhoora account system me ho sakta hai ya nahi, aur code maangne pe registered email ka pata chalta hai ya nahi.
+- **Vikalp:**
+  - **(a) Ek hi baar me, invite jaisa:** naam aur email → us email pe 6 ank ka code (10 minute, 5 koshish, usi browser me) → password aur authenticator ka QR aur pehla code → recovery codes. Account aakhri kadam pe hi banta hai. Jis email ka seller account pehle se hai, screen pe wahi jawab, aur us email pe code ki jagah "You already have a Seller account" (sign-in aur reset ka raasta).
+  - **(b) Account pehle, authenticator baad me:** email ka code aur password se account aur sign-in; authenticator onboarding bhejne se pehle zaroori.
+  - **(c) Pehle poora form, code aakhir me:** naam, email, password aur authenticator, phir email ka code.
+- **Salah:** **(a)**. Staff ke invite me yahi kram live chal raha hai, aur bina authenticator wala Account Owner kabhi hota hi nahi.
+- **Trade-off:**
+  - (a) me pehli baar me hi phone pe authenticator app chahiye; beech me chhoda to sign-up shuru se. Sign-up ke codes ek inbox pe din me 3 (misaal, SR-092) hain, aur `+` wale saare email ek hi inbox gine jaate hain: ek din me 3 se zyada test sellers nahi banenge jab tak setting na badle.
+  - (b) me pehla kadam halka. Par bina doosre factor ka account ban jaata hai, aur sign-in ko do tarah ke raaste chahiye, jinke tests bhi do guna.
+  - (c) me email galat ho to saari mehnat ke baad pata chalta hai, aur kisi doosre ke email pe form bharna mumkin hai.
+- **R1 ya baad me:** R1, abhi (`08` ST-7, `03` ST-17).
+- **Owner ka jawab (2026-12-29):** **(a)**: ek hi baar me, invite jaisa: email ka code, phir password aur authenticator, phir recovery codes; account aakhri kadam pe bane. Record: [DECISIONS.md](DECISIONS.md) D-551.
+
+### Q-598. Manzoori se pehle seller ke account ke paas kya haq ho?
+
+- **Status:** `Tay`. Topic: B2, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 4, [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §3.7 niyam 1, SR-024, SR-034. Group G80.
+- **Sawal:** Account Owner ka role `catalog.seller.statusChanged` se milta hai, yaani staff ki manzoori ke baad. Us se pehle bhi use sign in karna, apna account sambhalna aur onboarding bharna hai. Ye haq kahan se aaye?
+- **Kyun zaroori:** sign-in abhi us account ko rokta hai jiska is app me koi role nahi ("This account has no role in this app."). Bina is faisle ke naya seller sign-up ke baad andar hi nahi aa sakta.
+- **Vikalp:**
+  - **(a) Apne haq parivaar se, customer jaisa (D-541):** seller parivaar ke har account ke paas sirf apni cheezon ke haq (`self`): session, "My devices", authenticator, aur onboarding aane pe apni application. Manzoori pe Account Owner ka role us seller ke scope (`seller`) ke saath judta hai.
+  - **(b) Sign-up pe hi Account Owner ka role:** sign-up ke saath catalog me khaali seller banta hai aur role uske scope pe milta hai; seller "draft" se shuru.
+- **Salah:** **(a)**. Manzoori se pehle seller ka koi haq hota hi nahi, to kahin ek jaanch chhoot jaaye tab bhi bina manzoori wala seller kuch bech ya badal nahi sakta.
+- **Trade-off:**
+  - (a) me onboarding ki application account ki cheez hai aur manzoor seller ka data seller ki: catalog me do tarah ki permission. Manzoori ke baad role event se aata hai, to kuch second ki deri ho sakti hai.
+  - (b) me shuru se ek hi role. Par sign-up do services pe tik jaata hai (catalog band to sign-up band), aur har seller permission pe "manzoor hai ya nahi" alag se jaanchna padta hai.
+- **R1 ya baad me:** R1, abhi (`08` ST-7).
+- **Owner ka jawab (2026-12-29):** **(a)**: sirf apni cheezon ke haq (`self`), customer jaisa; Account Owner ka role manzoori pe. Record: [DECISIONS.md](DECISIONS.md) D-551.
+
+### Q-599. Seller ke sign-up pe umar aur data ki ijazat kaise lein?
+
+- **Status:** `Tay`. Topic: B14 aur legal, D-150, D-255, [COMPLIANCE.md](COMPLIANCE.md) CL-089 aur CL-128. Group G80.
+- **Sawal:** CL-089 kehta hai consent se pehle alag notice, sellers ke liye bhi; CL-128 kehta hai agreement karne wale baalig hon. Par legal pages charan 5 me bante hain (`16` ST-5) aur consent ka record charan 7 me (`08` ST-8). Seller ke sign-up pe abhi kya ho?
+- **Kyun zaroori:** sign-up pe naam aur email liya jaata hai. Notice aur uska record baad me jodne pe pehle bane accounts ke paas koi record nahi hoga.
+- **Vikalp:**
+  - **(a) Sign-up pe hi, chhota aur poora:** do khaali tick: "I am 18 or older" aur seller ka apna Data notice (kaunsa data, kis kaam ka, kitne din, haq aur shikayat ka raasta), jo Seller app me hi ek page pe khulta hai, version aur DUMMY badge ke saath. Identity me `consents` ka record: notice ka version, samay aur raasta, sirf judne wala. Marketing ka tick nahi: sellers ko marketing bhejne ka abhi koi kaam nahi.
+  - **(b) Onboarding me, agreement ke saath:** sign-up pe sirf form; umar, notice aur agreement teeno onboarding me.
+  - **(c) Sirf sandesh:** form ke neeche "By signing up you agree ..." wali line, bina tick aur bina record.
+- **Salah:** **(a)**. Notice data lene se pehle dikhta hai, aur `consents` ka yahi record charan 7 me customer ke sign-up me bhi kaam aata hai.
+- **Trade-off:**
+  - (a) me pehle PR me ek notice likhna aur ek collection zyada. Notice Claude ka draft hoga, kisi licensed lawyer ka jaancha nahi; text badla to naya version.
+  - (b) me sign-up chhota. Par naam aur email notice se pehle le liye jaate hain, jo CL-089 ke khilaaf hai.
+  - (c) sabse chhota. Par saboot nahi bachta ki kisne kaunsa version maana, aur CL-089 aur CL-128 dono adhoore.
+- **R1 ya baad me:** R1, abhi (`08` ST-7, `17` ST-1).
+- **Owner ka jawab (2026-12-29):** **(a)**: sign-up pe do khaali tick (18+ aur seller ka apna Data notice), version ke saath `consents` me record. Record: [DECISIONS.md](DECISIONS.md) D-551.
+
+### Q-600. Account Owner ka authenticator aur recovery codes dono kho jaayein to reset kaun kare?
+
+- **Status:** `Tay`. Topic: B14, D-200, D-184, SR-022. Group G80.
+- **Sawal:** D-200 sirf staff ka raasta batata hai: pehle recovery codes, phir Master ka reset. Seller ke Account Owner ke liye kya raasta ho, aur Master me uska button kab bane?
+- **Kyun zaroori:** ek brand ka ek hi seller hota hai (D-075). Account band ho jaaye to seller naye email se wahi brand dobara nahi la sakta.
+- **Vikalp:**
+  - **(a) Staff jaisa, abhi:** pehle recovery codes, phir Master ka reset (dobara code, audit, saare sessions band, user ko email). Button isi PR me: Master ke Staff page pe "Sellers" ka hissa, email se dhoondhne ke saath.
+  - **(b) Staff jaisa, button baad me:** niyam wahi, par server ka raasta aur button Seller Ops ki manzoori wale PR me. Tab tak sirf recovery codes.
+  - **(c) Seller khud:** email ke code se reset, 72 ghante ruk ke aur har device pe khabar ke saath.
+- **Salah:** **(a)**. Raasta aur uske tests pehle se bane hain, sirf seller parivaar ke liye kholna hai; sign-up live hote hi seller ke phone khone ka jawab bhi ho.
+- **Trade-off:**
+  - (a) me Master ek aur kaam apne paas rakhta hai, aur Master app is PR me badalti hai. Pehchaan pakki karna (reset maangne wala wahi hai) insaan ka kaam rehta hai.
+  - (b) me pehla PR chhota. Par beech ki releases me phone khone pe koi raasta nahi, sirf naya account.
+  - (c) me kisi staff ki zaroorat nahi. Par inbox chori ho to 72 ghante baad payout wala account bhi chala jaata hai; D-200 ne isi wajah se email wala raasta chhoda tha.
+- **R1 ya baad me:** R1, abhi (`08` ST-7).
+- **Owner ka jawab (2026-12-29):** **(a)**: staff jaisa: pehle recovery codes, phir Master ka reset; button isi PR me, Master ke Staff page pe "Sellers" ke hisse me. Record: [DECISIONS.md](DECISIONS.md) D-551.
+
+### Q-601. Seller app ka pehla page, sidebar aur ghanti shuru me kya ho?
+
+- **Status:** `Tay`. Topic: B2 (apps), [DESIGN.md](DESIGN.md) DS-5.5, D-532, D-549, D-550. Group G80.
+- **Sawal:** DS-5.5 kehta hai ki Home pe "kya karna baaki" ki checklist ho. Pehle PR me onboarding nahi hai, to Home pe kya dikhe?
+- **Kyun zaroori:** pehla PR release hoke live jaayega. Khaali page ya aisa button jo kahin nahi le jaata, dono asli seller ko galat baat batate hain.
+- **Vikalp:**
+  - **(a) Chhota Home, Support Desk jaisa:** kis email se sign in, session kab tak, Security ki link. Sidebar me Home aur Security; Help aur Credits account ke menu me. Checklist onboarding ke saath aati hai, aur ghanti aur Inbox pehli khabar ke saath.
+  - **(b) Checklist abhi se:** "Create your account" aur "Set up your authenticator" ho chuke, aur onboarding ke kadam band, "Not open yet" ke saath.
+  - **(c) App live na ho** jab tak onboarding na bane; pehla PR sirf `prerelease` me ruke.
+- **Salah:** **(a)**. App me sirf wahi dikhe jo sach me chalta hai; staff apps me yahi tareeka hai.
+- **Trade-off:**
+  - (a) me agli release tak app khaali sa lagta hai.
+  - (b) me aage ka raasta dikhta hai. Par band kadam ek vaada hai, aur onboarding ka roop tay hone pe checklist dobara banani padti hai.
+  - (c) me koi adhoora app nahi dikhta. Par sign-up, cookies aur Vercel ki live jaanch bade onboarding PR ke saath milke hoti hai.
+- **R1 ya baad me:** R1, abhi (`17` ST-1).
+- **Owner ka jawab (2026-12-29):** **(a)**: Support Desk jaisa chhota Home; checklist onboarding ke saath, ghanti aur Inbox pehli khabar ke saath. Record: [DECISIONS.md](DECISIONS.md) D-551.
+
+### Q-602. Staff apps ka saajha sign-in aur start ka code Seller ke liye bhi khola jaaye?
+
+- **Status:** `Tay`. Topic: B2 (apps) aur B15 (technical), D-550 niyam 4, D-506, [RULES.md](RULES.md) CR-25. Group G80.
+- **Sawal:** `frontend-auth-ui` ka code (app ka start, routes, session, sign-in, setup, reset, Security) aur `frontend-app-shell` ka dhaancha (sidebar aur top bar) sirf staff apps ke type se bandhe hain. Seller ko lagbhag yahi sab chahiye, bas sign-up, apna session (7 din aage) aur partner ka motion alag. Isi code ko dono ke liye kholein, ya Seller ka alag likhein?
+- **Kyun zaroori:** saajha code badla to Master, Super Admin, Admin aur Support Desk ki bundles bhi badalti hain, aur Master ki pehli load me sirf 4 kB jagah hai (346.0 / 350).
+- **Vikalp:**
+  - **(a) Ek hi code, app parivaar ke hisaab se:** saajha start, routes, session aur dhaancha parivaar (staff ya partner) le; sign-up sirf partner me aur apne alag chunk me. Staff apps ke apne files nahi badalte. Ye kaam apne alag commit me, Seller app se pehle.
+  - **(b) Sirf forms saajhe:** sign-in, setup aur reset ke forms saajhe; start, routes, session aur layout Seller ke liye alag.
+  - **(c) Staff ke code ki copy** Seller app me.
+- **Salah:** **(a)**. Suraksha ka code (session khatam hona, sign-out, doosre tab) ek hi jagah rehta hai, aur aage Delivery app aur Creator app bhi isi pe bante hain.
+- **Trade-off:**
+  - (a) me release ke baad chaaron staff apps ka sign-in dobara jaanchna padega. Pehli load `npm run apps:budget` se naapi jayegi; kisi staff app ka number 350 kB ke paar jaaye to rukunga aur bataunga.
+  - (b) me staff apps kam hilte hain. Par session aur sign-out ka code do jagah, aur ek me theek ki hui galti doosre me reh sakti hai.
+  - (c) sabse tez shuru. Par copy, jo D-550 niyam 4 ke khilaaf hai.
+- **R1 ya baad me:** R1, abhi (`03` ST-17 aur ST-20).
+- **Owner ka jawab (2026-12-29):** **(a)**: ek hi code, app parivaar ke hisaab se; sign-up sirf partner me aur apne alag chunk me; apne alag commit me, Seller app se pehle. Record: [DECISIONS.md](DECISIONS.md) D-551.
+
+### Q-603. Seller ka account band karne ka kaam kab bane?
+
+- **Status:** `Tay`. Topic: B14 aur legal, D-250, D-255, D-551, [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §10 ST-10, [COMPLIANCE.md](COMPLIANCE.md) §14.2. Group G81.
+- **Sawal:** Seller ka Data notice kehta hai ki sampark pe likhne se account band hota hai, app se hat jaata hai, aur ek encrypted copy 180 din band rehti hai. Ye karne ka koi raasta (button, Master ka kaam ya laptop ka command) abhi nahi hai; account delete `08` ST-10 me hai, jo charan 7 (Customer) me aata hai. Tab tak kya karein?
+- **Kyun zaroori:** Seller app live hote hi koi apni ijazat wapas maang sakta hai, aur notice me jawab 90 din ka likha hai. PR #260 ke review me mila.
+- **Vikalp:**
+  - **(a) Kaam charan 7 me hi, tab tak allowlist me sirf owner ke apne emails:** Seller app me koi aur tester ST-10 se pehle nahi.
+  - **(b) Charan 4 me hi laptop ka ek command:** owner chalaye, account aur uska data hataye, aur band copy banaye. Charan 7 ka button isi pe bane.
+  - **(c) Is PR ke release se pehle** wahi command.
+- **Salah:** **(b)**, chauthe PR me (`08` ST-7 ka bacha hissa). Tab tak (a) wala niyam.
+- **Trade-off:**
+  - (a) me abhi koi kaam nahi, par charan 7 tak kisi asli tester ko Seller app nahi de sakte.
+  - (b) me charan 4 thoda bada hota hai, par notice ka waada pehle asli seller se pehle poora ho sakta hai, aur ST-10 utna chhota.
+  - (c) sabse surakshit, par pehla release rukta hai jabki uske saare account owner ke apne honge.
+- **R1 ya baad me:** R1.
+- **Owner ka jawab (2026-12-29):** **(b)**: laptop ka command charan 4 ke chauthe PR me, charan 7 ka button usi pe; tab tak Seller app ke liye allowlist me sirf owner ke apne emails. Record: [DECISIONS.md](DECISIONS.md) D-551 niyam 8.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -11220,4 +11359,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.134 se v1.8.139 | 2026-12-26               | Charan 3 ke sawal Q-568 (subtasks ka kram), Q-569 (Master kise seedha appoint kare), Q-570 (ek jagah pe kitne log), Q-571 (grant ka samay), Q-572 (kaunsa account kis app me) aur Q-573 (staff ka naam), group G75, `Tay` (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | v1.8.140 | 2026-12-27 | Sub-roles ke sawal Q-574 (dhaancha), Q-575 (kaun de), Q-576 (kis account ko), Q-577 (badle ya hate to) aur Q-578 (apne account ke paanch kaam), group G76, `Tay` (D-546). |
 | v1.8.141 se v1.8.143 | 2026-12-28 | State Admin aur Super Admin ki appointments ke sawal Q-579 (allowlist), Q-580 (list me kaun), Q-581 (escalations), Q-582 (authenticator reset) aur Q-583 (screen kahan), group G77, `Tay` (D-547). `18` ST-3 aur `19` ST-6 ke sawal Q-584 (khabar kab nikle), Q-585 (kitni baar), Q-586 (kise), Q-587 (sub-role), Q-588 (browser push), Q-589 (chhupi jaankari ka kaunsa hissa) aur Q-590 (chhoti UI baatein), group G78, `Tay` (D-549). |
-| v1.8.144 se v1.8.145 | 2026-12-29 | `21` ST-1 ke sawal Q-591 (Support Desk me abhi kaun sign in kare), Q-592 (pehla page aur sidebar), Q-593 (Inbox aur ghanti kab), Q-594 (staff apps ka dohraya code) aur Q-595 (D-549 ke do bache kaam), group G79, `Tay` (D-550). |
+| v1.8.144 se v1.8.148 | 2026-12-29 | `21` ST-1 ke sawal Q-591 (Support Desk me abhi kaun sign in kare), Q-592 (pehla page aur sidebar), Q-593 (Inbox aur ghanti kab), Q-594 (staff apps ka dohraya code) aur Q-595 (D-549 ke do bache kaam), group G79, `Tay` (D-550). Charan 4 ka kram Q-596, aur uske pehle PR ke sawal Q-597 (sign-up ka kram), Q-598 (manzoori se pehle ke haq), Q-599 (umar aur notice), Q-600 (authenticator reset), Q-601 (pehla page) aur Q-602 (saajha code), group G80, `Tay` (D-551). Q-603 (seller ka account band karna), group G81, `Tay` (D-551 niyam 8). |

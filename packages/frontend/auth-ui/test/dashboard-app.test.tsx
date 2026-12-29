@@ -9,7 +9,7 @@ import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import { systemClock } from '@beautinique/shared-clock';
-import { logsRoutes } from '@beautinique/shared-contracts';
+import { logsRoutes, type PasswordApp } from '@beautinique/shared-contracts';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { createContext, useContext, type ReactNode } from 'react';
@@ -17,21 +17,22 @@ import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-rout
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  STAFF_APP_ROUTES,
-  STAFF_AUTH_PATHS,
-  STAFF_AUTH_ROUTES,
-  STAFF_REFRESH_ROUTE,
-  StaffSession,
-  StaffSignInHelp,
+  DASHBOARD_APP_ROUTES,
+  AUTH_PATHS,
+  DASHBOARD_AUTH_ROUTES,
+  DASHBOARD_REFRESH_ROUTE,
+  DashboardAuthProvider,
+  DashboardSession,
+  DashboardSignInHelp,
   createSessionEvents,
-  createStaffClient,
-  staffAppRoutes,
-  startStaffApp,
-  type StaffAppClient,
-  type StaffAppParts,
-  type StaffClientParts,
+  createDashboardClient,
+  dashboardAppRoutes,
+  startDashboardApp,
+  type DashboardAppClient,
+  type DashboardAppParts,
+  type DashboardClientParts,
 } from '../src/index.ts';
-import { apiError, fails, fakeClockAt, sessionOf } from './harness.tsx';
+import { apiError, fails, fakeClient, fakeClockAt, sessionOf } from './harness.tsx';
 
 // D-505, D-550: what every staff app shares around its own pages: its client, the frame of its
 // routes, the sign-in part of its Help, and its start.
@@ -50,7 +51,7 @@ afterAll(() => {
 
 const clock = fakeClockAt();
 
-describe('createStaffClient (CR-27, D-477)', () => {
+describe('createDashboardClient (CR-27, D-477)', () => {
   const made = vi.mocked(apiClient.createApiClient);
   beforeEach(() => {
     made.mockClear();
@@ -59,19 +60,19 @@ describe('createStaffClient (CR-27, D-477)', () => {
   it("has the app's routes, the one refresh, and tells the session's and the shell's stores", () => {
     const sessionEvents = createSessionEvents();
     const shellEvents = createShellEvents();
-    const routes = { ...STAFF_APP_ROUTES, clientErrors: logsRoutes.clientErrors };
-    const client = createStaffClient({
+    const routes = { ...DASHBOARD_APP_ROUTES, clientErrors: logsRoutes.clientErrors };
+    const client = createDashboardClient({
       app: 'admin',
       routes,
       appVersion: '1.2.3',
       sessionEvents,
       shellEvents,
     });
-    expect(client.signInPassword.route).toBe(STAFF_AUTH_ROUTES.signInPassword);
+    expect(client.signInPassword.route).toBe(DASHBOARD_AUTH_ROUTES.signInPassword);
     expect(serverClockOf(client)).toBeDefined();
     const config = made.mock.calls[0]?.[0];
     expect(config).toMatchObject({ app: 'admin', appVersion: '1.2.3', routes });
-    expect(config?.refreshRoute).toBe(STAFF_REFRESH_ROUTE);
+    expect(config?.refreshRoute).toBe(DASHBOARD_REFRESH_ROUTE);
     // On the app's own origin (D-480).
     expect(config).not.toHaveProperty('baseUrl');
 
@@ -89,9 +90,9 @@ describe('createStaffClient (CR-27, D-477)', () => {
 
   it('takes another origin for the tests that need one', () => {
     const sessionEvents = createSessionEvents();
-    createStaffClient({
+    createDashboardClient({
       app: 'admin',
-      routes: STAFF_APP_ROUTES,
+      routes: DASHBOARD_APP_ROUTES,
       appVersion: '1.2.3',
       sessionEvents,
       shellEvents: createShellEvents(),
@@ -109,7 +110,7 @@ const reporter: ErrorReporter = {
   install: vi.fn(() => () => undefined),
 };
 
-const parts = (): StaffAppParts => ({
+const parts = (): DashboardAppParts => ({
   wakeUrl: 'https://bq.example/wake',
   shellEvents: createShellEvents(),
   reporter,
@@ -118,7 +119,7 @@ const parts = (): StaffAppParts => ({
 });
 
 const Layout = () => (
-  <StaffSession
+  <DashboardSession
     nav={[{ id: 'home', label: 'Home', href: '/' }]}
     helpHref="/help"
     creditsHref="/credits"
@@ -126,8 +127,8 @@ const Layout = () => (
 );
 const HelpOfApp = () => <h1>Help</h1>;
 
-const routesOf = (from: StaffAppParts) =>
-  staffAppRoutes({
+const routesOf = (from: DashboardAppParts) =>
+  dashboardAppRoutes({
     ...from,
     appName: 'Admin',
     layout: () => Promise.resolve(Layout),
@@ -135,7 +136,7 @@ const routesOf = (from: StaffAppParts) =>
     pages: [{ index: true, handle: { title: 'Home' }, element: <h1>Welcome</h1> }],
   });
 
-describe('staffAppRoutes, the frame of every staff app (D-505)', () => {
+describe('dashboardAppRoutes, the frame of every staff app (D-505)', () => {
   const inside = (all: RouteObject[]) => all[0]?.children?.[0]?.children ?? [];
   const sessionRoute = (all: RouteObject[]) =>
     inside(all).find((route) => route.path === undefined && route.lazy !== undefined);
@@ -149,14 +150,14 @@ describe('staffAppRoutes, the frame of every staff app (D-505)', () => {
       inside(all)
         .filter((route) => route !== session)
         .map((route) => route.path),
-    ).toEqual([STAFF_AUTH_PATHS.signIn, STAFF_AUTH_PATHS.setup, STAFF_AUTH_PATHS.resetPassword]);
+    ).toEqual([AUTH_PATHS.signIn, AUTH_PATHS.setup, AUTH_PATHS.resetPassword]);
     expect(await componentOf(session)).toBe(Layout);
     const pages = session?.children?.[0]?.children ?? [];
     expect(
       pages.map((page) => [page.path, (page.handle as ShellRouteHandle | undefined)?.title]),
     ).toEqual([
       [undefined, 'Home'],
-      [STAFF_AUTH_PATHS.security, 'Security'],
+      [AUTH_PATHS.security, 'Security'],
       ['help', 'Help'],
       ['credits', 'Credits'],
       ['*', 'Not found'],
@@ -190,9 +191,25 @@ describe('staffAppRoutes, the frame of every staff app (D-505)', () => {
   });
 });
 
-describe("StaffSignInHelp, Help's part on signing in (D-505)", () => {
+describe("DashboardSignInHelp, Help's part on signing in (D-505)", () => {
+  const helpIn = (app: PasswordApp, help: ReactNode) =>
+    renderUi(
+      <DashboardAuthProvider
+        config={{
+          app,
+          appName: 'Test',
+          host: 'test.example',
+          client: fakeClient().client,
+          events: createSessionEvents(),
+          toasts: createToastQueue(),
+        }}
+      >
+        {help}
+      </DashboardAuthProvider>,
+    );
+
   it('the way back in, and the Master for who lost both', () => {
-    renderUi(<StaffSignInHelp />);
+    helpIn('admin', <DashboardSignInHelp />);
     expect(screen.getByText(/^Authenticator not with you\?/)).toBeInTheDocument();
     expect(screen.getByText(/^Forgot your password\?/)).toBeInTheDocument();
     expect(
@@ -202,8 +219,17 @@ describe("StaffSignInHelp, Help's part on signing in (D-505)", () => {
     ).toBeInTheDocument();
   });
 
+  it('D-551: a seller asks Beautinique, and is told of no Master', () => {
+    helpIn('seller', <DashboardSignInHelp />);
+    expect(screen.getByText(/Ask Beautinique to reset your authenticator/)).toBeInTheDocument();
+    expect(screen.queryByText(/Master/)).not.toBeInTheDocument();
+  });
+
   it("an app with another way says its own, in place of the Master's", () => {
-    renderUi(<StaffSignInHelp>Only the break-glass command helps.</StaffSignInHelp>);
+    helpIn(
+      'master',
+      <DashboardSignInHelp>Only the break-glass command helps.</DashboardSignInHelp>,
+    );
     expect(
       screen.getByText(
         'Lost the authenticator and the codes both? Only the break-glass command helps.',
@@ -213,7 +239,7 @@ describe("StaffSignInHelp, Help's part on signing in (D-505)", () => {
   });
 });
 
-describe('startStaffApp (D-505, SR-089, SR-099)', () => {
+describe('startDashboardApp (D-505, SR-089, SR-099)', () => {
   const stops: (() => void)[] = [];
   const wakes: string[] = [];
 
@@ -239,14 +265,14 @@ describe('startStaffApp (D-505, SR-089, SR-099)', () => {
 
   const AppContext = createContext<unknown>('no client');
   /** What the app's own Provider gives its pages: here, the client it was given. */
-  const Provider = ({ client, children }: { client: StaffAppClient; children: ReactNode }) => (
+  const Provider = ({ client, children }: { client: DashboardAppClient; children: ReactNode }) => (
     <AppContext value={client}>{children}</AppContext>
   );
 
   interface Started {
-    fake: ReturnType<typeof fakeApiClient<typeof STAFF_APP_ROUTES>>;
-    client: StaffAppClient;
-    given: { client?: StaffClientParts; routes?: StaffAppParts; page?: unknown };
+    fake: ReturnType<typeof fakeApiClient<typeof DASHBOARD_APP_ROUTES>>;
+    client: DashboardAppClient;
+    given: { client?: DashboardClientParts; routes?: DashboardAppParts; page?: unknown };
   }
 
   function start(
@@ -258,11 +284,11 @@ describe('startStaffApp (D-505, SR-089, SR-099)', () => {
       root.id = 'root';
       document.body.append(root);
     }
-    const fake = fakeApiClient(STAFF_APP_ROUTES, {
+    const fake = fakeApiClient(DASHBOARD_APP_ROUTES, {
       clientErrors: () => Promise.resolve(undefined),
       ...replies,
     });
-    const client = fake.client as StaffAppClient;
+    const client = fake.client as DashboardAppClient;
     const given: Started['given'] = {};
     const Home = () => {
       given.page = useContext(AppContext);
@@ -273,7 +299,7 @@ describe('startStaffApp (D-505, SR-089, SR-099)', () => {
     };
     act(() => {
       stops.push(
-        startStaffApp({
+        startDashboardApp({
           app: 'admin',
           appName: 'Admin',
           host: 'beautinique-admin.vercel.app',
@@ -286,7 +312,7 @@ describe('startStaffApp (D-505, SR-089, SR-099)', () => {
           },
           routes: (from) => {
             given.routes = from;
-            return staffAppRoutes({
+            return dashboardAppRoutes({
               ...from,
               appName: 'Admin',
               layout: () => Promise.resolve(Layout),

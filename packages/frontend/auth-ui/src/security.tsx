@@ -11,18 +11,18 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { useStaffAuth } from './config.tsx';
+import { useDashboardAuth } from './config.tsx';
 import { useLock } from './countdown.ts';
 import { failureOf, withFieldHint } from './failure.ts';
 import { MyDevices } from './my-devices.tsx';
 import { PROOF_HINTS } from './proof.tsx';
 import { RecoveryCodesView } from './recovery-codes.tsx';
 import { codeStepSchema } from './schemas.ts';
-import { useStaffSession } from './session.tsx';
+import { useDashboardSession } from './session.tsx';
 
 function NewRecoveryCodes() {
-  const auth = useStaffAuth();
-  const { session } = useStaffSession();
+  const auth = useDashboardAuth();
+  const { session } = useDashboardSession();
   const queryClient = useQueryClient();
   const [codes, setCodes] = useState<string[] | null>(null);
   const form = useZodForm(codeStepSchema, { defaultValues: { code: '' } });
@@ -104,8 +104,8 @@ function NewRecoveryCodes() {
  * (D-185).
  */
 export function SecurityPage() {
-  const { client, toasts } = useStaffAuth();
-  const { session } = useStaffSession();
+  const { client, toasts } = useDashboardAuth();
+  const { session } = useDashboardSession();
   return (
     <div className="mx-auto flex w-full max-w-192 flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-col gap-1">

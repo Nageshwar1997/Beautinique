@@ -3,8 +3,8 @@ import { Card, ReadProblem, type ReadProblemProps } from '@beautinique/frontend-
 import { formatCount } from '@beautinique/frontend-areas';
 import {
   isStepUpCancelled,
-  useStaffAuth,
-  useStaffSession,
+  useDashboardAuth,
+  useDashboardSession,
   useStepUp,
 } from '@beautinique/frontend-auth-ui';
 import { usePermissions } from '@beautinique/frontend-authz';
@@ -106,7 +106,7 @@ function Figure({ label, value, hint }: { label: string; value: number; hint?: s
 
 /** The location master as it is: its last import, and its counts. */
 function MasterCard({ summary }: { summary: LocationSummary }) {
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const { lastImport, counts } = summary;
   return (
     <Card id="locations-master" title="Location master" index={0}>
@@ -297,7 +297,7 @@ function ImportCard({
   const client = useMasterClient();
   const open = isOpen ? page.data : undefined;
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const queryClient = useQueryClient();
   const permissions = usePermissions();
   const canImport = permissions.can(logisticsPermissions.locationImport.name);
@@ -621,7 +621,7 @@ function OpenImport({ current }: { current: LocationImport }) {
 
 /** The last imports, the newest first. */
 function RecentImports({ items }: { items: readonly LocationImport[] }) {
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   return (
     <Card id="locations-recent" title="Recent imports" index={2}>
       {items.length === 0 ? (

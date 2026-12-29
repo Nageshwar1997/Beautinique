@@ -7,7 +7,7 @@ import {
   useFocusAfterChange,
   useSubmitChange,
 } from '@beautinique/frontend-areas';
-import { isStepUpCancelled, useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
+import { isStepUpCancelled, useDashboardAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import { Badge, Button, FieldRow, Skeleton } from '@beautinique/frontend-components';
 import {
@@ -104,7 +104,7 @@ function InviteForm({
   ];
   const isAsked = roles.some(({ value }) => value === start.role);
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const submitChange = useSubmitChange();
   const empty = {
     name: '',
@@ -255,7 +255,7 @@ function CancelDialog({
   if (invite !== null && invite !== last) setLast(invite);
   const client = useStaffClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   const cancelled = (what: StaffInvite) => {
     toasts.add({ title: `The invite of ${what.name} is cancelled`, tone: 'success' });
@@ -327,7 +327,7 @@ function InviteCard({
 }) {
   const client = useStaffClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   const role = placeRoleOf(invite);
   const sent = (again: StaffInvite) => {
@@ -448,7 +448,7 @@ export function InvitesTab({ part }: { part: RefObject<HTMLElement | null> }) {
   const { search } = useLocation();
   const client = useStaffClient();
   const readPageAgain = useReadPageAgain();
-  const { clock } = useStaffAuth();
+  const { clock } = useDashboardAuth();
   const canChange = useCan(identityPermissions.staffAppoint.name);
   const list = useQuery(client.invites.query());
   const given = useGivenRoles({ enabled: canChange });

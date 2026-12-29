@@ -1,6 +1,6 @@
 import { ApiError, toUiError } from '@beautinique/frontend-api-client';
 import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
-import { useStaffAuth, useStaffSession, useStepUp } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth, useDashboardSession, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
   Alert,
@@ -492,8 +492,8 @@ function AreaSettings({
   search: URLSearchParams;
 }) {
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
-  const self = useStaffSession().session.accountId;
+  const { toasts } = useDashboardAuth();
+  const self = useDashboardSession().session.accountId;
   const queryClient = useQueryClient();
   const readAgain = useReadAgain();
   const canChange = useCan(logisticsPermissions.deliverySettingsChange.name);

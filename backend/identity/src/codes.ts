@@ -6,7 +6,7 @@ import {
 } from '@beautinique/backend-crypto';
 import { defineCollection } from '@beautinique/backend-mongo';
 import { rateLimited } from '@beautinique/backend-server-kit';
-import type { Clock } from '@beautinique/shared-clock';
+import { istDay, istDayStart, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import { EMAIL_CODE_VALID_MINUTES } from '@beautinique/shared-contracts';
 import type { Db } from 'mongodb';
 
@@ -22,8 +22,8 @@ export const CODE_ATTEMPTS = 5;
 /** A challenge's id: 16 random bytes, what the page that asked for the code holds. */
 export const CHALLENGE_BYTES = 16;
 
-/** The codes identity emails now; sign-up's and sign-in's join with their subtasks. */
-export const IDENTITY_CODE_PURPOSES = ['passwordReset'] as const;
+/** The codes identity emails now; the customer sign-in's joins with its subtask. */
+export const IDENTITY_CODE_PURPOSES = ['passwordReset', 'signUp'] as const;
 export type IdentityCodePurpose = (typeof IDENTITY_CODE_PURPOSES)[number];
 
 const MINUTE_MS = 60_000;
@@ -35,7 +35,10 @@ export interface CodeRecord {
   /** The challenge's id. */
   _id: string;
   purpose: IdentityCodePurpose;
-  /** The account's id, or a reset's stand-in for an email that has none (`reset.ts`). */
+  /**
+   * The account's id, or a stand-in for an email that has none: a reset's (`reset.ts`), and every
+   * sign-up's (`sign-up.ts`).
+   */
   accountId: string;
   /** `createCodeHasher`'s hash, never the code (SR-015). */
   hash: string;
@@ -46,7 +49,7 @@ export interface CodeRecord {
 }
 
 export interface CodeCountRecord {
-  /** `<limit>:<blind index of the key>:<the hour's start, ms>`: no email in it. */
+  /** `<limit>:<blind index of the key>:<its hour's or day's start, ms>`: no email in it. */
   _id: string;
   count: number;
   expireAt: Date;
@@ -81,7 +84,7 @@ export const codesCollection = defineCollection({
   },
 });
 
-/** The counts of the codes' limits (D-187), by the hour. */
+/** The counts of the codes' limits (D-187): by the hour, and a sign-up's by the IST day (D-551). */
 export const codeCountsCollection = defineCollection({
   name: CODE_COUNTS,
   retention: 'tech',
@@ -116,6 +119,11 @@ export interface CodeLimiter {
    * and an unknown one alike, so the answer says nothing of who has an account.
    */
   hit(asker: CodeAsker): Promise<void>;
+  /**
+   * The same for a sign-up's code, by the IST day and in counts of their own (D-551 rule 2): with
+   * the day's sign-ups used up, the codes of a password reset still go (SR-020).
+   */
+  hitSignUp(asker: Pick<CodeAsker, 'mailboxKey'>): Promise<void>;
 }
 
 export interface CodeLimiterOptions {
@@ -130,28 +138,45 @@ const PLACE = { collection: CODE_COUNTS, field: 'key' };
 
 export function createCodeLimiter({ db, clock, blind, limits }: CodeLimiterOptions): CodeLimiter {
   const counts = db.collection<CodeCountRecord>(CODE_COUNTS);
+  const keyed = (value: string) => blind.indexOf(value, PLACE);
+  // Counts one more in a window of time, and says whether that is over its limit.
+  const countIn =
+    (start: number, end: number) =>
+    async (key: string, limit: number): Promise<boolean> => {
+      const counted = await counts.findOneAndUpdate(
+        { _id: `${key}:${String(start)}` },
+        { $inc: { count: 1 }, $setOnInsert: { expireAt: new Date(end) } },
+        { upsert: true, returnDocument: 'after' },
+      );
+      return (counted?.count ?? 1) > limit;
+    };
+  const refusedUntil = (end: number, now: number) =>
+    rateLimited(Math.max(1, Math.ceil((end - now) / 1000)));
   return Object.freeze({
     async hit({ emailNorm, mailboxKey, network }: CodeAsker) {
       const now = clock.now().getTime();
       const start = Math.floor(now / HOUR_MS) * HOUR_MS;
       const end = start + HOUR_MS;
       const max = limits();
-      const keyed = (value: string) => blind.indexOf(value, PLACE);
-      const isOver = async (key: string, limit: number): Promise<boolean> => {
-        const counted = await counts.findOneAndUpdate(
-          { _id: `${key}:${String(start)}` },
-          { $inc: { count: 1 }, $setOnInsert: { expireAt: new Date(end) } },
-          { upsert: true, returnDocument: 'after' },
-        );
-        return (counted?.count ?? 1) > limit;
-      };
+      const isOver = countIn(start, end);
       const own = await Promise.all([
         isOver(`email:${keyed(emailNorm)}`, max.perEmail),
         isOver(`emailNetwork:${keyed(`${emailNorm} ${network}`)}`, max.perEmailNetwork),
         isOver(`mailbox:${keyed(mailboxKey)}`, max.perMailbox),
       ]);
-      if (own.includes(true) || (await isOver('all', max.all))) {
-        throw rateLimited(Math.max(1, Math.ceil((end - now) / 1000)));
+      if (own.includes(true) || (await isOver('all', max.all))) throw refusedUntil(end, now);
+    },
+    async hitSignUp({ mailboxKey }: Pick<CodeAsker, 'mailboxKey'>) {
+      const now = clock.now();
+      const today = istDay(now);
+      const end = istDayStart(nextIstDay(today)).getTime();
+      const max = limits();
+      const isOver = countIn(istDayStart(today).getTime(), end);
+      if (
+        (await isOver(`signUpMailbox:${keyed(mailboxKey)}`, max.signUpPerMailboxDay)) ||
+        (await isOver('signUpAll', max.signUpAllDay))
+      ) {
+        throw refusedUntil(end, now.getTime());
       }
     },
   });

@@ -19,7 +19,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { useStaffAuth } from './config.tsx';
+import { useDashboardAuth } from './config.tsx';
 import { useLock, type Lock } from './countdown.ts';
 import { failureOf, withFieldHint } from './failure.ts';
 import { useFewCodesWarning } from './few-codes.ts';
@@ -57,10 +57,10 @@ export interface StepUp {
 
 const StepUpContext = createContext<StepUp | null>(null);
 
-/** The step-up of the signed-in session; only under `StaffSession`. */
+/** The step-up of the signed-in session; only under `DashboardSession`. */
 export function useStepUp(): StepUp {
   const stepUp = useContext(StepUpContext);
-  if (stepUp === null) throw new Error('useStepUp works only inside StaffSession.');
+  if (stepUp === null) throw new Error('useStepUp works only inside DashboardSession.');
   return stepUp;
 }
 
@@ -80,7 +80,7 @@ export interface StepUpProviderProps {
 }
 
 export function StepUpProvider({ stepUpUntil, onVerified, children }: StepUpProviderProps) {
-  const { clock, toasts } = useStaffAuth();
+  const { clock, toasts } = useDashboardAuth();
   const warnFewCodes = useFewCodesWarning();
   const [asking, setAsking] = useState<Asking | null>(null);
   const current = useRef<Asking | null>(null);
@@ -157,7 +157,7 @@ export interface StepUpDialogProps {
 
 /** The dialog: the action's name, the 6 digits (or a recovery code), and the 5 minutes it gives. */
 export function StepUpDialog({ action, isOpen, onVerified, onCancel }: StepUpDialogProps) {
-  const auth = useStaffAuth();
+  const auth = useDashboardAuth();
   const [kind, setKind] = useState<ProofKind>('code');
   // Of the dialog, not of a form: it also holds for the other kind of code and when asked again.
   const wait = useLock();
@@ -212,7 +212,7 @@ function StepUpForm({
   onVerified: (answer: Answer) => void;
   onCancel: () => void;
 }) {
-  const auth = useStaffAuth();
+  const auth = useDashboardAuth();
   // Checked on Confirm only, not as the field is left: leaving it is how the dialog is closed
   // (Cancel, a tap outside it, Escape), and a "6-digit code" message then would answer a close
   // with a mistake, and on a phone push Cancel down under the finger (D-521).

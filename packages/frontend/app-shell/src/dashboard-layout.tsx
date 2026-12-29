@@ -30,7 +30,8 @@ import { useLocation } from 'react-router';
 import { isCurrent } from './nav.ts';
 import { useScrollRoom } from './scroll-room.ts';
 
-// The layout of the staff apps (docs/DESIGN.md DS-5.6, D-503): a 64 px header with the app's name
+// The layout of the staff apps (docs/DESIGN.md DS-5.6, D-503) and of the partner apps, such as
+// Seller (DS-5.5, D-551): a 64 px header with the app's name
 // (DS-5.9), the theme and the account menu; a sidebar of 256 px that folds to 72 px of icons; and
 // below `lg` a top bar with the nav in a Sheet. The sidebar shows only what the person can open.
 
@@ -181,7 +182,7 @@ function NavLink({ item, href, current, folded, onNavigate }: NavLinkProps) {
   );
 }
 
-export interface StaffLayoutProps {
+export interface DashboardLayoutProps {
   /** The app's name in the header, such as "Master" (DS-5.9). */
   appName: string;
   /** The whole nav; the sidebar keeps only what the person can open (DS-5.6). */
@@ -203,8 +204,8 @@ export interface StaffLayoutProps {
 /** Room on the page for the sticky header, as tall as it is (`h-16`). */
 const HEADER_ROOM = ['scroll-pt-16'];
 
-/** Header, sidebar and the page, for the staff apps. */
-export function StaffLayout({
+/** Header, sidebar and the page. */
+export function DashboardLayout({
   appName,
   nav,
   account,
@@ -215,7 +216,7 @@ export function StaffLayout({
   onSignOut,
   mainId,
   children,
-}: StaffLayoutProps) {
+}: DashboardLayoutProps) {
   const items = filterNav(nav, usePermissions());
   const folded = useFolded();
   const [menuOpen, setMenuOpen] = useState(false);

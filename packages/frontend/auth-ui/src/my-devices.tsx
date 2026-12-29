@@ -17,7 +17,7 @@ import { useId, useRef, useState, type RefObject } from 'react';
 
 // "My devices" (D-533, D-535): where the account is signed in now, in every app, and signing the
 // others out. One card for every app: it takes the app's client and toasts, and nothing of the
-// staff session, so the Customer, Seller and Delivery apps put the same card in their own pages.
+// dashboard session, so the Customer and Delivery apps put the same card in their own pages.
 
 /** The routes of the card, for the app's one client. */
 export const MY_DEVICES_ROUTES = Object.freeze({

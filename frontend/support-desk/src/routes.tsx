@@ -1,4 +1,4 @@
-import { staffAppRoutes, type StaffAppParts } from '@beautinique/frontend-auth-ui';
+import { dashboardAppRoutes, type DashboardAppParts } from '@beautinique/frontend-auth-ui';
 import type { RouteObject } from 'react-router';
 
 import { APP_NAME } from './app.ts';
@@ -8,8 +8,8 @@ import { APP_NAME } from './app.ts';
 const pages = () => import('./pages.tsx');
 
 /** Every page of Support Desk: sign-in, setup and reset outside the session, the rest inside it. */
-export function supportDeskRoutes(parts: StaffAppParts): RouteObject[] {
-  return staffAppRoutes({
+export function supportDeskRoutes(parts: DashboardAppParts): RouteObject[] {
+  return dashboardAppRoutes({
     ...parts,
     appName: APP_NAME,
     layout: async () => (await pages()).SessionLayout,

@@ -48,8 +48,8 @@ describe('cleanErrorText (SR-099)', () => {
   });
 
   it('keeps a long name of the code, which has no digit', () => {
-    expect(cleanErrorText('at useStaffSessionQueryOptions (x.js:12:345)', 300)).toBe(
-      'at useStaffSessionQueryOptions (x.js:12:345)',
+    expect(cleanErrorText('at useDashboardSessionQueryOptions (x.js:12:345)', 300)).toBe(
+      'at useDashboardSessionQueryOptions (x.js:12:345)',
     );
   });
 

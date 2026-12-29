@@ -23,7 +23,7 @@ import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
 import { SETTING_UNITS } from '../setting.ts';
 import { AUDIT_REASON_MAX, AUDIT_REASON_MIN } from './audit.ts';
-import { identityPermissions } from './identity.ts';
+import { identityKillSwitches, identityPermissions } from './identity.ts';
 import { mediaKillSwitches, mediaPermissions } from './media.ts';
 import { notifyPermissions } from './notify.ts';
 
@@ -95,10 +95,11 @@ export const gatewayPermissions = Object.freeze({
 
 /**
  * Every kill switch, in the order of Master's page (SR-009, D-521). A switch joins with its flow, in
- * that flow's change: sign-up and customer sign-in with identity's, checkout with orders',
- * payouts with finance's.
+ * that flow's change: the customer sign-in with identity's, checkout with orders', payouts with
+ * finance's.
  */
 export const KILL_SWITCHES: readonly KillSwitch[] = Object.freeze([
+  ...Object.values(identityKillSwitches),
   ...Object.values(mediaKillSwitches),
 ]);
 

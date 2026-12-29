@@ -1,9 +1,9 @@
 import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
 import { AppRoot, RouteError } from '@beautinique/frontend-app-shell';
 import {
-  StaffAuthProvider,
+  DashboardAuthProvider,
   createSessionEvents,
-  staffAuthRoutes,
+  dashboardAuthRoutes,
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
@@ -199,7 +199,7 @@ export function openMaster(options: OpenOptions = {}) {
         </AppRoot>
       ),
       children: [
-        ...staffAuthRoutes(),
+        ...dashboardAuthRoutes(),
         {
           element: <SessionLayout />,
           children: [
@@ -259,7 +259,7 @@ export function openMaster(options: OpenOptions = {}) {
   const router = createMemoryRouter(routes, { initialEntries: [options.path ?? '/'] });
   const { user } = renderUi(
     <QueryClientProvider client={queryClient}>
-      <StaffAuthProvider
+      <DashboardAuthProvider
         config={{
           app: 'master',
           appName: 'Master',
@@ -272,7 +272,7 @@ export function openMaster(options: OpenOptions = {}) {
         <MasterProvider client={fake.client} push={options.push ?? fakePush()}>
           <RouterProvider router={router} />
         </MasterProvider>
-      </StaffAuthProvider>
+      </DashboardAuthProvider>
     </QueryClientProvider>,
   );
   return {

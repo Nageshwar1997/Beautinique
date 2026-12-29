@@ -1,7 +1,7 @@
 import { ApiError, toUiError } from '@beautinique/frontend-api-client';
 import { ReadProblem } from '@beautinique/frontend-app-shell';
 import { useFocusAfterChange } from '@beautinique/frontend-areas';
-import { useStaffAuth } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth } from '@beautinique/frontend-auth-ui';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@beautinique/frontend-components';
 import { NotificationsIcon } from '@beautinique/frontend-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -35,7 +35,7 @@ function pushFailure(error: unknown): string {
 export function AlertDeviceCard() {
   const client = useMasterClient();
   const push = usePush();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const queryClient = useQueryClient();
   const [confirmOff, setConfirmOff] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

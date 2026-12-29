@@ -4,7 +4,8 @@
 // one-time token, the step-up and the recovery codes, Master's reset of a lost authenticator, a
 // session's refresh and sign-out, the signed-in account's own session (D-498), all its live
 // sessions, "My devices" (D-533, D-535), the staff with their roles of an area and their invites
-// (§3.17, D-545), and the sub-roles that Master makes (§3.18, D-546).
+// (§3.17, D-545), the sub-roles that Master makes (§3.18, D-546), and the sign-up of a seller with
+// the list of the sellers' accounts (§3.7, D-551).
 import {
   array,
   boolean,
@@ -24,6 +25,7 @@ import { defineAuditActions } from '../audit.ts';
 import { APPS } from '../constants/apps.ts';
 import { SERVICES } from '../constants/services.ts';
 import { defineErrors } from '../error-codes.ts';
+import { defineKillSwitch } from '../kill-switch.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
 import { AREA_LEVELS, LGD_CODE, type AreaLevel } from './logistics.ts';
@@ -32,7 +34,7 @@ import { AREA_LEVELS, LGD_CODE, type AreaLevel } from './logistics.ts';
 export const ALLOWLIST_KINDS = ['exact', 'aliases'] as const;
 export type AllowlistKind = (typeof ALLOWLIST_KINDS)[number];
 
-/** The apps of the staff, whose password is reset with an email code and the authenticator (D-488). */
+/** The apps of the staff, whose accounts come from an invite (D-488, D-545). */
 export const STAFF_APPS = [
   'admin',
   'finance',
@@ -44,6 +46,27 @@ export const STAFF_APPS = [
 ] as const;
 
 type StaffApp = (typeof STAFF_APPS)[number];
+
+/** The apps whose people make their own account, at `/sign-up` (D-551 rule 2). */
+export const SIGN_UP_APPS = ['seller'] as const;
+
+/**
+ * The apps that sign in with a password and then the authenticator (D-021, D-184, D-551): each has
+ * the password reset, the step-up, the recovery codes and the setup of a new authenticator too.
+ */
+export const PASSWORD_APPS = [...STAFF_APPS, ...SIGN_UP_APPS] as const;
+export type PasswordApp = (typeof PASSWORD_APPS)[number];
+
+/**
+ * The version of the Data notice that each app's sign-up shows now (D-255, D-551 rule 4). A sign-up
+ * names the one it showed, and its consent is kept with it: the notice's text and this change
+ * together.
+ */
+export const DATA_NOTICE_VERSIONS: Readonly<Record<(typeof SIGN_UP_APPS)[number], string>> =
+  Object.freeze({ seller: 'v1.0.0' });
+
+/** How long a sign-up whose email is confirmed waits for its password and its authenticator. */
+export const SIGN_UP_FINISH_MINUTES = 30;
 
 /** The roles of an area (D-426, D-545), the highest first: each is of one place of its level. */
 export const AREA_ROLES = ['stateAdmin', 'superAdmin', 'admin'] as const;
@@ -94,9 +117,9 @@ export const GRANT_DAYS_MAX = 365;
 export const GRANT_ENDING_DAYS = 30;
 /** How long an invite's code works (SR-025). */
 export const INVITE_HOURS = 72;
-/** A staff member's name, for the lists of the staff (D-545 rule 6). */
+/** A person's name, for the lists of the staff (D-545 rule 6) and of the sellers (D-551 rule 5). */
 export const PERSON_NAME = Object.freeze({ min: 2, max: 80, letters: /^\P{C}*$/u });
-/** What the staff list looks for: a part of a name or of an email. */
+/** What the lists of the staff and of the sellers look for: a part of a name or of an email. */
 export const STAFF_FIND_MAX = 80;
 
 /** An entry's note: who the email is, for the owner (a tester's name). */
@@ -175,6 +198,20 @@ export const identityErrors = defineErrors('identity', {
   SUB_ROLE_IN_USE: 409,
   /** No such sub-role now: it was deleted meanwhile. */
   SUB_ROLE_NOT_FOUND: 422,
+  /** The owner's kill switch of sign-ups is on (SR-009, D-551): no new account is made. */
+  SIGN_UPS_PAUSED: 503,
+});
+
+/** Identity's kill switches (SR-009, D-521): sign-ups, in every app that has one. */
+export const identityKillSwitches = Object.freeze({
+  signUps: defineKillSwitch({
+    key: 'identity.signUps',
+    title: 'Sign-ups',
+    message: 'New sign-ups are paused.',
+    description:
+      'Nobody makes a new account at a sign-up page. Sign-ins, password resets and the staff’s invites go on.',
+    code: 'IDENTITY_SIGN_UPS_PAUSED',
+  }),
 });
 
 /** Reading the allowlist: the owner's, with the authenticator and a fresh step-up (D-185). */
@@ -219,7 +256,7 @@ const authenticatorUse = definePermission({
   subRoleAllowed: true,
 });
 
-/** Taking away another staff account's lost authenticator: Master's (D-200, D-491). */
+/** Taking away the lost authenticator of another staff account, or of a seller: Master's (D-200, D-491, D-551). */
 const authenticatorReset = definePermission({
   name: 'identity.authenticator.reset',
   scope: 'global',
@@ -302,6 +339,15 @@ const subRoleManage = definePermission({
   subRoleAllowed: false,
 });
 
+/** Reading the sellers' accounts, with their names and emails: Master's (D-551 rule 5). */
+const sellerRead = definePermission({
+  name: 'identity.seller.read',
+  scope: 'global',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
 export const identityPermissions = Object.freeze({
   allowlistRead,
   allowlistChange,
@@ -314,6 +360,7 @@ export const identityPermissions = Object.freeze({
   staffRead,
   staffAppoint,
   subRoleManage,
+  sellerRead,
 });
 
 /** The actions of identity that audit keeps (D-486 rule 4): the email and the note stay hidden. */
@@ -331,7 +378,7 @@ export const identityAuditActions = defineAuditActions('identity', {
     shown: ['purpose'],
   },
   'authenticator.reset': {
-    description: 'Master took away a staff account’s authenticator and ended its sessions.',
+    description: 'Master took away an account’s authenticator and ended its sessions.',
     shown: [],
   },
   'recoveryCodes.renewed': {
@@ -339,7 +386,7 @@ export const identityAuditActions = defineAuditActions('identity', {
     shown: [],
   },
   'password.reset': {
-    description: 'A staff password was reset with the email’s code and the authenticator.',
+    description: 'A password was reset with the email’s code and the authenticator.',
     shown: ['proof'],
   },
   'master.setUp': {
@@ -369,6 +416,16 @@ export const identityAuditActions = defineAuditActions('identity', {
   'setting.changed': {
     description: 'A setting of identity was changed from Master, with the reason.',
     shown: ['value', 'usesDefault'],
+  },
+  'killSwitch.changed': {
+    description: 'A kill switch of identity was turned on or off from Master.',
+    shown: ['on'],
+  },
+  // The app and the version of its Data notice; never the name or the email (D-551).
+  'signUp.finished': {
+    description:
+      'A person made their own account: with their consent, a password and an authenticator.',
+    shown: ['app', 'notice'],
   },
   // The staff (D-545): the role, the place by its code and the last day; never a name or an email.
   'invite.created': {
@@ -441,7 +498,8 @@ export const signInTicketSchema = strictObject({
 });
 
 const noBody = nothing('The answer has no body.');
-const staffApp = enumOf(STAFF_APPS, 'app is one of the staff apps.');
+const passwordApp = enumOf(PASSWORD_APPS, 'app is one of the apps with a password.');
+const signUpApp = enumOf(SIGN_UP_APPS, 'app is one of the apps with a sign-up.');
 const passwordField = string('password is required.').max(
   PASSWORD_INPUT_MAX,
   `password is ${String(PASSWORD_INPUT_MAX)} characters or less.`,
@@ -468,6 +526,12 @@ const recoveryCodeField = string('recoveryCode is text.').max(
 /** The authenticator's code, or one recovery code (D-200): the service asks for one of the two. */
 const proofFields = { code: codeField.optional(), recoveryCode: recoveryCodeField.optional() };
 const recoveryCodesSchema = strictObject({ recoveryCodes: array(string()) });
+/** A new authenticator before its first code: its secret, and the link that its QR code holds. */
+const newAuthenticatorSchema = strictObject({
+  email: string(),
+  secret: string(),
+  otpauthUri: string(),
+});
 
 /** A permission's name as the session gives it: `<service>.<resource>.<action>`. */
 const permissionName = templateLiteral([enumOf(SERVICES), '.', string(), '.', string()]);
@@ -563,6 +627,20 @@ export const staffMemberSchema = strictObject({
 /** A page of the staff, the newest first; `next` is the cursor of the page after it. */
 export const staffPageSchema = strictObject({
   staff: array(staffMemberSchema),
+  next: string().nullable(),
+});
+
+/** A seller's account, on the "Sellers" part of Master's Staff page (D-551 rule 5). */
+export const sellerAccountSchema = strictObject({
+  accountId: string().regex(OBJECT_ID),
+  name: string().nullable(),
+  email: string(),
+  joinedAt: iso.datetime(),
+});
+
+/** A page of the sellers' accounts, the newest first; `next` is the cursor of the page after it. */
+export const sellerAccountsSchema = strictObject({
+  sellers: array(sellerAccountSchema),
   next: string().nullable(),
 });
 
@@ -688,6 +766,17 @@ const subRoleFields = {
     'permissions is a list.',
   ).max(50, 'permissions has at most 50 permissions.'),
 };
+/** A page of accounts: a part of a name or of an email, and the page before's `next`. */
+const pageFields = {
+  find: string('find is text.')
+    .trim()
+    .min(1, 'find must not be empty.')
+    .max(STAFF_FIND_MAX, `find is ${String(STAFF_FIND_MAX)} characters or less.`)
+    .optional(),
+  cursor: string('cursor is text.')
+    .regex(OBJECT_ID, 'cursor is the next of the page before.')
+    .optional(),
+};
 const placeCodeField = int('placeCode is an LGD code, a whole number.')
   .min(1, 'placeCode is an LGD code of 1 or more.')
   .max(999_999, 'placeCode is an LGD code of at most 6 digits.');
@@ -762,12 +851,12 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/password-reset/code',
       summary:
-        'Emails a code to reset the password, when the email has a staff account; the answer is the same either way.',
-      apps: STAFF_APPS,
+        'Emails a code to reset the password, when the email has an account of the app; the answer is the same either way.',
+      apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'code',
       // The app the person is in: the email names it.
-      body: { email: emailField, app: staffApp },
+      body: { email: emailField, app: passwordApp },
       response: strictObject({ challengeId: string() }),
       errors: { IDENTITY_NOT_ALLOWLISTED: 403 },
     }),
@@ -776,15 +865,15 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/password-reset',
       summary:
-        'Sets a new staff password with the email’s code and the authenticator’s code (or a recovery code); every session of the account ends.',
-      apps: STAFF_APPS,
+        'Sets a new password with the email’s code and the authenticator’s code (or a recovery code); every session of the account ends.',
+      apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
       body: {
         challengeId: challengeField,
         emailCode: emailCodeField,
         password: passwordField,
-        app: staffApp,
+        app: passwordApp,
         ...proofFields,
       },
       response: noBody,
@@ -798,12 +887,12 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/sign-in',
       summary:
-        'The first step of a staff sign-in: the right email and password give a ticket for the authenticator step.',
-      apps: STAFF_APPS,
+        'The first step of a sign-in: the right email and password give a ticket for the authenticator step.',
+      apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
       // The app the person signs in to: its session's token is for that app only (SR-031).
-      body: { email: emailField, password: passwordField, app: staffApp },
+      body: { email: emailField, password: passwordField, app: passwordApp },
       response: signInTicketSchema,
       errors: {
         IDENTITY_NOT_ALLOWLISTED: 403,
@@ -816,17 +905,96 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/sign-in/authenticator',
       summary:
-        'The second step of a staff sign-in: the ticket and the authenticator’s code, or a recovery code, open the session in cookies.',
-      apps: STAFF_APPS,
+        'The second step of a sign-in: the ticket and the authenticator’s code, or a recovery code, open the session in cookies.',
+      apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
-      body: { challengeId: challengeField, app: staffApp, ...proofFields },
+      body: { challengeId: challengeField, app: passwordApp, ...proofFields },
       response: strictObject({ recoveryCodesLeft: codesLeft }),
       errors: {
         IDENTITY_SIGN_IN_FAILED: 401,
         IDENTITY_CODE_WRONG: 400,
         IDENTITY_CHALLENGE_EXPIRED: 400,
         IDENTITY_NO_ROLE_HERE: 403,
+      },
+    }),
+  }),
+  // A person makes their own account at one go (D-551 rule 2): the email, its code, then the password
+  // with the authenticator. The account is there only after the last step.
+  signUp: Object.freeze({
+    state: defineRoute({
+      id: 'identity.sign_up.state',
+      method: 'GET',
+      path: '/api/v1/identity/sign-up',
+      summary:
+        'Whether new sign-ups are paused now, with the words for it: the page asks as it opens.',
+      apps: SIGN_UP_APPS,
+      permission: 'public',
+      rateLimit: 'read',
+      response: strictObject({ paused: string().nullable() }),
+    }),
+    code: defineRoute({
+      id: 'identity.sign_up.code',
+      method: 'POST',
+      path: '/api/v1/identity/sign-up/code',
+      summary:
+        'Starts a sign-up: a code goes to the email, or the news that it has an account already; the answer is the same either way.',
+      apps: SIGN_UP_APPS,
+      permission: 'public',
+      rateLimit: 'code',
+      body: {
+        name: nameField,
+        email: emailField,
+        app: signUpApp,
+        /** "I am 18 or older" (D-038, CL-102). */
+        adult: literal(true, 'adult is true: an account is for a person of 18 or older.'),
+        /** The version of the Data notice that the page showed and the person agreed to (D-255). */
+        noticeVersion: string('noticeVersion is required.').max(
+          20,
+          'noticeVersion is 20 characters or less.',
+        ),
+      },
+      response: strictObject({ challengeId: string() }),
+      errors: { IDENTITY_NOT_ALLOWLISTED: 403, IDENTITY_SIGN_UPS_PAUSED: 503 },
+    }),
+    email: defineRoute({
+      id: 'identity.sign_up.email',
+      method: 'POST',
+      path: '/api/v1/identity/sign-up/email',
+      summary:
+        'Confirms the email of a sign-up with its code, in the browser that asked for it: a new authenticator secret and its QR code’s link.',
+      apps: SIGN_UP_APPS,
+      permission: 'public',
+      rateLimit: 'sign-in',
+      body: { challengeId: challengeField, emailCode: emailCodeField, app: signUpApp },
+      response: newAuthenticatorSchema,
+      errors: {
+        IDENTITY_CODE_WRONG: 400,
+        IDENTITY_CHALLENGE_EXPIRED: 400,
+        IDENTITY_SIGN_UPS_PAUSED: 503,
+      },
+    }),
+    finish: defineRoute({
+      id: 'identity.sign_up.finish',
+      method: 'POST',
+      path: '/api/v1/identity/sign-up/finish',
+      summary:
+        'Makes the account of a confirmed email with its password and the authenticator’s first code; answers the recovery codes, once.',
+      apps: SIGN_UP_APPS,
+      permission: 'public',
+      rateLimit: 'sign-in',
+      body: {
+        challengeId: challengeField,
+        password: passwordField,
+        code: codeField,
+        app: signUpApp,
+      },
+      response: recoveryCodesSchema,
+      errors: {
+        IDENTITY_NOT_ALLOWLISTED: 403,
+        IDENTITY_CODE_WRONG: 400,
+        IDENTITY_CHALLENGE_EXPIRED: 400,
+        IDENTITY_SIGN_UPS_PAUSED: 503,
       },
     }),
   }),
@@ -837,12 +1005,12 @@ export const identityRoutes = Object.freeze({
       path: '/api/v1/identity/setup/authenticator',
       summary:
         'For a setup token or an invite’s code: a new authenticator secret and its QR code’s link, for the setup’s last step.',
-      apps: STAFF_APPS,
+      apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
       // The app the person is in: an invite of another app says so before anything is typed.
-      body: { token: tokenField, app: staffApp },
-      response: strictObject({ email: string(), secret: string(), otpauthUri: string() }),
+      body: { token: tokenField, app: passwordApp },
+      response: newAuthenticatorSchema,
       errors: {
         IDENTITY_SETUP_INVALID: 400,
         IDENTITY_INVITE_OTHER_APP: 400,
@@ -855,10 +1023,10 @@ export const identityRoutes = Object.freeze({
       path: '/api/v1/identity/setup/finish',
       summary:
         'Sets the password and the authenticator of a setup token, with its first code, or accepts an invite with them; answers the recovery codes, once.',
-      apps: STAFF_APPS,
+      apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
-      body: { token: tokenField, password: passwordField, code: codeField, app: staffApp },
+      body: { token: tokenField, password: passwordField, code: codeField, app: passwordApp },
       response: recoveryCodesSchema,
       errors: {
         IDENTITY_SETUP_INVALID: 400,
@@ -876,7 +1044,7 @@ export const identityRoutes = Object.freeze({
       path: '/api/v1/identity/step-up',
       summary:
         'A fresh authenticator code (or a recovery code) for the session: the step-up’s 5 minutes (D-185).',
-      apps: STAFF_APPS,
+      apps: PASSWORD_APPS,
       permission: authenticatorUse,
       rateLimit: 'sign-in',
       body: proofFields,
@@ -889,7 +1057,7 @@ export const identityRoutes = Object.freeze({
       path: '/api/v1/identity/authenticator/recovery-codes',
       summary:
         'New recovery codes for the account, with a code of its own (D-185); the old ones stop working.',
-      apps: STAFF_APPS,
+      apps: PASSWORD_APPS,
       permission: authenticatorUse,
       rateLimit: 'sign-in',
       body: { code: codeField },
@@ -901,7 +1069,7 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/accounts/:accountId/authenticator/reset',
       summary:
-        'Takes away another staff account’s authenticator and ends its sessions; answers its setup token, once.',
+        'Takes away the authenticator of another staff account, or of a seller, and ends its sessions; answers its setup token, once.',
       apps: ['master'],
       permission: authenticatorReset,
       rateLimit: 'write',
@@ -1015,14 +1183,7 @@ export const identityRoutes = Object.freeze({
           [enumOf(STAFF_ACCOUNT_ROLES), subRoleId('role is a role of the staff.')],
           'role is a role of the staff.',
         ).optional(),
-        find: string('find is text.')
-          .trim()
-          .min(1, 'find must not be empty.')
-          .max(STAFF_FIND_MAX, `find is ${String(STAFF_FIND_MAX)} characters or less.`)
-          .optional(),
-        cursor: string('cursor is text.')
-          .regex(OBJECT_ID, 'cursor is the next of the page before.')
-          .optional(),
+        ...pageFields,
       },
       response: staffPageSchema,
     }),
@@ -1222,12 +1383,27 @@ export const identityRoutes = Object.freeze({
       errors: { IDENTITY_SUB_ROLE_IN_USE: 409 },
     }),
   }),
+  sellers: Object.freeze({
+    list: defineRoute({
+      id: 'identity.sellers.list',
+      method: 'GET',
+      path: '/api/v1/identity/sellers',
+      summary:
+        'The sellers’ accounts, the newest first, a page at a time: found by a part of the name or the email.',
+      apps: ['master'],
+      permission: sellerRead,
+      rateLimit: 'read',
+      query: pageFields,
+      response: sellerAccountsSchema,
+    }),
+  }),
 });
 
 export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.allowlist),
   ...Object.values(identityRoutes.passwordReset),
   ...Object.values(identityRoutes.signIn),
+  ...Object.values(identityRoutes.signUp),
   ...Object.values(identityRoutes.setup),
   ...Object.values(identityRoutes.authenticator),
   ...Object.values(identityRoutes.session),
@@ -1235,4 +1411,5 @@ export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.staff),
   ...Object.values(identityRoutes.invites),
   ...Object.values(identityRoutes.subRoles),
+  ...Object.values(identityRoutes.sellers),
 ]);

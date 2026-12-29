@@ -1,6 +1,6 @@
 // First: zod without eval, before any package makes a schema (see no-eval.ts).
 import './no-eval.ts';
-import { startStaffApp } from '@beautinique/frontend-auth-ui';
+import { startDashboardApp } from '@beautinique/frontend-auth-ui';
 
 import { APP, APP_NAME, HOST } from './app.ts';
 import { createSupportDeskClient } from './client.ts';
@@ -8,7 +8,7 @@ import { SUPPORT_DESK_PITCH } from './pitch.tsx';
 import { supportDeskRoutes } from './routes.tsx';
 import './styles.css';
 
-startStaffApp({
+startDashboardApp({
   app: APP,
   appName: APP_NAME,
   host: HOST,

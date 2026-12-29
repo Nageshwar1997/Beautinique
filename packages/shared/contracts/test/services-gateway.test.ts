@@ -10,6 +10,8 @@ import {
   GATEWAY_ROUTES,
   gatewayPermissions,
   gatewayRoutes,
+  identityErrors,
+  identityKillSwitches,
   identityPermissions,
   KILL_SWITCHES,
   killSwitchesSchema,
@@ -353,9 +355,12 @@ describe('the ops page (D-508)', () => {
 });
 
 describe('the kill switches (SR-009, D-521)', () => {
-  it('are media’s uploads for now, each with its own 503 of its service', () => {
-    expect(KILL_SWITCHES.map((killSwitch) => killSwitch.key)).toEqual(['media.uploads']);
-    expect(KILL_SWITCHES[0]).toBe(mediaKillSwitches.uploads);
+  it('are the sign-ups and media’s uploads for now, each with its own 503 of its service', () => {
+    expect(KILL_SWITCHES.map((killSwitch) => killSwitch.key)).toEqual([
+      'identity.signUps',
+      'media.uploads',
+    ]);
+    expect(KILL_SWITCHES).toEqual([identityKillSwitches.signUps, mediaKillSwitches.uploads]);
     expect(mediaKillSwitches.uploads).toEqual({
       key: 'media.uploads',
       service: 'media',
@@ -365,7 +370,7 @@ describe('the kill switches (SR-009, D-521)', () => {
         'No new upload starts in any app: photos, documents and videos. Files already up stay.',
       code: 'MEDIA_UPLOADS_PAUSED',
     });
-    const errors: Readonly<Record<string, number>> = mediaErrors;
+    const errors: Readonly<Record<string, number>> = { ...identityErrors, ...mediaErrors };
     for (const killSwitch of KILL_SWITCHES) {
       expect(errors[killSwitch.code], killSwitch.key).toBe(503);
     }

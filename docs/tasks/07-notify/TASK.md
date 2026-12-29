@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.22 (2026-12-29). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
+> **Status:** v1.0.23 (2026-12-29). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
 
 ## 1. Lakshya
 
@@ -151,4 +151,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 | v1.0.17            | 2026-12-25 | §3.3 niyam 5: subah 09:00 ka push do push ke beech ke ghante se bahar.                                                                                                                                                                                                                                                                                                                                                                                              |
 | v1.0.18 se v1.0.19 | 2026-12-26 | Invite ka email, role diye jaane aur khatam hone ke alerts aur security email (D-545).                                                                                                                                                                                                                                                                                                                                                                              |
 | v1.0.20 se v1.0.21 | 2026-12-28 | §3.7: staff kam hone ki khabar, inbox aur email me (D-549); §5 me `staff_shorts` aur `inbox` ka `place`. Koi zimmedar na ho to dobara dekhna, bhejne se pehle naam dobara, aur indexes. |
-| v1.0.22 | 2026-12-29 | §5: alerts ka purana index hata, aur inbox ke item me `place` wapas zaroori (D-550). |
+| v1.0.22 se v1.0.23 | 2026-12-29 | §5: alerts ka purana index hata, aur inbox ke item me `place` wapas zaroori (D-550). Security email ka naya kind `accountExists` ("You already have a Seller account"), aur partner apps ke emails me "the owner" ki jagah "Beautinique" (D-551). |

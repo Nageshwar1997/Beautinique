@@ -238,7 +238,8 @@ export function createStaff(deps: StaffDeps): Staff {
             .map((grant) => grant.accountId),
         ),
       ];
-      const found: AccountRecord[] = await accounts.staff({
+      const found: AccountRecord[] = await accounts.page({
+        family: 'staff',
         find,
         among:
           own !== undefined

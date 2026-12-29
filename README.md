@@ -18,7 +18,7 @@ The project is being rebuilt from scratch, starting with the root setup. Docs: [
 | [.github/](.github)           | CI and Dependabot                                                                                                                                                                                          |
 | [docs/](docs/README.md)       | Plans, decisions, rules and manuals                                                                                                                                                                        |
 
-Each package, app, service and tool folder above is an npm workspace, and Turborepo runs the tasks across them. So far there are the shared, frontend and backend packages under `packages/`, the services under `backend/`, the five apps (admin, customer, master, super-admin and support-desk) under `frontend/`, the flows under `e2e/` and the tools under `scripts/`.
+Each package, app, service and tool folder above is an npm workspace, and Turborepo runs the tasks across them. So far there are the shared, frontend and backend packages under `packages/`, the services under `backend/`, the six apps (admin, customer, master, seller, super-admin and support-desk) under `frontend/`, the flows under `e2e/` and the tools under `scripts/`.
 
 ## Run it on a laptop
 

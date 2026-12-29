@@ -1,11 +1,15 @@
 import { createShellEvents, type ErrorReporter } from '@beautinique/frontend-app-shell';
 import {
-  STAFF_APP_ROUTES,
-  STAFF_AUTH_PATHS,
+  DASHBOARD_APP_ROUTES,
+  AUTH_PATHS,
   createSessionEvents,
+  DASHBOARD_AUTH_ROUTES,
+  DashboardAuthProvider,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
+import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import { screen, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
@@ -64,7 +68,7 @@ describe('Support Desk (21-app-support-desk ST-1, D-505, D-550)', () => {
   });
 
   it("calls the staff sign-in and session routes and logs' client errors, all open to Support Desk", () => {
-    expect(SUPPORT_DESK_ROUTES).toEqual(STAFF_APP_ROUTES);
+    expect(SUPPORT_DESK_ROUTES).toEqual(DASHBOARD_APP_ROUTES);
     for (const route of Object.values(SUPPORT_DESK_ROUTES)) {
       expect(route.apps, route.id).toContain('support-desk');
     }
@@ -81,7 +85,7 @@ describe('Support Desk (21-app-support-desk ST-1, D-505, D-550)', () => {
   it('the nav has Home and Security, for everyone who is signed in (D-550)', () => {
     expect(NAV.map((item) => [item.label, item.href, item.permission])).toEqual([
       ['Home', '/', undefined],
-      ['Security', STAFF_AUTH_PATHS.security, undefined],
+      ['Security', AUTH_PATHS.security, undefined],
     ]);
   });
 
@@ -97,12 +101,25 @@ describe('Support Desk (21-app-support-desk ST-1, D-505, D-550)', () => {
     expect(card).toHaveTextContent(/It ends by 30 Dec 2026, 12:15\sam at the latest/i);
     expect(within(card).getByRole('link', { name: 'Security' })).toHaveAttribute(
       'href',
-      STAFF_AUTH_PATHS.security,
+      AUTH_PATHS.security,
     );
   });
 
   it('Help names each part of the nav, the way back in and the one address', async () => {
-    renderAt(<SupportDeskHelp />);
+    renderAt(
+      <DashboardAuthProvider
+        config={{
+          app: APP,
+          appName: APP_NAME,
+          host: HOST,
+          client: fakeApiClient(DASHBOARD_AUTH_ROUTES).client as DashboardAuthClient,
+          events: createSessionEvents(),
+          toasts: createToastQueue(),
+        }}
+      >
+        <SupportDeskHelp />
+      </DashboardAuthProvider>,
+    );
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
     for (const item of NAV) {
       expect(screen.getByRole('heading', { level: 3, name: item.label })).toBeInTheDocument();
@@ -128,7 +145,7 @@ describe('Support Desk (21-app-support-desk ST-1, D-505, D-550)', () => {
       pages.map((page) => [pathOf(page), (page.handle as { title?: string } | undefined)?.title]),
     ).toEqual([
       ['/', 'Home'],
-      [STAFF_AUTH_PATHS.security, 'Security'],
+      [AUTH_PATHS.security, 'Security'],
       ['/help', 'Help'],
       ['/credits', 'Credits'],
       ['/*', 'Not found'],

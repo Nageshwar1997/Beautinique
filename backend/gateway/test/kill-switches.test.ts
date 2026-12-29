@@ -61,6 +61,23 @@ const uploads = {
     'No new upload starts in any app: photos, documents and videos. Files already up stay.',
 };
 
+const signUps = {
+  key: 'identity.signUps',
+  service: 'identity',
+  title: 'Sign-ups',
+  message: 'New sign-ups are paused.',
+  description:
+    'Nobody makes a new account at a sign-up page. Sign-ins, password resets and the staff’s invites go on.',
+};
+/** Identity's switch as the page has it, when media's are what a test looks at. */
+const signUpsOff = {
+  ...signUps,
+  state: 'answered',
+  on: false,
+  changedAt: null,
+  changedBy: null,
+};
+
 interface Fakes {
   /** Media's switches; none: it never answers. */
   states: (() => Promise<KillSwitchState[]>) | undefined;
@@ -86,6 +103,12 @@ function resolverOf(fakes: Fakes): FacadeResolver {
           fakes.resolved.push(input);
           return Promise.resolve(null);
         },
+      },
+    ],
+    [
+      killSwitchesFacadeOf('identity'),
+      {
+        killSwitchStates: () => Promise.resolve({ switches: [{ ...off, key: signUps.key }] }),
       },
     ],
     [
@@ -192,7 +215,10 @@ describe("Master's kill switches on the gateway (SR-009, D-521)", () => {
     expect(status).toBe(200);
     expect(killSwitchesSchema.parse(json)).toEqual({
       at: NOW.toISOString(),
-      switches: [{ ...uploads, state: 'answered', on: false, changedAt: null, changedBy: null }],
+      switches: [
+        signUpsOff,
+        { ...uploads, state: 'answered', on: false, changedAt: null, changedBy: null },
+      ],
     });
   });
 
@@ -200,6 +226,7 @@ describe("Master's kill switches on the gateway (SR-009, D-521)", () => {
     const { call, logger } = await gateway({ fakes: { states: undefined } });
     const { json } = await call('GET', gatewayRoutes.killSwitches.path);
     expect(killSwitchesSchema.parse(json).switches).toEqual([
+      signUpsOff,
       { ...uploads, state: 'not_answering' },
     ]);
     expect(logger.warnings.map((warning) => warning.fields['service'])).toEqual(['media']);
@@ -209,7 +236,9 @@ describe("Master's kill switches on the gateway (SR-009, D-521)", () => {
     const { call } = await gateway({ fakes: { states: () => Promise.resolve([]) } });
     expect(
       killSwitchesSchema.parse((await call('GET', gatewayRoutes.killSwitches.path)).json),
-    ).toMatchObject({ switches: [{ key: 'media.uploads', state: 'not_answering' }] });
+    ).toMatchObject({
+      switches: [signUpsOff, { key: 'media.uploads', state: 'not_answering' }],
+    });
     const alone = await gateway({ services: ['audit'] });
     expect((await alone.call('GET', gatewayRoutes.killSwitches.path)).json).toEqual({
       at: NOW.toISOString(),

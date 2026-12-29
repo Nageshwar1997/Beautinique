@@ -8,6 +8,7 @@ import { CLIENT_IP_HEADER, type Actor, type FacadeResolver } from '@beautinique/
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
   CONTRACT_ROUTES,
+  DATA_NOTICE_VERSIONS,
   SESSION_COOKIES,
   type SubRoleId,
   type App,
@@ -378,6 +379,30 @@ describe.skipIf(!runs)(
       // What the other services and the gateway ask of it.
       await timed('emailOf', () => service.accounts.emailOf(String(accountId)));
       await timed('liveSessions', () => service.sessions.liveOf([mine?.id ?? '']));
+
+      // A seller's sign-up (D-551), and Master's list of the sellers.
+      await call('identity.allowlist.add', { body: { email: 'shop@example.com' }, status: 201 });
+      const seller = { app: 'seller' };
+      await call('identity.sign_up.state');
+      const signUp = await call('identity.sign_up.code', {
+        body: {
+          ...seller,
+          name: 'Asha Rao',
+          email: 'shop@example.com',
+          adult: true,
+          noticeVersion: DATA_NOTICE_VERSIONS.seller,
+        },
+      });
+      const its = { ...seller, challengeId: signUp['challengeId'] };
+      const newOne = await call('identity.sign_up.email', { body: { ...its, emailCode } });
+      await call('identity.sign_up.finish', {
+        body: {
+          ...its,
+          password: PHRASE,
+          code: totpCode(String(newOne['secret']), totpStep(clock.now().getTime())),
+        },
+      });
+      expect((await call('identity.sellers.list'))['sellers']).toHaveLength(1);
 
       await call('identity.session.sign_out', { status: 204 });
 

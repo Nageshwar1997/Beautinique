@@ -209,15 +209,22 @@ export const givingGrant = (
         Object.entries(area).some(([level, id]) => level === scope.type && id === scope.id)),
   );
 
-/** Whether one of the account's roles in force opens the staff app (D-545 rule 5). */
+/** The role of a seller, before any approval of the store (D-551 rule 3): only their own account. */
+export const SELLER_ROLE = 'seller';
+
+/**
+ * Whether one of the account's roles in force opens the app (D-545 rule 5): a staff role its own
+ * apps, and a seller's the Seller app.
+ */
 export const opensApp = (grants: readonly Grant[], app: App): boolean =>
   grants.some((grant) => {
+    if (grant.role === SELLER_ROLE) return app === 'seller';
     const role = systemRoleOf(grant.role);
     return role !== undefined && (STAFF_ROLE_APPS[role] as readonly App[]).includes(app);
   });
 
 /**
- * The app that an account signs in to, which its emails name (SR-012): the first of its role, which
+ * The app that a staff account signs in to, which its emails name (SR-012): the first of its role, which
  * is the same in every grant it ever had. An account with no role yet is Master's in the making.
  */
 export function appOfGrants(grants: readonly Pick<GrantRecord, 'role'>[]): App {
@@ -235,7 +242,8 @@ export const CUSTOMER_ROLE = 'customer';
 
 /**
  * What an account may do because of its family alone, only with what is its own (D-541 rules 1 and
- * 2): a customer's own sessions, inbox, push and waitlist. The orders' join with checkout.
+ * 2): a customer's own sessions, inbox, push and waitlist; a seller's own sessions and authenticator
+ * (D-551 rule 3). A customer's orders join with checkout, a seller's application with its form.
  */
 const OWN_PERMISSIONS: Readonly<
   Partial<Record<AccountFamily, { role: string; permissions: readonly string[] }>>
@@ -248,6 +256,14 @@ const OWN_PERMISSIONS: Readonly<
       notifyPermissions.inboxRead,
       notifyPermissions.pushManage,
       logisticsPermissions.waitlistManage,
+    ].map((permission) => permission.name),
+  },
+  seller: {
+    role: SELLER_ROLE,
+    permissions: [
+      identityPermissions.sessionRead,
+      identityPermissions.sessionManage,
+      identityPermissions.authenticatorUse,
     ].map((permission) => permission.name),
   },
 });
