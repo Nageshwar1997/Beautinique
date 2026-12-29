@@ -153,12 +153,6 @@ export const inboxCollection = defineCollection({
       key: { 'alert.fingerprint': 1, _id: -1 },
       partialFilterExpression: { 'alert.fingerprint': { $exists: true } },
     },
-    // The same with a filter that no query meets: it goes with the next release (§10.4 rules 2 and 3).
-    {
-      name: 'alertFingerprint_id',
-      key: { 'alert.fingerprint': 1, _id: -1 },
-      partialFilterExpression: { alert: { $exists: true } },
-    },
     // The pushes still owed: the ticker's list.
     {
       name: 'alertPushDue_id',

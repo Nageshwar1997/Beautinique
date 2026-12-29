@@ -1,7 +1,15 @@
-import type { ApiClient } from '@beautinique/frontend-api-client';
-import { identityRoutes, type RouteOutput, type STAFF_APPS } from '@beautinique/shared-contracts';
+import { createApiClient, type ApiClient } from '@beautinique/frontend-api-client';
+import type { ShellEvents } from '@beautinique/frontend-app-shell';
+import {
+  identityRoutes,
+  logsRoutes,
+  type AnyRoute,
+  type RouteOutput,
+  type STAFF_APPS,
+} from '@beautinique/shared-contracts';
 
 import { MY_DEVICES_ROUTES } from './my-devices.tsx';
+import type { SessionEvents } from './session-events.ts';
 
 /** A staff app: its session's token is for that app only (SR-031). */
 export type StaffApp = (typeof STAFF_APPS)[number];
@@ -36,3 +44,52 @@ export type StaffAuthClient = ApiClient<StaffAuthRoutes>;
 
 /** The session route's answer: kept only in memory, in the query cache (D-498). */
 export type CurrentSession = RouteOutput<StaffAuthRoutes['currentSession']>;
+
+/** What every staff app calls: the sign-in and the session, and the app's own errors (SR-099). */
+export const STAFF_APP_ROUTES = Object.freeze({
+  ...STAFF_AUTH_ROUTES,
+  clientErrors: logsRoutes.clientErrors,
+});
+
+/** The app's client, or any client that has `STAFF_APP_ROUTES` among its own. */
+export type StaffAppClient = ApiClient<typeof STAFF_APP_ROUTES>;
+
+/** What `startStaffApp` gives the app's client. */
+export interface StaffClientParts {
+  appVersion: string;
+  /** The session's store: a refresh that fails ends the session in every tab. */
+  sessionEvents: SessionEvents;
+  /** The shell's store: a 426 (an old app) and a sleeping server. */
+  shellEvents: ShellEvents;
+  /** Where `/api` is. @default the app's own origin (Vercel's rewrite, Vite's proxy) */
+  baseUrl?: string;
+}
+
+export interface StaffClientOptions<
+  Routes extends Readonly<Record<string, AnyRoute>>,
+> extends StaffClientParts {
+  app: StaffApp;
+  /** Every route the app calls, `STAFF_APP_ROUTES` among them. */
+  routes: Routes;
+}
+
+/** A staff app's one API client: on the app's own origin, whose `/api` goes to the gateway (D-480). */
+export function createStaffClient<const Routes extends Readonly<Record<string, AnyRoute>>>({
+  app,
+  routes,
+  appVersion,
+  sessionEvents,
+  shellEvents,
+  baseUrl,
+}: StaffClientOptions<Routes>): ApiClient<Routes> {
+  return createApiClient({
+    app,
+    appVersion,
+    routes,
+    refreshRoute: STAFF_REFRESH_ROUTE,
+    onSessionEnd: sessionEvents.sessionEnded,
+    onAppOutdated: shellEvents.appOutdated,
+    onServerAsleep: shellEvents.serverAsleep,
+    ...(baseUrl === undefined ? {} : { baseUrl }),
+  });
+}

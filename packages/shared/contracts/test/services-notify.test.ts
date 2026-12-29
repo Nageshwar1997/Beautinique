@@ -424,9 +424,9 @@ describe("notify's routes (D-483)", () => {
       place: { level: 'subDistrict', code: 4185, resolvedAt: null },
     };
     expect(messages(inboxItemSchema, item)).toBeUndefined();
-    // As the server of the release before it sends one.
-    const older = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'place'));
-    expect(messages(inboxItemSchema, older)).toBeUndefined();
+    // An item with no place says so: a missing one is a bug of the server (D-549 rule 2).
+    const missing = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'place'));
+    expect(messages(inboxItemSchema, missing)).toBeDefined();
     expect(
       messages(inboxItemSchema, {
         ...item,

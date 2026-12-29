@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.143 (2026-12-28). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.145 (2026-12-29). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -11110,6 +11110,90 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (charan 3).
 - **Owner ka jawab (2026-12-28):** **(a)**: teeno isi PR me, apne alag commit me, aur saajhi table wale baaki pages ki bhi jaanch. Record: [DECISIONS.md](DECISIONS.md) D-549.
 
+### Q-591. Support Desk app me abhi kaun sign in kare?
+
+- **Status:** `Tay`. Topic: B2 (apps aur roles), D-017, D-105, D-188, D-527 niyam 2, D-545 niyam 5, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 4 se 6, [tasks/21-app-support-desk/TASK.md](tasks/21-app-support-desk/TASK.md) §3 niyam 1. Group G79.
+- **Sawal:** code me dekha: aaj Support Desk koi account nahi khol sakta. Staff ke chaar hi role hain (Master, State Admin, Super Admin, Admin), aur Master sirf Master, Super Admin aur Admin app kholta hai (D-545 niyam 5). Support Desk ke R1 wale chaar role (Support Agent, Support Lead, Grievance Officer, Production Support Engineer) poore desh ke hain (`national` scope), jabki invite aur grant abhi hamesha ek jagah maangte hain. In charon ka kaam charan 8 aur 10 me banta hai. `21` ST-1 me is app me kaun sign in kare?
+- **Kyun zaroori:** bina iske app live to hoga, par sahi password ke baad bhi "This account has no role in this app." dikhega aur live jaanch nahi ho sakti. Isi se ye bhi tay hota hai ki PR sirf app ka hai ya identity aur Master ke Staff page ka bhi.
+- **Vikalp:**
+  - **(a) Abhi sirf owner ka Master account** (charan 2 ke Admin aur Super Admin jaisa, D-527): Master ke role ki apps me Support Desk judta hai. Asli role apne pehle kaam ke saath: Production Support Engineer charan 8 me, baaki teen charan 10 me.
+  - **(b) Chaaron role abhi:** poore desh wala grant aur bina jagah wala invite identity me, aur Master ke Staff page pe inhe bulane ka raasta. Inke paas abhi sirf apne account ke kaam (devices, authenticator).
+  - **(c) Sirf Support Agent abhi:** (b) ka poora dhaancha, par ek hi role.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me PR chhota rehta hai, aur har permission apne route ke saath hi aati hai (D-491). Par asli support role ka sign-in charan 8 tak live pe nahi jaancha jaata. Poore desh wale grant aur invite ka kaam kisi `TASK.md` me alag subtask nahi hai; uski pehli zaroorat charan 4 me Seller Ops ko hai, to (a) pe use `18` ST-4 me saaf likh dunga.
+  - (b) me asli role ke account se jaanch abhi. Par PR kaafi bada (contracts, identity, Staff page, unke tests aur mutation), aur bulaye gaye log sign-in ke baad kuch nahi kar sakte. Grant zyada se zyada 1 saal ka hai (D-545), to uska ek hissa khaali guzarta hai.
+  - (c) me kaam lagbhag (b) jitna hi, kyunki mehnat poore desh wale grant me hai, role ki ginti me nahi.
+  - Teeno me Master ko support ke faisle ka haq kabhi nahi milta (§11 niyam 6.5).
+- **R1 ya baad me:** R1, abhi (`21` ST-1).
+- **Owner ka jawab (2026-12-29):** **(a)**: abhi sirf owner ka Master account Support Desk kholta hai. Asli role apne pehle kaam ke saath: Production Support Engineer charan 8 me, Support Agent, Support Lead aur Grievance Officer charan 10 me. Poore desh wala grant aur invite charan 4 me Seller Ops ke saath (`18` ST-4). Record: [DECISIONS.md](DECISIONS.md) D-550.
+
+### Q-592. Support Desk ka pehla page (`/`) aur sidebar abhi kya ho?
+
+- **Status:** `Tay`. Topic: B2 (apps), D-505 niyam 1, D-532 niyam 1, DS-5.6, [tasks/21-app-support-desk/TASK.md](tasks/21-app-support-desk/TASK.md) §3. Group G79.
+- **Sawal:** queue, faisle aur marammat ke kaam is PR me nahi. Master aur Admin ne apne ST-1 me chhota Home rakha tha jo agle hi kadam me hat gaya; yahan pehla asli page charan 8 me aata hai, yaani ye page kaafi samay tak rahega. `/` pe kya dikhe?
+- **Kyun zaroori:** sign-in ki live jaanch isi page pe khatam hoti hai, aur manual aur testing me yahi likha jaata hai.
+- **Vikalp:**
+  - **(a) Admin ke ST-1 jaisa chhota Home (D-532):** kis email se sign in, session kab tak, aur Security ki link. Sidebar me Home aur Security; Help aur Credits account ke menu me.
+  - **(b) Khaali queue ka dhaancha:** list, filters, ginti 0 aur "Next item" band, "No cases yet" ke saath.
+  - **(c) `/` seedha Security page.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) do baar bana hua tareeka, aur koi jhootha vaada nahi. Par app charan 8 tak khaali sa lagta hai.
+  - (b) me app apni asli shakal me dikhta hai. Par filters aur columns maamle ke data ke bina andaaze se bante hain aur charan 10 me phir badalte hain; aur aapne queue is PR se bahar rakhi hai.
+  - (c) me koi naya page nahi. Par sign-in ke baad seedha recovery codes ki screen ajeeb lagti hai.
+- **R1 ya baad me:** R1, abhi (`21` ST-1).
+- **Owner ka jawab (2026-12-29):** **(a)**: Admin ke ST-1 jaisa chhota Home; sidebar me Home aur Security, Help aur Credits account ke menu me. Record: [DECISIONS.md](DECISIONS.md) D-550.
+
+### Q-593. Support Desk me Inbox aur ghanti abhi aayein, ya pehli khabar ke saath?
+
+- **Status:** `Tay`. Topic: B2 (apps) aur B11 (khabrein), D-532 niyam 2, D-549 niyam 4, [tasks/07-notify/TASK.md](tasks/07-notify/TASK.md). Group G79.
+- **Sawal:** Admin me ghanti pehli khabar ke saath aayi thi (D-532, D-549). Ab Inbox ka saajha package (`frontend-inbox`) bana hua hai, to use jodna aasaan hai. Par aaj aisi koi khabar nahi jo Support Desk ke inbox me jaati ho. Ghanti abhi jude?
+- **Kyun zaroori:** isse sidebar, Help aur manual ka roop tay hota hai.
+- **Vikalp:**
+  - **(a) Pehli khabar ke saath**, charan 8 ya 10 me.
+  - **(b) Abhi se:** ghanti, Inbox page aur uska Help ka hissa.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me sidebar sirf bane hue hisse dikhata hai (D-505). Par baad me ek chhota badlav.
+  - (b) me dhaancha ek baar me poora. Par ghanti aur Inbox hamesha khaali, aur pehli load me bina wajah ka code.
+- **R1 ya baad me:** R1, abhi faisla (`21` ST-1).
+- **Owner ka jawab (2026-12-29):** **(a)**: Inbox aur ghanti pehli khabar ke saath, charan 8 ya 10 me. Record: [DECISIONS.md](DECISIONS.md) D-550.
+
+### Q-594. Staff apps ka jo code hubahu dohraya hai, use saajha karke teeno live apps ko bhi isi PR me us pe laayein?
+
+- **Status:** `Tay`. Topic: B2 (apps) aur B15 (technical), D-506, D-545, [RULES.md](RULES.md) CR-25. Group G79.
+- **Sawal:** aapne kaha hai ki code dobara na likha jaye. Screens ke packages pehle se saajhe hain, par app ko shuru karne wala code nahi: `vite.config.ts`, `vitest.config.ts`, `no-eval.ts`, `env.d.ts` aur `tsconfig.json` Master, Admin aur Super Admin me hubahu ek hain; `main.tsx` ki 77 me se lagbhag 14 lines hi alag hain; `routes.tsx` ka zyada hissa aur Help ka sign-in wala text (Admin aur Super Admin me) bhi wahi. Support Desk chautha hoga, aur Finance, Logistics Ops aur Growth Studio aage hain. Saajha hissa sirf naya app le, ya teeno live apps bhi?
+- **Kyun zaroori:** teeno live apps ko chhoona is PR ka daayra aur uski live jaanch badhata hai.
+- **Vikalp:**
+  - **(a) Chaaron isi PR me:** saajha hissa maujooda packages me, apne alag commit me, aur teeno live apps usi commit me us pe.
+  - **(b) Abhi sirf Support Desk** saajhe hisse pe; teeno live apps baad me alag PR me.
+  - **(c) Admin ki files ki copy**, jaise ab tak hua; saajha hissa baad me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek hi code, aur aage ka har staff app chhota. Par release ke baad Master, Admin aur Super Admin ka sign-in bhi dobara jaanchna padega. Teeno ki pehli load lagbhag 345 kB hai aur budget 350 kB (D-506): code sirf jagah badalta hai, phir bhi `npm run apps:budget` se naapna zaroori; budget toote to (b) pe rukunga aur bataunga.
+  - (b) me live apps bilkul nahi hilte. Par tab tak do tareeke saath chalte hain, aur saajha code sirf ek app me saabit hota hai.
+  - (c) sabse tez. Par chauthi copy banti hai, jo aapki pabandi ke khilaaf hai.
+- **R1 ya baad me:** R1, abhi (`21` ST-1).
+- **Owner ka jawab (2026-12-29):** **(a)**: chaaron isi PR me: saajha hissa maujooda packages me, apne alag commit me, aur teeno live apps usi commit me us pe. Record: [DECISIONS.md](DECISIONS.md) D-550.
+
+### Q-595. D-549 ke do bache kaam isi PR me hon ya alag fix me?
+
+- **Status:** `Tay`. Topic: B11 (khabrein), D-549, [ARCHITECTURE.md](ARCHITECTURE.md) §10.4 niyam 2 aur 3. Group G79.
+- **Sawal:** release #257 ke baad do safai bachi hain: (1) notify ke `inbox` collection ka purana index `alertFingerprint_id`, jise ab koi query use nahi karti; (2) inbox item ka `place`, jo sirf ek release ke liye optional tha, wapas zaroori. Ye is PR me hon ya alag?
+- **Kyun zaroori:** dono "agli release" ke kaam hain. Is PR ke baad charan 3 poora ho jaata hai, to yahan na hue to bhool sakte hain.
+- **Vikalp:**
+  - **(a) Isi PR me, apne alag commit me.**
+  - **(b) Alag chhota fix seedha `prerelease` pe**, is PR se pehle (10 files se kam).
+  - **(c) Baad ki kisi release me.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek hi release aur ek hi live jaanch. Index server ke agle start pe khud hat jaata hai, koi haath ka command nahi; release #257 pe wapas jaana pade to wo use khud phir bana leta hai aur `place` bhi bhejta hai. Par us se purane server pe wapas gaye to naye apps ka Inbox nahi chalega.
+  - (b) me ye PR sirf Support Desk ka rehta hai. Par CI ka ek alag chakkar, aur live dono saath hi jaate hain.
+  - (c) me abhi koi kaam nahi. Par bekaar index har inbox item ke likhne pe thoda kaam badhata rehta hai.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-29):** **(a)**: isi PR me, apne alag commit me. Record: [DECISIONS.md](DECISIONS.md) D-550.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -11136,3 +11220,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.134 se v1.8.139 | 2026-12-26               | Charan 3 ke sawal Q-568 (subtasks ka kram), Q-569 (Master kise seedha appoint kare), Q-570 (ek jagah pe kitne log), Q-571 (grant ka samay), Q-572 (kaunsa account kis app me) aur Q-573 (staff ka naam), group G75, `Tay` (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | v1.8.140 | 2026-12-27 | Sub-roles ke sawal Q-574 (dhaancha), Q-575 (kaun de), Q-576 (kis account ko), Q-577 (badle ya hate to) aur Q-578 (apne account ke paanch kaam), group G76, `Tay` (D-546). |
 | v1.8.141 se v1.8.143 | 2026-12-28 | State Admin aur Super Admin ki appointments ke sawal Q-579 (allowlist), Q-580 (list me kaun), Q-581 (escalations), Q-582 (authenticator reset) aur Q-583 (screen kahan), group G77, `Tay` (D-547). `18` ST-3 aur `19` ST-6 ke sawal Q-584 (khabar kab nikle), Q-585 (kitni baar), Q-586 (kise), Q-587 (sub-role), Q-588 (browser push), Q-589 (chhupi jaankari ka kaunsa hissa) aur Q-590 (chhoti UI baatein), group G78, `Tay` (D-549). |
+| v1.8.144 se v1.8.145 | 2026-12-29 | `21` ST-1 ke sawal Q-591 (Support Desk me abhi kaun sign in kare), Q-592 (pehla page aur sidebar), Q-593 (Inbox aur ghanti kab), Q-594 (staff apps ka dohraya code) aur Q-595 (D-549 ke do bache kaam), group G79, `Tay` (D-550). |

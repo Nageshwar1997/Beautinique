@@ -1,10 +1,5 @@
-import {
-  CreditsPage,
-  HelpPage,
-  HelpTopic,
-  type ShellNavItem,
-} from '@beautinique/frontend-app-shell';
-import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
+import { HelpPage, HelpTopic, type ShellNavItem } from '@beautinique/frontend-app-shell';
+import { STAFF_AUTH_PATHS, StaffSession, StaffSignInHelp } from '@beautinique/frontend-auth-ui';
 import {
   HomeIcon,
   KeyIcon,
@@ -16,7 +11,6 @@ import {
   SettingsIcon,
   UserIcon,
 } from '@beautinique/frontend-icons';
-import { IconCredits } from '@beautinique/frontend-icons/credits';
 import {
   gatewayPermissions,
   identityPermissions,
@@ -114,14 +108,6 @@ export function SessionLayout() {
   );
 }
 
-export function Credits() {
-  return (
-    <CreditsPage>
-      <IconCredits headingLevel={2} />
-    </CreditsPage>
-  );
-}
-
 /** Master's Help page (D-505): what each part is for, and who helps with signing in. */
 export function MasterHelp() {
   return (
@@ -129,20 +115,10 @@ export function MasterHelp() {
       appName={APP_NAME}
       host={HOST}
       signInHelp={
-        <>
-          <p>
-            Authenticator not with you? Sign in with one of your recovery codes in place of the
-            code, then make new codes on the Security page.
-          </p>
-          <p>
-            Forgot your password? Use &quot;Forgot password?&quot; on the sign-in page: a code goes
-            to your email, and you also need your authenticator or a recovery code.
-          </p>
-          <p>
-            Lost the authenticator and the codes both? Only the owner&apos;s break-glass command on
-            the laptop gives a new setup code; the manual of {APP_NAME} says how.
-          </p>
-        </>
+        <StaffSignInHelp>
+          Only the owner&apos;s break-glass command on the laptop gives a new setup code; the manual
+          of {APP_NAME} says how.
+        </StaffSignInHelp>
       }
     >
       <HelpTopic title="Ops">

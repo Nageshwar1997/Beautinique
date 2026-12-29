@@ -3,8 +3,9 @@
 // of new codes, Master's Audit with its reason and step-up, Master's Access (the allowlist, the uploads switch and the end of
 // every other session), Master's Settings (a change with its reason and a fresh code, then the
 // default again), "My devices" (another device signed out, which says so there, with nothing blocked by the CSP), and the idle warning, also on a device clock that is ahead; then what Vercel adds
-// to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project (Master, and Admin and
-// Super Admin with Master's account, D-527); its build runs against the gateway; Master's own pages skip in the others. A test starts in the setup's session (D-530), and after the new
+// to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project (Master, and Admin,
+// Super Admin and Support Desk with Master's account, D-527, D-550); its build runs against the
+// gateway; Master's own pages skip in the others. A test starts in the setup's session (D-530), and after the new
 // recovery codes, which end it, in the next one; one that signs in by itself clears it.
 import { devices, expect, test, type TestInfo } from '@playwright/test';
 
@@ -446,6 +447,7 @@ const SIGNED_IN_PAGES: Readonly<Record<string, Readonly<Record<string, string>>>
   },
   admin: { '/': 'Choose a sub-district', '/help': 'Help', '/account/security': 'Security' },
   'super-admin': { '/': 'Choose a district', '/help': 'Help', '/account/security': 'Security' },
+  'support-desk': { '/': 'Welcome', '/help': 'Help', '/account/security': 'Security' },
 };
 
 test("signed in, the first page, Help and the app's own pages pass axe, reflow, focus and reduced motion", async ({

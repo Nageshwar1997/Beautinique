@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.52 (2026-12-28). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.53 (2026-12-29). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -13,6 +13,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
 - **Admin app:** Admin app (live `https://beautinique-admin.vercel.app` pehle deploy ke baad, [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-35; laptop pe `npm run dev -w @beautinique/app-admin` se `http://127.0.0.1:3003`) me bhi isi Master account aur usi authenticator se sign in hota hai; wahan state, district aur sub-district chun ke uska hub, switch aur pincodes ([ADMIN.md](../admin/ADMIN.md); D-527, D-534). Admins ke apne account "Staff" page ke invite se bante hain.
 - **Super Admin app:** Super Admin app (laptop pe `npm run dev -w @beautinique/app-super-admin` se `http://127.0.0.1:3004`; live `https://beautinique-super-admin.vercel.app`) me bhi isi Master account aur authenticator se sign in hota hai; wahan state aur district chun ke uska warehouse, switch aur sub-districts ([SUPER_ADMIN.md](../super-admin/SUPER_ADMIN.md); D-527, D-537). Super Admins aur State Admins ke apne account "Staff" page ke invite se.
+- **Support Desk app:** Support Desk (laptop pe `npm run dev -w @beautinique/app-support-desk` se `http://127.0.0.1:3006`; live `https://beautinique-support-desk.vercel.app`, pehli release ke baad) me bhi isi Master account aur authenticator se sign in hota hai; abhi wahan sirf Home aur Security ([SUPPORT_AGENT.md](../support-desk/SUPPORT_AGENT.md); D-550).
 
 ## Features
 
@@ -252,3 +253,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.47 se v1.1.48 | 2026-12-26 | Naya hissa "Staff": invite, jagah, aakhri din, hatana aur authenticator reset (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | v1.1.49 se v1.1.50 | 2026-12-27 | Staff: invite se account ban jaane pe kya dikhta hai, aur "Refresh" dono tabs ka. Naya hissa "Staff: apne banaye roles" (D-546). |
 | v1.1.51 se v1.1.52 | 2026-12-28 | Staff ke saajhe kadam [COMMON.md](../COMMON.md) me, yahan sirf Master ka farak; State Admin aur Super Admin ke bheje invites (D-547). Inbox: jis kam staff wali jagah ka koi zimmedar nahi uska alert; Staff list badalne ki khabar (D-549). |
+| v1.1.53 | 2026-12-29 | Support Desk app me bhi Master ka account (D-550). |

@@ -27,7 +27,7 @@ import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { Audit } from '../src/audit.tsx';
 import { MASTER_ROUTES, createMasterClient } from '../src/client.ts';
 import { Locations } from '../src/locations.tsx';
-import { Credits, Inbox, MasterHelp, NAV, Ops, SessionLayout } from '../src/pages.tsx';
+import { Inbox, MasterHelp, NAV, Ops, SessionLayout } from '../src/pages.tsx';
 import { masterRoutes } from '../src/routes.tsx';
 import { Settings } from '../src/settings.tsx';
 import { Staff } from '../src/staff.tsx';
@@ -222,7 +222,10 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       typeof route?.lazy === 'function' ? (await route.lazy()).Component : undefined;
     expect(await lazyOf(session)).toBe(SessionLayout);
     const loaded = await Promise.all(
-      pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
+      // Security and Credits are the package's own pages.
+      pages
+        .filter((page) => page.lazy && !page.path?.startsWith('/') && page.path !== 'credits')
+        .map(lazyOf),
     );
     expect(loaded).toEqual([
       Ops,
@@ -234,17 +237,10 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       Areas,
       Settings,
       MasterHelp,
-      Credits,
     ]);
     const Loading = all[0]?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);
     expect(screen.getByRole('status')).toHaveTextContent('Loading Master');
-  });
-
-  it('Credits lists the icons and the fonts', async () => {
-    renderAt(<Credits />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Credits' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Fonts' })).toBeInTheDocument();
   });
 });

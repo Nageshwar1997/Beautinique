@@ -793,7 +793,7 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
         });
       };
       expect((await enter('admin')).status).toBe(200);
-      for (const app of ['super-admin', 'master'] as const) {
+      for (const app of ['super-admin', 'master', 'support-desk'] as const) {
         const refused = await enter(app);
         expect(refusal(refused)).toEqual([403, 'IDENTITY_NO_ROLE_HERE']);
         expect(messageOf(refused)).toBe('This account has no role in this app.');

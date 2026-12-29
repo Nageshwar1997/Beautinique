@@ -170,16 +170,13 @@ export const inboxItemSchema = strictObject({
   }).nullable(),
   /**
    * A staff member's own item about a place (D-549 rule 2): the place whose page has it, by its LGD
-   * code, and when what it says was put right. Optional for one release: an app may be live before
-   * the server that sends it, or outlive that server's rollback.
+   * code, and when what it says was put right.
    */
   place: strictObject({
     level: enumOf(AREA_LEVELS),
     code: int().min(1),
     resolvedAt: isoTime('resolvedAt').nullable(),
-  })
-    .nullable()
-    .optional(),
+  }).nullable(),
 });
 
 /** A page of an inbox, the newest first; `next` is the cursor of the page after it. */

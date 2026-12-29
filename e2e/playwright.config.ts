@@ -6,10 +6,10 @@ import { APP_NAMES, accountAppOf, sessionFileOf } from './harness/staff.ts';
 // The flows of docs/FLOWS.md (D-505): one spec a flow in flows/, one project an app, so CI runs each
 // app in its own job (`--project=<app>`). Before an app's flows its setup project makes the app's
 // account and signs in once (D-530): every test starts in that session, and one that signs in by
-// itself clears it. An app that signs in with another's account (Admin and Super Admin with
-// Master's, D-527) has its setup after that app's setup, where the account is made. With one worker,
-// projects ready at the same time run in the order of APP_PORTS: Master's flows (and their "End all
-// sessions") end before Admin signs in. A run of every app also waits for the flows of the apps
+// itself clears it. An app that signs in with another's account (Admin, Super Admin and Support
+// Desk with Master's, D-527, D-550) has its setup after that app's setup, where the account is made.
+// With one worker, projects ready at the same time run in the order of APP_PORTS: Master's flows (and
+// their "End all sessions") end before Admin signs in. A run of every app also waits for the flows of the apps
 // before it on the same account: "My devices" signs out the account's other sessions (D-535).
 // Customer has no sign-in yet (D-542): no setup and no session, and its own spec files alone, which
 // the staff apps leave out. `npm run test:e2e` builds first (harness/build.ts); the real containers

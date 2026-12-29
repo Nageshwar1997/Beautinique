@@ -776,7 +776,7 @@ describe('the staff and their invites (D-545)', () => {
     expect(AREA_ROLES.map((role) => AREA_ROLE_LEVELS[role])).toEqual(AREA_LEVELS);
     expect(STAFF_ACCOUNT_ROLES).toEqual(['master', ...AREA_ROLES]);
     expect(STAFF_ROLE_APPS).toEqual({
-      master: ['master', 'super-admin', 'admin'],
+      master: ['master', 'super-admin', 'admin', 'support-desk'],
       stateAdmin: ['super-admin'],
       superAdmin: ['super-admin'],
       admin: ['admin'],

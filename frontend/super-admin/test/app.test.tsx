@@ -25,7 +25,6 @@ import { DistrictPage } from '../src/district.tsx';
 import {
   ChooseDistrict,
   ChooseState,
-  Credits,
   Inbox,
   NAV,
   SessionLayout,
@@ -194,7 +193,10 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
       typeof route?.lazy === 'function' ? (await route.lazy()).Component : undefined;
     expect(await lazyOf(session)).toBe(SessionLayout);
     const loaded = await Promise.all(
-      pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
+      // Security and Credits are the package's own pages.
+      pages
+        .filter((page) => page.lazy && !page.path?.startsWith('/') && page.path !== 'credits')
+        .map(lazyOf),
     );
     expect(loaded).toEqual([
       ChooseDistrict,
@@ -205,17 +207,10 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
       Staff,
       Inbox,
       SuperAdminHelp,
-      Credits,
     ]);
     const Loading = all[0]?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);
     expect(screen.getByRole('status')).toHaveTextContent('Loading Super Admin');
-  });
-
-  it('Credits lists the icons and the fonts', async () => {
-    renderAt(<Credits />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Credits' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Fonts' })).toBeInTheDocument();
   });
 });

@@ -167,7 +167,13 @@ describe('ci.yml', () => {
           steps?: { run?: string; env?: Record<string, string> }[];
         }
       | undefined;
-    assert.deepEqual(job?.strategy?.matrix?.app, ['master', 'admin', 'super-admin', 'customer']);
+    assert.deepEqual(job?.strategy?.matrix?.app, [
+      'master',
+      'admin',
+      'super-admin',
+      'support-desk',
+      'customer',
+    ]);
     const steps = job.steps ?? [];
     assert.ok(
       steps.some((step) => step.run === 'npm run infra:up -- backend media mail'),
