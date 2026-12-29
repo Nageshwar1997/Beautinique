@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.30 (2026-12-28). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.31 (2026-12-29). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -16,14 +16,14 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 | Feature                                                                             | Kis-kis app me             | Kis roles ke liye | Pehli baar kab bana              |
 | ----------------------------------------------------------------------------------- | -------------------------- | ----------------- | -------------------------------- |
-| [Pehli baar account (staff)](#pehli-baar-account-staff)                             | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-504, D-505)        |
-| [Sign-in (staff)](#sign-in-staff)                                                   | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-504, D-505)        |
-| [Security page (staff)](#security-page-staff)                                       | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-504, D-505)        |
-| [My devices](#my-devices)                                                           | Master, Admin, Super Admin | Staff             | 2026-12-22 (D-533, D-535)        |
-| [Session aur idle (staff)](#session-aur-idle-staff)                                 | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-503, D-504, D-507) |
-| [Help (staff)](#help-staff)                                                         | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-505)               |
-| [Credits](#credits)                                                                 | Master, Admin, Super Admin | Sab               | 2026-12-13 (D-503)               |
-| [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master, Admin, Super Admin | Sab               | 2026-12-15 (D-349, D-511)        |
+| [Pehli baar account (staff)](#pehli-baar-account-staff)                             | Master, Admin, Super Admin, Support Desk | Staff             | 2026-12-13 (D-504, D-505)        |
+| [Sign-in (staff)](#sign-in-staff)                                                   | Master, Admin, Super Admin, Support Desk | Staff             | 2026-12-13 (D-504, D-505)        |
+| [Security page (staff)](#security-page-staff)                                       | Master, Admin, Super Admin, Support Desk | Staff             | 2026-12-13 (D-504, D-505)        |
+| [My devices](#my-devices)                                                           | Master, Admin, Super Admin, Support Desk | Staff             | 2026-12-22 (D-533, D-535)        |
+| [Session aur idle (staff)](#session-aur-idle-staff)                                 | Master, Admin, Super Admin, Support Desk | Staff             | 2026-12-13 (D-503, D-504, D-507) |
+| [Help (staff)](#help-staff)                                                         | Master, Admin, Super Admin, Support Desk | Staff             | 2026-12-13 (D-505)               |
+| [Credits](#credits)                                                                 | Master, Admin, Super Admin, Support Desk | Sab               | 2026-12-13 (D-503)               |
+| [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master, Admin, Super Admin, Support Desk | Sab               | 2026-12-15 (D-349, D-511)        |
 | [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin, Master | Staff             | 2026-12-24 (D-529, D-541)        |
 | [Badlav bheja aur jawab nahi aaya](#badlav-bheja-aur-jawab-nahi-aaya)               | Admin, Super Admin, Master | Staff             | 2026-12-25 (D-544)               |
 | [Staff: log, jagah aur invites](#staff-log-jagah-aur-invites) | Master, Super Admin | Master, State Admin, Super Admin | 2026-12-27 (D-545, D-547) |
@@ -63,7 +63,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 ### Session aur idle (staff)
 
 - **Kab kaam aata hai:** lambe kaam ke beech.
-- **Kadam:** 1. Session ki aakhri seema Security page ke "My devices" me ("Ends at the latest"), aur Master me Ops pe bhi ("It ends by ... at the latest"). 2. Kuch der kuch na karne pe "Are you still there?" aata hai: "Stay signed in" se session chalta rehta hai, warna sign-out; "You are not kept signed in yet" dikhe to server tak baat nahi pahunchi, dobara dabayein. 3. Khud band karne ke liye Account menu me "Sign out", ya chetavni ka "Sign out": page turant band, aur server ke jawab tak "Signing you out" (server soya ho to kuch second). Kai tabs khule hon to ek me sign-in se sign-in pe khade baaki tabs bhi khul jaate hain. 4. Network na ho ya server jawab na de to sign-in pe "You are not signed out yet" aata hai: "Try again" dabayein jab tak sign-in ka form na aa jaye.
+- **Kadam:** 1. Session ki aakhri seema Security page ke "My devices" me ("Ends at the latest"), aur Master me Ops pe aur Support Desk me Home pe bhi ("It ends by ... at the latest"). 2. Kuch der kuch na karne pe "Are you still there?" aata hai: "Stay signed in" se session chalta rehta hai, warna sign-out; "You are not kept signed in yet" dikhe to server tak baat nahi pahunchi, dobara dabayein. 3. Khud band karne ke liye Account menu me "Sign out", ya chetavni ka "Sign out": page turant band, aur server ke jawab tak "Signing you out" (server soya ho to kuch second). Kai tabs khule hon to ek me sign-in se sign-in pe khade baaki tabs bhi khul jaate hain. 4. Network na ho ya server jawab na de to sign-in pe "You are not signed out yet" aata hai: "Try again" dabayein jab tak sign-in ka form na aa jaye.
 - **Dhyaan rahe:** "You are not signed out yet" dikhe to ye browser abhi aapka account khol sakta hai, isliye doosre ke laptop pe use aise mat chhodein. Network aate hi app khud koshish karta hai, aur browser band kar diya ho to agli baar app kholte hi pehle wahi sign-out poora hota hai. Seema aane se pehle bhi ek sandesh aata hai; seema pe dobara sign-in, aur jahan the wahin wapas. Phone ya laptop ki ghadi aage ya peeche ho to bhi chetavni aur sign-out server ke samay pe aate hain. Email "We signed you out to keep your account safe" aaye to aapke sign-in ki copy kisi aur jagah chali thi: password badlein (sign-in pe "Forgot password?"), phir sign-in. Browser ka purana profile ya backup wapas laane pe bhi yahi hota hai.
 - **Niyam:** DS-6.10, D-503, D-504, D-507, SR-028, CR-28.
 
@@ -143,3 +143,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.20 se v1.1.26 | 2026-12-25 | "Form khula tha aur kisi aur ne badal diya": Master ki staff list bhi. Session aur idle: chetavni ka "Sign out". Reset, naye recovery codes aur "My devices": jawab raaste me kho jaye to kya karein. "Sign in": reset poora hote hi sign-in ki rok hat jaati hai. Naya saajha feature: badlav bheja aur jawab nahi aaya. Session aur idle: "Sign out" dabate hi page band. Session aur idle: ek tab ka sign-in baaki tabs me bhi. |
 | v1.1.27            | 2026-12-26 | "Pehli baar account": invite ka code aur setup token ek hi page pe (D-545).                                                                                                                                                                                                                                                                                                                                                        |
 | v1.1.28 se v1.1.30 | 2026-12-28 | Naya saajha feature "Staff: log, jagah aur invites": Master aur Super Admin app me ek jaisa; invite ka "Stopped" (D-547). Naya saajha feature "Inbox aur ghanti": Admin aur Super Admin app me (D-549). Khabar switch band karte hi "Resolved". |
+| v1.1.31 | 2026-12-29 | Sign-in, Security, "My devices", session, Help, Credits aur jaagta server ab Support Desk me bhi (D-550). |
