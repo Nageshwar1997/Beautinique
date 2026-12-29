@@ -1,12 +1,12 @@
 import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
 import { AppRoot, RouteError, type ShellNavItem } from '@beautinique/frontend-app-shell';
 import {
-  STAFF_AUTH_ROUTES,
-  StaffAuthProvider,
-  StaffSession,
+  DASHBOARD_AUTH_ROUTES,
+  DashboardAuthProvider,
+  DashboardSession,
   createSessionEvents,
-  staffAuthRoutes,
-  type StaffAuthClient,
+  dashboardAuthRoutes,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
 import { MapPointIcon } from '@beautinique/frontend-icons';
@@ -48,9 +48,9 @@ import {
 // apps have them: Admin's, which sets a hub up, Super Admin's, which has a page for a district, and
 // Master's, which changes the delivery settings.
 
-const SUPER_ADMIN = { ...STAFF_AUTH_ROUTES, ...AREA_ROUTES, ...DISTRICT_DELIVERY_ROUTES };
-const ADMIN = { ...STAFF_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES };
-const MASTER = { ...STAFF_AUTH_ROUTES, ...DELIVERY_ROUTES };
+const SUPER_ADMIN = { ...DASHBOARD_AUTH_ROUTES, ...AREA_ROUTES, ...DISTRICT_DELIVERY_ROUTES };
+const ADMIN = { ...DASHBOARD_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES };
+const MASTER = { ...DASHBOARD_AUTH_ROUTES, ...DELIVERY_ROUTES };
 type Every = typeof ADMIN & typeof SUPER_ADMIN & typeof MASTER;
 const ROUTES_OF = { admin: ADMIN, 'super-admin': SUPER_ADMIN, master: MASTER };
 export type RouteName = keyof Every;
@@ -112,7 +112,7 @@ export function openAreas(options: OpenOptions = {}) {
       Promise.resolve(placesOf(params.pincode, HAVELI)),
     ...options.replies,
   });
-  const client = fake.client as AreasClient & StaffAuthClient;
+  const client = fake.client as AreasClient & DashboardAuthClient;
   const toasts = createToastQueue();
   const router = createMemoryRouter(
     [
@@ -130,9 +130,9 @@ export function openAreas(options: OpenOptions = {}) {
           </AppRoot>
         ),
         children: [
-          ...staffAuthRoutes(),
+          ...dashboardAuthRoutes(),
           {
-            element: <StaffSession nav={nav} helpHref="/help" creditsHref="/credits" />,
+            element: <DashboardSession nav={nav} helpHref="/help" creditsHref="/credits" />,
             children: [
               {
                 errorElement: <RouteError />,
@@ -165,7 +165,7 @@ export function openAreas(options: OpenOptions = {}) {
   const queryClient = createQueryClient();
   const { user, unmount } = renderUi(
     <QueryClientProvider client={queryClient}>
-      <StaffAuthProvider
+      <DashboardAuthProvider
         config={{
           app,
           appName: 'Areas',
@@ -179,7 +179,7 @@ export function openAreas(options: OpenOptions = {}) {
         <AreasProvider client={client}>
           <RouterProvider router={router} />
         </AreasProvider>
-      </StaffAuthProvider>
+      </DashboardAuthProvider>
     </QueryClientProvider>,
   );
   return {

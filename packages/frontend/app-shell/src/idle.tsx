@@ -69,7 +69,7 @@ export type IdleEnd = Date | string | number | undefined;
 const toTime = (value: Date | string | number) =>
   value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(value);
 
-/** The idle warning of the staff apps; put it once in a signed-in shell. */
+/** The idle warning of the dashboard apps; put it once in a signed-in shell. */
 export function IdleWatcher({
   idleExpiresAt,
   endsAt,

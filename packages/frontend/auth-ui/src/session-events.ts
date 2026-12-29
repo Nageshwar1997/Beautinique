@@ -46,7 +46,7 @@ const isSignedOut = (data: unknown): data is SessionMessage =>
 
 /**
  * The store of the session's end; one per app, made before the first render, so its
- * `sessionEnded` goes to `createApiClient` and the store to `StaffAuthProvider`. One channel per
+ * `sessionEnded` goes to `createApiClient` and the store to `DashboardAuthProvider`. One channel per
  * tab: a tab never hears its own message.
  */
 export function createSessionEvents(): SessionEvents {

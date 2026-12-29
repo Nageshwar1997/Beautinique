@@ -15,12 +15,12 @@ import {
   MAIN_ID,
   RouteError,
   SIDEBAR_STORAGE_KEY,
-  StaffShell,
+  DashboardShell,
   createShellEvents,
   type ErrorReporter,
   type ShellNavItem,
   type ShellRouteHandle,
-  type StaffShellProps,
+  type DashboardShellProps,
 } from '../src/index.ts';
 
 beforeAll(() => {
@@ -58,10 +58,10 @@ const handle = (value: ShellRouteHandle) => value;
 function renderApp(
   options: {
     path?: string;
-    permissions?: StaffShellProps['permissions'];
+    permissions?: DashboardShellProps['permissions'];
     events?: ReturnType<typeof createShellEvents>;
     onSignOut?: () => void;
-    account?: StaffShellProps['account'];
+    account?: DashboardShellProps['account'];
     securityHref?: string;
     paused?: string;
     loader?: () => unknown;
@@ -90,7 +90,7 @@ function renderApp(
       children: [
         {
           element: (
-            <StaffShell
+            <DashboardShell
               appName="Master"
               nav={options.nav ?? NAV}
               account={options.account ?? { name: 'Asha Rao', email: 'asha@example.com' }}
@@ -292,7 +292,7 @@ describe('AppRoot', () => {
   });
 });
 
-describe('StaffShell', () => {
+describe('DashboardShell', () => {
   it("puts the app's own header buttons before the theme, under the person's permissions (D-508)", async () => {
     renderApp({ actions: <button type="button">Alerts</button> });
     await screen.findByRole('heading', { name: 'Welcome' });

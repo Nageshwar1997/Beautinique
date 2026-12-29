@@ -10,7 +10,7 @@ import { PermissionDenied } from './errors.tsx';
 import { routePermissions } from './handle.ts';
 import { IdleWatcher, type IdleWatcherProps } from './idle.tsx';
 import { MAIN_ID } from './root.tsx';
-import { StaffLayout, type StaffLayoutProps } from './staff-layout.tsx';
+import { DashboardLayout, type DashboardLayoutProps } from './dashboard-layout.tsx';
 
 /** A route's permission, checked before its page shows; the server decides on every call. */
 function RouteGuard({ askWho, children }: { askWho?: string; children: ReactNode }) {
@@ -20,7 +20,7 @@ function RouteGuard({ askWho, children }: { askWho?: string; children: ReactNode
   return <PermissionDenied permission={missing} {...(askWho ? { askWho } : {})} />;
 }
 
-export interface StaffShellProps extends Omit<StaffLayoutProps, 'mainId' | 'children'> {
+export interface DashboardShellProps extends Omit<DashboardLayoutProps, 'mainId' | 'children'> {
   /** The person's permissions in this app, from the session route (kept only in memory). */
   permissions: Iterable<PermissionName>;
   /** The idle warning (DS-6.10), once the session route gives its end time. */
@@ -31,13 +31,19 @@ export interface StaffShellProps extends Omit<StaffLayoutProps, 'mainId' | 'chil
   children?: ReactNode;
 }
 
-/** The signed-in layout route of a staff app: permissions, header, sidebar, guard and idle. */
-export function StaffShell({ permissions, idle, askWho, children, ...layout }: StaffShellProps) {
+/** The signed-in layout route of a dashboard app: permissions, header, sidebar, guard and idle. */
+export function DashboardShell({
+  permissions,
+  idle,
+  askWho,
+  children,
+  ...layout
+}: DashboardShellProps) {
   return (
     <PermissionsProvider permissions={permissions}>
-      <StaffLayout {...layout} mainId={MAIN_ID}>
+      <DashboardLayout {...layout} mainId={MAIN_ID}>
         <RouteGuard {...(askWho ? { askWho } : {})}>{children ?? <Outlet />}</RouteGuard>
-      </StaffLayout>
+      </DashboardLayout>
       {idle ? <IdleWatcher {...idle} /> : null}
     </PermissionsProvider>
   );

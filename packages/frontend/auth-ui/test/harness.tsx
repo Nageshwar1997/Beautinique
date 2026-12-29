@@ -11,18 +11,22 @@ import { Outlet, RouterProvider, createMemoryRouter, type RouteObject } from 're
 import { vi } from 'vitest';
 
 import {
-  STAFF_AUTH_ROUTES,
-  StaffAuthProvider,
-  StaffSession,
+  DASHBOARD_AUTH_ROUTES,
+  SIGN_UP_ROUTES,
+  DashboardAuthProvider,
+  DashboardSession,
   createSessionEvents,
-  staffAuthRoutes,
-  staffSecurityRoute,
+  dashboardAuthRoutes,
+  dashboardFamilyOf,
+  dashboardSecurityRoute,
   type AuthPitch,
   type CurrentSession,
   type SessionEvents,
-  type StaffAuthClient,
-  type StaffAuthRoutes,
+  type DashboardAuthClient,
+  type DashboardAuthRoutes,
+  type SignUpClient,
 } from '../src/index.ts';
+import { SignUpPage } from '../src/sign-up/index.ts';
 
 // The test bench of the screens: a client with the shape of `createApiClient`'s whose routes answer
 // from the test, and the app around the pages (AppRoot, the provider, the router). The real
@@ -32,7 +36,9 @@ import {
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 
-export type RouteName = keyof StaffAuthRoutes;
+const ROUTES = { ...DASHBOARD_AUTH_ROUTES, ...SIGN_UP_ROUTES };
+
+export type RouteName = keyof DashboardAuthRoutes | keyof typeof SIGN_UP_ROUTES;
 export type Reply = (input: never) => unknown;
 
 export interface Call {
@@ -41,7 +47,7 @@ export interface Call {
 }
 
 export interface FakeClient {
-  client: StaffAuthClient;
+  client: DashboardAuthClient & SignUpClient;
   calls: Call[];
   /** The inputs the route was called with, in order. */
   inputs: (name: RouteName) => unknown[];
@@ -72,8 +78,8 @@ export const fails = (error: Error) => () => Promise.reject(error);
 export function fakeClient(replies: Partial<Record<RouteName, Reply>> = {}): FakeClient {
   const calls: Call[] = [];
   const answers = new Map<RouteName, Reply>(Object.entries(replies) as [RouteName, Reply][]);
-  const methods = (Object.keys(STAFF_AUTH_ROUTES) as RouteName[]).map((name) => {
-    const route = STAFF_AUTH_ROUTES[name];
+  const methods = (Object.keys(ROUTES) as RouteName[]).map((name) => {
+    const route = ROUTES[name];
     const call = async (input?: unknown) => {
       calls.push({ name, input });
       const answer = answers.get(name);
@@ -91,7 +97,7 @@ export function fakeClient(replies: Partial<Record<RouteName, Reply>> = {}): Fak
     return [name, method] as const;
   });
   return {
-    client: Object.fromEntries(methods) as unknown as StaffAuthClient,
+    client: Object.fromEntries(methods) as unknown as DashboardAuthClient & SignUpClient,
     calls,
     inputs: (name) => calls.filter((call) => call.name === name).map((call) => call.input),
     reply: (name, reply) => {
@@ -115,13 +121,21 @@ export function sessionOf(clock: Clock, overrides: Partial<CurrentSession> = {})
   };
 }
 
+/** The app of the test: a staff app, or a partner app with its sign-up (D-551). */
+const APPS = {
+  master: { appName: 'Master', host: 'beautinique-master.vercel.app' },
+  seller: { appName: 'Seller', host: 'beautinique-seller.vercel.app' },
+};
+
 export interface AppOptions {
+  /** @default 'master' */
+  app?: keyof typeof APPS;
   path?: string;
   /** The app's pitch on the brand panel (D-516). */
   pitch?: AuthPitch;
   replies?: Partial<Record<RouteName, Reply>>;
   clock?: Clock;
-  /** The signed-in pages under `StaffSession`, besides Home and the security page. */
+  /** The signed-in pages under `DashboardSession`, besides Home and the security page. */
   pages?: RouteObject[];
   home?: ReactElement;
   /** The app's own header buttons (D-508). */
@@ -144,9 +158,11 @@ export interface App {
   where: () => string;
 }
 
-/** A staff app on the pages of this package, at `path`. */
+/** A dashboard app on the pages of this package, at `path`. */
 export function renderApp(options: AppOptions = {}): App {
   const clock = options.clock ?? systemClock;
+  const app = options.app ?? 'master';
+  const { appName, host } = APPS[app];
   const fake = fakeClient(options.replies);
   const events = createSessionEvents();
   const toasts = createToastQueue();
@@ -156,8 +172,8 @@ export function renderApp(options: AppOptions = {}): App {
     {
       element: (
         <AppRoot
-          app="Master"
-          motion="staff"
+          app={appName}
+          motion={dashboardFamilyOf(app)}
           wakeUrl="https://bq.example/wake"
           wake={() => Promise.resolve({ awake: true })}
           ping={false}
@@ -168,10 +184,19 @@ export function renderApp(options: AppOptions = {}): App {
         </AppRoot>
       ),
       children: [
-        ...staffAuthRoutes(),
+        ...dashboardAuthRoutes(),
+        ...(app === 'seller'
+          ? [
+              {
+                path: '/sign-up',
+                handle: { title: 'Create your account' },
+                element: <SignUpPage app="seller" client={fake.client} noticeHref="/data-notice" />,
+              },
+            ]
+          : []),
         {
           element: (
-            <StaffSession
+            <DashboardSession
               nav={[
                 { id: 'home', label: 'Home', href: '/' },
                 {
@@ -195,7 +220,7 @@ export function renderApp(options: AppOptions = {}): App {
           ),
           children: [
             { index: true, handle: { title: 'Home' }, element: options.home ?? <h1>Welcome</h1> },
-            staffSecurityRoute(),
+            dashboardSecurityRoute(),
             {
               path: 'allowlist',
               handle: { title: 'Allowlist', permission: 'identity.allowlist.read' },
@@ -210,11 +235,11 @@ export function renderApp(options: AppOptions = {}): App {
   const router = createMemoryRouter(routes, { initialEntries: [options.path ?? '/'] });
   const { user, unmount } = renderUi(
     <QueryClientProvider client={queryClient}>
-      <StaffAuthProvider
+      <DashboardAuthProvider
         config={{
-          app: 'master',
-          appName: 'Master',
-          host: 'beautinique-master.vercel.app',
+          app,
+          appName,
+          host,
           ...(options.pitch === undefined ? {} : { pitch: options.pitch }),
           client: fake.client,
           events,
@@ -224,7 +249,7 @@ export function renderApp(options: AppOptions = {}): App {
         }}
       >
         <RouterProvider router={router} />
-      </StaffAuthProvider>
+      </DashboardAuthProvider>
     </QueryClientProvider>,
   );
   return {

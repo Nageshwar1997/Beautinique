@@ -3,8 +3,8 @@ import { NextPageProblem } from '@beautinique/frontend-areas';
 import { usePermissions } from '@beautinique/frontend-authz';
 import {
   isStepUpCancelled,
-  useStaffAuth,
-  useStaffSession,
+  useDashboardAuth,
+  useDashboardSession,
   useStepUp,
 } from '@beautinique/frontend-auth-ui';
 import {
@@ -137,7 +137,7 @@ function useRead<P extends { next: string | null }>(
   onCancel: () => void,
 ) {
   const stepUp = useStepUp();
-  const { clock } = useStaffAuth();
+  const { clock } = useDashboardAuth();
   return useInfiniteQuery<
     Asked<P>,
     Error,
@@ -243,7 +243,7 @@ function useDetail<T>() {
 
 function EntriesList({ run, onCancel, ...next }: ListProps) {
   const client = useMasterClient();
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const noun = 'audit entries';
   const pages = useRead(
     run,
@@ -313,7 +313,7 @@ function EntriesList({ run, onCancel, ...next }: ListProps) {
 
 function EventsList({ run, onCancel, ...next }: ListProps) {
   const client = useMasterClient();
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const noun = 'security events';
   const pages = useRead(
     run,
@@ -414,7 +414,7 @@ function LogStatus({ item }: { item: RequestLogItem }) {
 
 function LogsList({ run, onCancel, ...next }: ListProps) {
   const client = useMasterClient();
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const noun = 'request logs';
   const pages = useRead(
     run,

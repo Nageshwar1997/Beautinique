@@ -1,5 +1,5 @@
 import { HelpPage, HelpTopic, type ShellNavItem } from '@beautinique/frontend-app-shell';
-import { STAFF_AUTH_PATHS, StaffSession, StaffSignInHelp } from '@beautinique/frontend-auth-ui';
+import { AUTH_PATHS, DashboardSession, DashboardSignInHelp } from '@beautinique/frontend-auth-ui';
 import {
   HomeIcon,
   KeyIcon,
@@ -90,7 +90,7 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
   {
     id: 'security',
     label: 'Security',
-    href: STAFF_AUTH_PATHS.security,
+    href: AUTH_PATHS.security,
     icon: <SecurityIcon size={20} />,
   },
 ]);
@@ -98,7 +98,7 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
 /** The session's layout: the staff shell, its nav, the Inbox's bell and the account menu. */
 export function SessionLayout() {
   return (
-    <StaffSession
+    <DashboardSession
       nav={NAV}
       helpHref="/help"
       creditsHref="/credits"
@@ -115,10 +115,10 @@ export function MasterHelp() {
       appName={APP_NAME}
       host={HOST}
       signInHelp={
-        <StaffSignInHelp>
+        <DashboardSignInHelp>
           Only the owner&apos;s break-glass command on the laptop gives a new setup code; the manual
           of {APP_NAME} says how.
-        </StaffSignInHelp>
+        </DashboardSignInHelp>
       }
     >
       <HelpTopic title="Ops">

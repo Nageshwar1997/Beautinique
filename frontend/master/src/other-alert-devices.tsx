@@ -1,6 +1,6 @@
 import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { ReadProblem } from '@beautinique/frontend-app-shell';
-import { isStepUpCancelled, useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
+import { isStepUpCancelled, useDashboardAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import { Button, Dialog, Skeleton, useMotionPreset } from '@beautinique/frontend-components';
 import {
@@ -30,7 +30,7 @@ export function OtherAlertDevices() {
   const client = useMasterClient();
   const stepUp = useStepUp();
   const preset = useMotionPreset();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const queryClient = useQueryClient();
   const heading = useRef<HTMLHeadingElement>(null);
   const mayRemove = useCan(notifyPermissions.alertDeviceRemove.name);

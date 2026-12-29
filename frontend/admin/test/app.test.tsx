@@ -8,9 +8,11 @@ import {
   type AreasClient,
 } from '@beautinique/frontend-areas';
 import {
-  STAFF_AUTH_PATHS,
-  STAFF_AUTH_ROUTES,
+  AUTH_PATHS,
+  DASHBOARD_AUTH_ROUTES,
   createSessionEvents,
+  DashboardAuthProvider,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import {
@@ -79,7 +81,7 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
   it("calls the staff sign-in and session routes, logs' client errors, the areas and the own inbox, all open to Admin", () => {
     expect(Object.keys(ADMIN_ROUTES).sort()).toEqual(
       [
-        ...Object.keys(STAFF_AUTH_ROUTES),
+        ...Object.keys(DASHBOARD_AUTH_ROUTES),
         ...Object.keys(AREA_ROUTES),
         ...Object.keys(HUB_ROUTES),
         ...Object.keys(INBOX_ROUTES),
@@ -109,12 +111,25 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
     expect(NAV.map((item) => [item.label, item.href, item.permission])).toEqual([
       ['Sub-district', '/', logisticsPermissions.areaRead.name],
       ['Inbox', '/inbox', INBOX_PERMISSION],
-      ['Security', STAFF_AUTH_PATHS.security, undefined],
+      ['Security', AUTH_PATHS.security, undefined],
     ]);
   });
 
   it('Help names each part, the way back in and the one address', async () => {
-    renderAt(<AdminHelp />);
+    renderAt(
+      <DashboardAuthProvider
+        config={{
+          app: APP,
+          appName: APP_NAME,
+          host: HOST,
+          client: fakeApiClient(DASHBOARD_AUTH_ROUTES).client as DashboardAuthClient,
+          events: createSessionEvents(),
+          toasts: createToastQueue(),
+        }}
+      >
+        <AdminHelp />
+      </DashboardAuthProvider>,
+    );
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Sub-district' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Inbox' })).toBeInTheDocument();
@@ -174,7 +189,7 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
     const paths = new Set(pages.map(pathOf));
     for (const item of NAV) expect(paths, item.label).toContain(item.href);
     expect([...paths]).toEqual(
-      expect.arrayContaining(['/', STAFF_AUTH_PATHS.security, '/help', '/credits', '/*']),
+      expect.arrayContaining(['/', AUTH_PATHS.security, '/help', '/credits', '/*']),
     );
   });
 
@@ -182,7 +197,7 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
     /** The routes below the root with code of their own and no `errorElement` on the way to them. */
     const bare = (route: RouteObject, above: boolean): string[] => {
       const covered = above || route.errorElement !== undefined;
-      const late = route.lazy !== undefined || route.path === STAFF_AUTH_PATHS.setup;
+      const late = route.lazy !== undefined || route.path === AUTH_PATHS.setup;
       return [
         ...(late && !covered ? [route.path ?? 'the session'] : []),
         ...(route.children ?? []).flatMap((child) => bare(child, covered)),

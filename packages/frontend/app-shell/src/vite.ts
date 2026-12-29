@@ -1,5 +1,6 @@
 // The app's Vite build: `import { themeBoot, securityTxt, gatewayProxy } from
-// '@beautinique/frontend-app-shell/vite'`, or `staffAppConfig`, a staff app's whole config.
+// '@beautinique/frontend-app-shell/vite'`, or `dashboardAppConfig`, the whole config of
+// a staff or a partner app.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -166,7 +167,7 @@ export function gatewayProxy({
   return { '/api': { target, changeOrigin: false, headers: { [EDGE_SECRET_HEADER]: value } } };
 }
 
-export interface StaffAppConfigOptions {
+export interface DashboardAppConfigOptions {
   /** The app's name in the contracts: `master`. */
   app: string;
   /** The app's one address, without `https://`. */
@@ -181,8 +182,8 @@ export interface StaffAppConfigOptions {
   readFile?: (path: string) => string;
 }
 
-/** A staff app's Vite config, without the plugins of React and Tailwind. */
-export interface StaffAppConfig {
+/** A dashboard app's Vite config, without the plugins of React and Tailwind. */
+export interface DashboardAppConfig {
   plugins: [ThemeBootPlugin, SecurityTxtPlugin];
   define: { __BQ_APP_VERSION__: string; __BQ_WAKE_URL__: string };
   build: { target: 'es2024'; sourcemap: false; chunkSizeWarningLimit: number };
@@ -190,19 +191,20 @@ export interface StaffAppConfig {
 }
 
 /**
- * The Vite config of every staff app (D-505, D-550); the app adds React's and Tailwind's plugins.
+ * The Vite config of every staff and partner app (D-505, D-550, D-551); the app adds React's and
+ * Tailwind's plugins.
  * The laptop's `npm run dev` sends `/api` to its gateway with this app's secret, as Vercel's rewrite
  * does live. A build calls live's gateway on Render, or the one `BQ_GATEWAY_ORIGIN` names (the E2E's,
  * on the laptop and in CI). `/wake` is always called on the gateway itself (SR-089).
  */
-export function staffAppConfig({
+export function dashboardAppConfig({
   app,
   host,
   configUrl,
   command,
   gatewayOrigin = process.env['BQ_GATEWAY_ORIGIN'] ?? LIVE_GATEWAY_ORIGIN,
   readFile = (path) => readFileSync(path, 'utf8'),
-}: StaffAppConfigOptions): StaffAppConfig {
+}: DashboardAppConfigOptions): DashboardAppConfig {
   const pathOf = (path: string) => fileURLToPath(new URL(path, configUrl));
   const { version } = JSON.parse(readFile(pathOf('package.json'))) as { version: string };
   const gateway = command === 'serve' ? LAPTOP_GATEWAY_ORIGIN : gatewayOrigin;

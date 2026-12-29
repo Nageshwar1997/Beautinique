@@ -1,7 +1,7 @@
 import { NO_WORD_KINDS, outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { ReadProblem } from '@beautinique/frontend-app-shell';
 import { useFocusAfterChange } from '@beautinique/frontend-areas';
-import { useStaffAuth, useStaffSession } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth, useDashboardSession } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
   Alert,
@@ -359,7 +359,7 @@ const backupSchema = (today: string) =>
 /** The owner writes the day of the last backup (D-508 rule 3); the gateway audits it. */
 function BackupForm({ today, onSaved }: { today: string; onSaved: () => Promise<unknown> }) {
   const client = useMasterClient();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const form = useZodForm(backupSchema(today), { defaultValues: { day: today, note: '' } });
   return (
     <Form
@@ -515,7 +515,7 @@ function RetryDialog({
   if (retry !== null && retry !== last) setLast(retry);
   const text = retryText(last);
   const client = useMasterClient();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const { refresh } = useOpsRefresh();
   const taken = () => {
     toasts.add({
@@ -765,7 +765,7 @@ function OpsSkeleton() {
 
 export function Ops() {
   const client = useMasterClient();
-  const { session } = useStaffSession();
+  const { session } = useDashboardSession();
   const alerts = useCan(notifyPermissions.opsInboxRead.name);
   const status = useQuery(client.opsStatus.query());
   const [retry, setRetry] = useState<Retry | null>(null);

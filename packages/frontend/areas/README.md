@@ -41,8 +41,8 @@ const client = createApiClient({
   app: 'admin',
   appVersion: APP_VERSION,
   // `HUB_ROUTES` only in the app that keeps a hub's record: without it the hub is read only.
-  routes: { ...STAFF_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES },
-  refreshRoute: STAFF_REFRESH_ROUTE,
+  routes: { ...DASHBOARD_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES },
+  refreshRoute: DASHBOARD_REFRESH_ROUTE,
 });
 
 const pages = [

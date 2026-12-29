@@ -1,7 +1,7 @@
 import type { ToastQueue } from '@beautinique/frontend-components';
 import { useNavigate } from 'react-router';
 
-import { STAFF_AUTH_PATHS, useStaffAuth } from './config.tsx';
+import { AUTH_PATHS, useDashboardAuth } from './config.tsx';
 import { fewCodesMessage } from './recovery-codes.tsx';
 
 // The last warning's toast of each app, across pages: the sign-in's and a step-up's are the same news.
@@ -13,7 +13,7 @@ const lastWarning = new WeakMap<ToastQueue, string>();
  * place of the last.
  */
 export function useFewCodesWarning(): (left: number) => void {
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const navigate = useNavigate();
   return (left) => {
     const title = fewCodesMessage(left);
@@ -26,7 +26,7 @@ export function useFewCodesWarning(): (left: number) => void {
       action: {
         label: 'Make new codes',
         onAction: () => {
-          void navigate(STAFF_AUTH_PATHS.security);
+          void navigate(AUTH_PATHS.security);
         },
       },
     });

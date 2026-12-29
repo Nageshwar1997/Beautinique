@@ -1,12 +1,15 @@
 import { serverClockOf } from '@beautinique/frontend-api-client';
 import { createShellEvents, type ErrorReporter } from '@beautinique/frontend-app-shell';
 import {
-  STAFF_AUTH_PATHS,
-  STAFF_AUTH_ROUTES,
+  AUTH_PATHS,
+  DASHBOARD_AUTH_ROUTES,
   createSessionEvents,
+  DashboardAuthProvider,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
+import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import { systemClock } from '@beautinique/shared-clock';
 import {
   auditRoutes,
@@ -144,7 +147,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       deliverySubDistrict: logisticsRoutes.deliverySubDistrict,
       deliverySubDistrictChange: logisticsRoutes.deliverySubDistrictChange,
     };
-    expect(MASTER_ROUTES).toEqual({ ...STAFF_AUTH_ROUTES, ...own });
+    expect(MASTER_ROUTES).toEqual({ ...DASHBOARD_AUTH_ROUTES, ...own });
     for (const route of Object.values(MASTER_ROUTES)) {
       expect(route.apps, route.id).toContain('master');
     }
@@ -176,7 +179,20 @@ describe('Master (20-app-master ST-1, D-505)', () => {
   });
 
   it('Help names each part, the way back in and the one address', async () => {
-    renderAt(<MasterHelp />);
+    renderAt(
+      <DashboardAuthProvider
+        config={{
+          app: APP,
+          appName: APP_NAME,
+          host: HOST,
+          client: fakeApiClient(DASHBOARD_AUTH_ROUTES).client as DashboardAuthClient,
+          events: createSessionEvents(),
+          toasts: createToastQueue(),
+        }}
+      >
+        <MasterHelp />
+      </DashboardAuthProvider>,
+    );
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Ops' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Inbox' })).toBeInTheDocument();
@@ -197,7 +213,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     const paths = new Set(pages.map(pathOf));
     for (const item of NAV) expect(paths, item.label).toContain(item.href);
     expect([...paths]).toEqual(
-      expect.arrayContaining(['/', '/inbox', STAFF_AUTH_PATHS.security, '/help', '/credits', '/*']),
+      expect.arrayContaining(['/', '/inbox', AUTH_PATHS.security, '/help', '/credits', '/*']),
     );
   });
 
@@ -205,7 +221,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     /** The routes below the root with code of their own and no `errorElement` on the way to them. */
     const bare = (route: RouteObject, above: boolean): string[] => {
       const covered = above || route.errorElement !== undefined;
-      const late = route.lazy !== undefined || route.path === STAFF_AUTH_PATHS.setup;
+      const late = route.lazy !== undefined || route.path === AUTH_PATHS.setup;
       return [
         ...(late && !covered ? [route.path ?? 'the session'] : []),
         ...(route.children ?? []).flatMap((child) => bare(child, covered)),

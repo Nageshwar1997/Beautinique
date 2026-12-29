@@ -1,6 +1,6 @@
 export { inviteHref, STAFF_PATH } from './address.ts';
 export { STAFF_ROUTES, type StaffClient } from './client.ts';
-export { PeopleTab, type PeopleTabProps } from './people.tsx';
+export { FindPeople, PeopleTab, type FindPeopleProps, type PeopleTabProps } from './people.tsx';
 export { nameOf, type StaffMember } from './parts.ts';
 export {
   StaffProvider,

@@ -31,7 +31,7 @@ import {
   useAreaRefresh,
   type SwitchChange,
 } from '@beautinique/frontend-areas';
-import { useStaffAuth, useStaffSession, useStepUp } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth, useDashboardSession, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import { Button, Link, Sheet } from '@beautinique/frontend-components';
 import { DataTable, type DataColumn } from '@beautinique/frontend-data-table';
@@ -95,7 +95,7 @@ function WarehouseCard({
 }) {
   const client = useSuperAdminClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const refresh = useAreaRefresh();
   const queryClient = useQueryClient();
   const canSwitch = useCan(logisticsPermissions.districtSwitch.name);
@@ -276,7 +276,7 @@ function SubDistricts({
   const given = useGivenRoles({ enabled: canAppoint });
   const canInvite = given.data?.roles.includes('admin') === true;
   const admins = byPlace(staff.data?.admins);
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const short = list.filter((sub) => sub.gaps.length > 0);
   const base = districtHref(code);
   const columns: DataColumn<SubDistrictArea>[] = [

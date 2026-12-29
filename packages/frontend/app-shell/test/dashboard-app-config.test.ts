@@ -6,7 +6,7 @@ import {
   EDGE_SECRET_HEADER,
   LAPTOP_GATEWAY_ORIGIN,
   LIVE_GATEWAY_ORIGIN,
-  staffAppConfig,
+  dashboardAppConfig,
 } from '../src/vite.ts';
 
 // The repository's shape: the app in `frontend/<app>`, the gateway's env in `backend/gateway`.
@@ -21,7 +21,7 @@ function configOf(command: 'build' | 'serve', gatewayOrigin?: string) {
     [GATEWAY_ENV, 'GATEWAY_APP_SECRETS=master=not-this,admin=a-test-value\n'],
   ]);
   const read: string[] = [];
-  const config = staffAppConfig({
+  const config = dashboardAppConfig({
     app: 'admin',
     host: 'beautinique-admin.vercel.app',
     configUrl: CONFIG_URL,
@@ -37,7 +37,7 @@ function configOf(command: 'build' | 'serve', gatewayOrigin?: string) {
   return { config, read };
 }
 
-describe('staffAppConfig, the Vite config of every staff app (D-505, D-550)', () => {
+describe('dashboardAppConfig, the Vite config of every staff app (D-505, D-550)', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });

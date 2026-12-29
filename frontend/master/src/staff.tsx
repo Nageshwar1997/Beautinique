@@ -4,7 +4,7 @@ import {
   CopyButton,
   isStepUpCancelled,
   LeaveGuard,
-  useStaffAuth,
+  useDashboardAuth,
   useStepUp,
 } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
@@ -98,7 +98,7 @@ function ResetDialog({
   if (open !== null && open !== last) setLast(open);
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const reset = useMutation({
     mutationFn: async (member: StaffMember) => ({
       member,

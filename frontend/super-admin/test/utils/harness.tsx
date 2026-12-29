@@ -1,9 +1,9 @@
 import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
 import { AppRoot, RouteError } from '@beautinique/frontend-app-shell';
 import {
-  StaffAuthProvider,
+  DashboardAuthProvider,
   createSessionEvents,
-  staffAuthRoutes,
+  dashboardAuthRoutes,
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
@@ -287,7 +287,7 @@ export function openSuperAdmin(options: OpenOptions = {}) {
           </AppRoot>
         ),
         children: [
-          ...staffAuthRoutes(),
+          ...dashboardAuthRoutes(),
           {
             element: <SessionLayout />,
             children: [
@@ -325,7 +325,7 @@ export function openSuperAdmin(options: OpenOptions = {}) {
   const queryClient = createQueryClient();
   const { user } = renderUi(
     <QueryClientProvider client={queryClient}>
-      <StaffAuthProvider
+      <DashboardAuthProvider
         config={{
           app: APP,
           appName: APP_NAME,
@@ -338,7 +338,7 @@ export function openSuperAdmin(options: OpenOptions = {}) {
         <SuperAdminProvider client={client}>
           <RouterProvider router={router} />
         </SuperAdminProvider>
-      </StaffAuthProvider>
+      </DashboardAuthProvider>
     </QueryClientProvider>,
   );
   return {

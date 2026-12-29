@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { groupSecret } from '../src/setup.tsx';
+import { groupSecret } from '../src/authenticator-key.tsx';
 import { apiError, fails, fakeClockAt, renderApp, type App, type AppOptions } from './harness.tsx';
 
 // D-488, D-491, D-504 rules 1 to 3: the first setup of a staff account, in its own chunk.

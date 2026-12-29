@@ -3,8 +3,8 @@ import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import { ConfirmDialog, useFocusAfterChange } from '@beautinique/frontend-areas';
 import {
   isStepUpCancelled,
-  useStaffAuth,
-  useStaffSession,
+  useDashboardAuth,
+  useDashboardSession,
   useStepUp,
 } from '@beautinique/frontend-auth-ui';
 import { useCan, usePermissions } from '@beautinique/frontend-authz';
@@ -78,7 +78,7 @@ const addSchema = strictObject({
 function AddEmail({ onAdded }: { onAdded: () => Promise<unknown> }) {
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const form = useZodForm(addSchema, { defaultValues: { email: '', note: '' } });
   return (
     <Form
@@ -156,7 +156,7 @@ function RemoveDialog({
   if (entry !== null && entry !== last) setLast(entry);
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const queryClient = useQueryClient();
   const removed = (what: AllowlistEntry) => {
     toasts.add({
@@ -391,7 +391,7 @@ function SwitchCard({
   index: number;
   onChange: (item: AnsweredSwitch) => void;
 }) {
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const canChange = useCan(gatewayPermissions.killSwitchChange.name);
   const id = `switch-${item.key.replace('.', '-')}`;
   if (item.state === 'not_answering') {
@@ -471,7 +471,7 @@ function SwitchDialog({
   if (item !== null && item !== last) setLast(item);
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const queryClient = useQueryClient();
   const pausing = last?.on === false;
   const name = last?.title.toLowerCase() ?? 'this flow';
@@ -547,7 +547,7 @@ function SwitchDialog({
 function EndAllSessions({ index }: { index: number }) {
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const [asking, setAsking] = useState(false);
   const end = useMutation({
     mutationFn: () => stepUp.run(() => client.endAllSessions(), 'End every other session'),

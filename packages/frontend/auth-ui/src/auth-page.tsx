@@ -4,7 +4,7 @@ import { CheckIcon, LockIcon } from '@beautinique/frontend-icons';
 import { AnimatePresence, m } from 'motion/react';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
-import { useStaffAuth, type AuthPitch } from './config.tsx';
+import { useDashboardAuth, type AuthPitch } from './config.tsx';
 
 export interface AuthPageProps {
   /** The page's heading, such as "Sign in to Master". */
@@ -57,7 +57,7 @@ function StepFocus({
  * (DS-5.10, SR-012). It is the page's `<main>`, where "Skip to content" and a new page's focus go.
  */
 export function AuthPage({ title, subtitle, stepKey, wide, footer, children }: AuthPageProps) {
-  const { appName, host, pitch } = useStaffAuth();
+  const { appName, host, pitch } = useDashboardAuth();
   const preset = useMotionPreset();
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(stepKey);

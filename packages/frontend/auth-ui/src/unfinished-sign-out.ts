@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { StaffAuthClient } from './client.ts';
-import { useStaffAuth } from './config.tsx';
+import type { DashboardAuthClient } from './client.ts';
+import { useDashboardAuth } from './config.tsx';
 
 // The person's own sign-out while the server has not answered it. The session's cookies are
 // HttpOnly, so only the server's answer takes them away: until then this browser can still open the
@@ -40,7 +40,7 @@ export function markSignedOut(): void {
 }
 
 /** Sends the person's sign-out: the mark is there before the call and goes with the answer. */
-async function sendSignOut(client: StaffAuthClient, signal?: AbortSignal): Promise<void> {
+async function sendSignOut(client: DashboardAuthClient, signal?: AbortSignal): Promise<void> {
   markSigningOut();
   await client.signOut({}, signal === undefined ? {} : { signal });
   markSignedOut();
@@ -54,7 +54,7 @@ export interface UnfinishedSignOut {
 
 /** Finishes a marked sign-out: as the page opens, when the network is back, and when asked. */
 export function useUnfinishedSignOut(): UnfinishedSignOut {
-  const { client } = useStaffAuth();
+  const { client } = useDashboardAuth();
   const [state, setState] = useState<UnfinishedSignOut['state']>(() =>
     isSigningOut() ? 'trying' : undefined,
   );

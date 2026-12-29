@@ -27,15 +27,15 @@ import { createRoot } from 'react-dom/client';
 import { Outlet, RouterProvider, createBrowserRouter, type RouteObject } from 'react-router';
 
 import {
-  STAFF_AUTH_ROUTES,
-  STAFF_REFRESH_ROUTE,
-  StaffAuthProvider,
-  StaffSession,
+  DASHBOARD_AUTH_ROUTES,
+  DASHBOARD_REFRESH_ROUTE,
+  DashboardAuthProvider,
+  DashboardSession,
   createSessionEvents,
   isStepUpCancelled,
-  staffAuthRoutes,
-  staffSecurityRoute,
-  useStaffSession,
+  dashboardAuthRoutes,
+  dashboardSecurityRoute,
+  useDashboardSession,
   useStepUp,
 } from '../src/index.ts';
 import './styles.css';
@@ -50,11 +50,11 @@ const client = createApiClient({
   app: 'master',
   appVersion: '0.0.0-playground',
   routes: {
-    ...STAFF_AUTH_ROUTES,
+    ...DASHBOARD_AUTH_ROUTES,
     allowlist: identityRoutes.allowlist.list,
     resetAuthenticator: identityRoutes.authenticator.reset,
   },
-  refreshRoute: STAFF_REFRESH_ROUTE,
+  refreshRoute: DASHBOARD_REFRESH_ROUTE,
   onSessionEnd: events.sessionEnded,
 });
 // The server's time (D-507), as the apps wire it: the idle warning, and the sign-in's default.
@@ -80,7 +80,7 @@ const NAV = [
 const demo = (path: string) => fetch(path, { method: 'POST' });
 
 function Home() {
-  const { session } = useStaffSession();
+  const { session } = useDashboardSession();
   const stepUp = useStepUp();
   const cache = useQueryClient();
   const [done, setDone] = useState<string | null>(null);
@@ -245,17 +245,17 @@ const routes: RouteObject[] = [
   {
     element: <Root />,
     children: [
-      ...staffAuthRoutes(),
+      ...dashboardAuthRoutes(),
       {
         element: (
-          <StaffSession nav={NAV} helpHref="/help" creditsHref="/credits" askWho="the owner" />
+          <DashboardSession nav={NAV} helpHref="/help" creditsHref="/credits" askWho="the owner" />
         ),
         children: [
           {
             errorElement: <RouteError />,
             children: [
               { index: true, handle: { title: 'Home' }, element: <Home /> },
-              staffSecurityRoute(),
+              dashboardSecurityRoute(),
               {
                 path: 'allowlist',
                 handle: { title: 'Allowlist', permission: 'identity.allowlist.read' },
@@ -278,7 +278,7 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <StaffAuthProvider
+        <DashboardAuthProvider
           config={{
             app: 'master',
             appName: 'Master',
@@ -311,7 +311,7 @@ if (root) {
         >
           <RouterProvider router={router} />
           {new URLSearchParams(window.location.search).has('rules') ? <Rules /> : null}
-        </StaffAuthProvider>
+        </DashboardAuthProvider>
       </QueryClientProvider>
     </StrictMode>,
   );
