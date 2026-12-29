@@ -424,6 +424,9 @@ describe("notify's routes (D-483)", () => {
       place: { level: 'subDistrict', code: 4185, resolvedAt: null },
     };
     expect(messages(inboxItemSchema, item)).toBeUndefined();
+    // As the server of the release before it sends one.
+    const older = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'place'));
+    expect(messages(inboxItemSchema, older)).toBeUndefined();
     expect(
       messages(inboxItemSchema, {
         ...item,

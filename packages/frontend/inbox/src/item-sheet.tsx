@@ -42,6 +42,7 @@ export interface ItemSheetProps {
 /** The detail of an item: what happened and when, whether it is put right, and its place's page. */
 export function ItemSheet({ item, isGone = false, isOpen, onClose }: ItemSheetProps) {
   const about = item === null ? null : trouble(item);
+  const place = item?.place ?? null;
   return (
     <Sheet
       title={item?.title ?? 'Inbox'}
@@ -78,7 +79,7 @@ export function ItemSheet({ item, isGone = false, isOpen, onClose }: ItemSheetPr
               </>
             )}
           </dl>
-          {item.place === null ? null : <PlaceLink place={item.place} />}
+          {place === null ? null : <PlaceLink place={place} />}
         </div>
       )}
     </Sheet>
