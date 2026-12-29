@@ -916,10 +916,12 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
   });
 
   it('says when the names are too long together, until one is shorter', async () => {
+    // Six bytes a character, the most one takes as JSON: ten rows are too long together, one less is
+    // not. Each row costs time: with 20 of them this test went past its 5 s on a slow machine.
     const { app, dialog } = await openHolidays(
       deliveryOf('state', {
-        holidays: Array.from({ length: 20 }, (_, i) => ({
-          name: '\u0939'.repeat(i === 0 ? 60 : 58),
+        holidays: Array.from({ length: 10 }, (_, i) => ({
+          name: '\u0001'.repeat(60),
           date: `${String(2030 + i)}-01-01`,
           yearly: false,
           from: deliveryOf('state').area,
@@ -928,7 +930,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     );
     await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
-    const last = within(dialog.getByRole('group', { name: 'Holiday 20' }));
+    const last = within(dialog.getByRole('group', { name: 'Holiday 10' }));
     const wrong = 'The names are too long together. Make some of them shorter.';
     expect(await last.findByText(wrong)).toBeInTheDocument();
     expect(app.fake.inputs('deliveryStateChange')).toEqual([]);
