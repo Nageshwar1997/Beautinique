@@ -39,6 +39,7 @@ import { SELLERS_PAGE } from '../src/sellers.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
 import { SESSION_LIFETIMES } from '../src/sessions.ts';
 import { DEFAULT_CODE_LIMITS, type CodeLimits } from '../src/settings.ts';
+import { SETUP_TOKENS } from '../src/setup.ts';
 import {
   NOTICE_CHANGED_MESSAGE,
   SIGN_UP_ATTEMPTS,
@@ -77,6 +78,12 @@ interface SentNews {
   browser?: string;
 }
 
+interface SentAlert {
+  kind: string;
+  key: string;
+  details?: Record<string, unknown>;
+}
+
 interface Answer {
   status: number;
   json: Record<string, unknown> | undefined;
@@ -87,7 +94,11 @@ interface Answer {
 describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
   const clock = createFakeClock(START);
   const dbName = `bq_test_sign_up_${randomUUID().slice(0, 8)}`;
-  const sent: { codes: SentCode[]; news: SentNews[] } = { codes: [], news: [] };
+  const sent: { codes: SentCode[]; news: SentNews[]; alerts: SentAlert[] } = {
+    codes: [],
+    news: [],
+    alerts: [],
+  };
   const errors: Readonly<Record<string, unknown>>[] = [];
   const waits: number[] = [];
   let mailDown = false;
@@ -110,7 +121,10 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
           sent.news.push(input);
           return Promise.resolve(null);
         },
-        raiseAlert: () => Promise.resolve(null),
+        raiseAlert: (input: SentAlert) => {
+          sent.alerts.push(input);
+          return Promise.resolve(null);
+        },
         forgetPush: () => Promise.resolve(null),
       },
       audit: { recordSecurity: () => Promise.resolve(null) },
@@ -352,10 +366,10 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
     await db().collection(CODE_COUNTS).deleteMany({});
     limits = DEFAULT_CODE_LIMITS;
     mailDown = false;
-    for (const list of [sent.codes, sent.news, errors, waits]) list.length = 0;
+    for (const list of [sent.codes, sent.news, sent.alerts, errors, waits]) list.length = 0;
   });
 
-  test('from the form to the account, which signs in to the Seller app and may do only what is its own', async () => {
+  test('AC-IDENTITY-11: from the form to the account, which signs in to the Seller app and may do only what is its own', async () => {
     const email = newEmail();
     await allow(email);
     expect((await call('GET', '/sign-up')).json).toEqual({ paused: null });
@@ -592,7 +606,7 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
     expect(await accountOf(email)).toBeNull();
   });
 
-  test('D-187, SR-020, SR-092: 3 codes to a mailbox and 20 in all in an IST day; a reset’s codes still go', async () => {
+  test('AC-IDENTITY-13, D-187, SR-020, SR-092: 3 codes to a mailbox and 20 in all in an IST day; a reset’s codes still go', async () => {
     const box = randomUUID().slice(0, 8);
     await allow(`${box}@example.com`);
     // The aliases of one mailbox share its limit.
@@ -698,7 +712,7 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
   });
 
   test('the password reset of a seller: the Seller app’s code, and its own account only', async () => {
-    const { email, secret } = await signedUp();
+    const { accountId, email, secret } = await signedUp();
     sent.codes.length = 0;
     // The Master app has no account of this email: the same answer, and no email.
     const staffApp = await call('POST', '/password-reset/code', { body: { email, app: 'master' } });
@@ -720,6 +734,14 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
     expect(
       (await call('POST', '/password-reset', { body: { ...body, app: 'seller' } })).status,
     ).toBe(204);
+    // The owner's alert says whose app it was: its title is the same for the staff.
+    expect(sent.alerts).toEqual([
+      expect.objectContaining({
+        kind: 'identity.password.reset',
+        key: accountId,
+        details: { app: 'seller' },
+      }),
+    ]);
     clock.advance(30 * SECOND);
     expect((await signIn(email, secret, 'seller', NEW_PHRASE)).status).toBe(200);
   });
@@ -751,6 +773,24 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
       cookies,
     });
     expect(stepped.status).toBe(200);
+    // A customer has no authenticator: nothing to take away, and no setup token (RT-20).
+    const customer = await service.accounts.create({
+      family: 'customer',
+      emailNorm: newEmail(),
+      personId: new ObjectId(),
+    });
+    const refused = await call(
+      'POST',
+      `/accounts/${customer._id.toHexString()}/authenticator/reset`,
+      {
+        cookies,
+        body: {},
+      },
+    );
+    expect([refused.status, sent.news.length, sent.alerts.length]).toEqual([404, 0, 0]);
+    expect(
+      await db().collection(SETUP_TOKENS).countDocuments({ accountId: customer._id.toHexString() }),
+    ).toBe(0);
     const reset = await call('POST', `/accounts/${seller.accountId}/authenticator/reset`, {
       cookies,
       body: {},
@@ -762,6 +802,13 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
         accountId: seller.accountId,
         app: 'seller',
         kind: 'authenticatorReset',
+      }),
+    ]);
+    expect(sent.alerts).toEqual([
+      expect.objectContaining({
+        kind: 'identity.authenticator.reset',
+        key: seller.accountId,
+        details: { app: 'seller' },
       }),
     ]);
 

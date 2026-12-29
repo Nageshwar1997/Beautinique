@@ -173,7 +173,12 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
       await sessions.forgetAccounts([step.accountId]);
       await tell(step.accountId, step.app, 'recoveryCodesRenewed', step.context);
       await notify?.raiseAlert(
-        { kind: 'identity.recoveryCodes.renewed', service: 'identity', key: step.accountId },
+        {
+          kind: 'identity.recoveryCodes.renewed',
+          service: 'identity',
+          key: step.accountId,
+          details: { app: step.app },
+        },
         { actor: undefined, requestId: step.context.requestId },
       );
       return codes;
@@ -199,7 +204,13 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
       await sessions.forgetAccounts([accountId]);
       await tell(accountId, app, 'authenticatorReset', context);
       await notify?.raiseAlert(
-        { kind: 'identity.authenticator.reset', service: 'identity', key: accountId },
+        {
+          kind: 'identity.authenticator.reset',
+          service: 'identity',
+          key: accountId,
+          // Whose it is: the title is the same for the staff and for a seller.
+          details: { app },
+        },
         { actor: undefined, requestId: context.requestId },
       );
       return issued;

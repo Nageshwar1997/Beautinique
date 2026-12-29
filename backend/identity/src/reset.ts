@@ -222,7 +222,12 @@ export function createPasswordReset(deps: PasswordResetDeps) {
         call(request.requestId),
       );
       await deps.notify.raiseAlert(
-        { kind: 'identity.password.reset', service: 'identity', key: accountId },
+        {
+          kind: 'identity.password.reset',
+          service: 'identity',
+          key: accountId,
+          details: { app: request.app },
+        },
         call(request.requestId),
       );
     },
