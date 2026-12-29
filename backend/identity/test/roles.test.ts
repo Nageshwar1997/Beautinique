@@ -166,7 +166,7 @@ describe('the roles of an area (D-426, D-545)', () => {
   });
 
   test.each<[string, App[]]>([
-    ['master', ['master', 'super-admin', 'admin']],
+    ['master', ['master', 'super-admin', 'admin', 'support-desk']],
     ['stateAdmin', ['super-admin']],
     ['superAdmin', ['super-admin']],
     ['admin', ['admin']],

@@ -62,7 +62,7 @@ export type StaffAccountRole = (typeof STAFF_ACCOUNT_ROLES)[number];
 export const STAFF_ROLE_APPS: Readonly<
   Record<StaffAccountRole, readonly [StaffApp, ...StaffApp[]]>
 > = Object.freeze({
-  master: ['master', 'super-admin', 'admin'],
+  master: ['master', 'super-admin', 'admin', 'support-desk'],
   stateAdmin: ['super-admin'],
   superAdmin: ['super-admin'],
   admin: ['admin'],
