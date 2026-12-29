@@ -1,5 +1,6 @@
-// A staff person's side of the E2E (FL-3): the first Master by the owner's command, an authenticator
-// app that gives the codes the person would type, and the run's one session of each app's account.
+// A person's side of the E2E of the dashboard apps (FL-3, FL-15): the first Master by the owner's
+// command, an authenticator app that gives the codes the person would type, and the run's one session
+// of each app's account. The seller makes their own account (D-551).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,12 +10,13 @@ import { expect, type Page } from '@playwright/test';
 
 import { APP_PORTS, ROOT } from './setup.ts';
 
-/** Each staff app's name, as its pages say it. An app not here has no sign-in in the run. */
+/** Each dashboard app's name, as its pages say it. An app not here has no sign-in in the run. */
 export const APP_NAMES: Readonly<Record<string, string>> = Object.freeze({
   master: 'Master',
   admin: 'Admin',
   'super-admin': 'Super Admin',
   'support-desk': 'Support Desk',
+  seller: 'Seller',
 });
 
 /** The heading of each app's first page, up once the sign-in is done. */
@@ -23,7 +25,11 @@ export const FIRST_PAGES: Readonly<Record<string, string>> = Object.freeze({
   admin: 'Choose a sub-district',
   'super-admin': 'Choose a district',
   'support-desk': 'Welcome',
+  seller: 'Welcome',
 });
+
+/** The email's field on an app's sign-in pages: a seller's email is no work email (D-551). */
+export const emailLabelOf = (app: string): string => (app === 'seller' ? 'Email' : 'Work email');
 
 /** The app's first page heading, or an error that names the app with none. */
 export function firstPageOf(app: string): string {
@@ -34,7 +40,10 @@ export function firstPageOf(app: string): string {
 
 /** Each app's one account of the run, made by its setup project: TEST values only. */
 export const ACCOUNTS: Readonly<Record<string, { email: string; password: string }>> =
-  Object.freeze({ master: { email: 'owner@example.com', password: 'copper willow harbour dawn' } });
+  Object.freeze({
+    master: { email: 'owner@example.com', password: 'copper willow harbour dawn' },
+    seller: { email: 'seller@example.com', password: 'velvet lantern meadow brick' },
+  });
 
 /**
  * The app whose account another app signs in with: the owner's Master account signs in to Admin,
@@ -162,7 +171,7 @@ export async function signIn(page: Page, app: string, codes: Authenticator): Pro
   await expect(
     page.getByRole('heading', { level: 1, name: `Sign in to ${APP_NAMES[app] ?? app}` }),
   ).toBeVisible();
-  await page.getByLabel('Work email').fill(email);
+  await page.getByLabel(emailLabelOf(app), { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Code from your authenticator app').fill(await codes.next());

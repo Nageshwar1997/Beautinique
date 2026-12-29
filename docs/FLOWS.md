@@ -1,6 +1,6 @@
 # FLOWS: Beautinique
 
-> **Status:** v1.1.14 (2026-12-29). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.15 (2026-12-29). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -156,7 +156,7 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 
 **FL-15. Seller onboarding.** Shuru: seller (Seller app).
 
-1. Sign-up allowlist se (identity; SR-018); Account Owner pe authenticator (identity; D-184).
+1. Sign-up allowlist se (identity; SR-018), ek hi baar me: 18+ aur data notice, email ka code, password, authenticator aur recovery codes (identity; D-184, D-551). Manzoori tak account ke paas sirf apne account aur apni application ke haq.
 2. Brand owner ya authorised distributor ka saboot, ek brand ek seller (catalog; D-032, D-075); dastavez (dummy KYC), warehouse state ka GSTIN (D-036); seller ka block (naam, pata, customer care, grievance officer) zaroori (D-238); seller agreement (version) aur undertaking accept (D-150, D-240).
 3. Bank details dobara code ke saath, screen pe aakhri 4 ank (finance; SR-052).
 4. Seller Ops ki ek team manzoor kare (Admin app; D-084 niyam 1) (jaanch §7).
@@ -219,4 +219,4 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 | v1.1.10 | 2026-12-26 | FL-3: invite ka poora raasta aur role ki app (D-545). |
 | v1.1.11 | 2026-12-27 | FL-3: invite sub-role ka bhi (D-546). |
 | v1.1.12 se v1.1.13 | 2026-12-28 | FL-3: State Admin aur Super Admin ke invite, aur bhejne wale ka haq dobara (D-547). FL-6: staff kam hone ki khabar (D-549). |
-| v1.1.14 | 2026-12-29 | FL-3: Master ka account Support Desk me bhi (D-550). |
+| v1.1.14 se v1.1.15 | 2026-12-29 | FL-3: Master ka account Support Desk me bhi (D-550). FL-15: seller ka sign-up ek hi baar me (D-551). |

@@ -54,6 +54,7 @@ export const MASTER_ROUTES = Object.freeze({
   endAllSessions: identityRoutes.sessions.endAll,
   ...STAFF_ROUTES,
   authenticatorReset: identityRoutes.authenticator.reset,
+  sellers: identityRoutes.sellers.list,
   subRoles: identityRoutes.subRoles.list,
   subRoleCreate: identityRoutes.subRoles.create,
   subRoleChange: identityRoutes.subRoles.change,

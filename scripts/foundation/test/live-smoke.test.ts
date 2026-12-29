@@ -348,6 +348,12 @@ describe('what the smoke calls', () => {
         version: versionOf('master'),
       },
       {
+        app: 'seller',
+        origin: 'https://beautinique-seller.vercel.app',
+        family: 'partner',
+        version: versionOf('seller'),
+      },
+      {
         app: 'super-admin',
         origin: 'https://beautinique-super-admin.vercel.app',
         family: 'staff',

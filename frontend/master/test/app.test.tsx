@@ -77,7 +77,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['master', 'Master', 'beautinique-master.vercel.app']);
   });
 
-  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts, audit's reads, the Access page's, the Staff page's, the Settings page's, the Locations page's and the Areas page's", () => {
+  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts, audit's reads, the Access page's, the Staff page's with its sellers, the Settings page's, the Locations page's and the Areas page's", () => {
     const own = {
       clientErrors: logsRoutes.clientErrors,
       opsStatus: gatewayRoutes.opsStatus,
@@ -110,6 +110,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       roleChange: identityRoutes.staff.changeRole,
       roleRemove: identityRoutes.staff.removeRole,
       authenticatorReset: identityRoutes.authenticator.reset,
+      sellers: identityRoutes.sellers.list,
       invites: identityRoutes.invites.list,
       inviteCreate: identityRoutes.invites.create,
       inviteSendAgain: identityRoutes.invites.sendAgain,
