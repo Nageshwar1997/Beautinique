@@ -1,6 +1,6 @@
 # TASK 19: Super Admin app (state aur district)
 
-> **Status:** v1.0.15 (2026-12-28). Halat: implementation; ST-1 aur ST-2 ho gaye (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); live smoke release PR #238 pe Pass, sign-in ke baad ki live jaanch baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). ST-3 aur ST-4 ho gaye (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch release #247 pe Pass (owner). ST-5 (appointments, D-547) ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live aur jaancha. Progress: 10 / 11 points.
+> **Status:** v1.0.16 (2026-12-29). Halat: implementation; ST-1 aur ST-2 ho gaye (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); live smoke release PR #238 pe Pass, sign-in ke baad ki live jaanch baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). ST-3 aur ST-4 ho gaye (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch release #247 pe Pass (owner). ST-5 (appointments, D-547) ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live aur jaancha. ST-6 ho gaya (D-548, D-549), `18` ST-3 ke saath: PR #256 merge, release PR #257 (`6ca49a83`) live aur jaancha. Progress: 11 / 11 points.
 
 ## 1. Lakshya
 
@@ -93,7 +93,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ST-3 | Area band karne ka kram                                                           | 2      | S (1)  | Ho gaya |
 | ST-4 | State Admin: nigrani, naye district ki tayyari aur kanooni checklist              | 2      | M (2)  | Ho gaya |
 | ST-5 | Appointments: Super Admins aur Admins, aur Admins ki nigrani (D-537, D-547)       | 3      | S (1)  | Ho gaya |
-| ST-6 | Staff kam hone ki khabar aur Inbox, aur main warehouse ka archive button          | 3      | S (1)  | Baaki   |
+| ST-6 | Staff kam hone ki khabar aur Inbox, aur main warehouse ka archive button          | 3      | S (1)  | Ho gaya |
 |      | **Kul**                                                                           |        | **11** |         |
 
 ## Change log
@@ -106,3 +106,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.6 se v1.0.9 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). Release #238 pe live smoke Pass. ST-3 aur ST-4 ka roop aur code (D-541): "Closing" aur "Keep it open", State ka page aur kanooni checklist. Dono ho gaye: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki; 9 / 11. |
 | v1.0.10 se v1.0.11          | 2026-12-26 | Super Admin aur State Admin ke apne account Master ke invite se (D-545). ST-5 me: accept pe invite bhejne wale ka haq dobara dekhna ([08-identity](../08-identity/TASK.md) §3.17). ST-3 aur ST-4 ki live jaanch release #247 pe Pass (owner): kanooni checklist aur "Turn off" ka dialog.                                                                                                                                                   |
 | v1.0.12 se v1.0.15 | 2026-12-28 | ST-5 ka roop aur code (D-547): "Staff" page saajhe package `frontend-staff` me, "Admin" aur "Super Admins" ke columns, "Escalations" tab. Branch pe. ST-5 ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live; 10 / 11. ST-6 me main warehouse ka archive button bhi (D-548). ST-6 ka roop aur code (D-548, D-549), `18` ST-3 ke saath ek hi PR me. Branch `feat/staff-short-notices` pe. |
+| v1.0.16 | 2026-12-29 | ST-6 ho gaya: PR #256 merge, release PR #257 (`6ca49a83`) live, live jaanch Pass; 11 / 11, module poora. |

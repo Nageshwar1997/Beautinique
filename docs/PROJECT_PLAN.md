@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.109 (2026-12-28). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.110 (2026-12-29). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 238 / 566 points = 42%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 238 / 604 points = 39%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 241 / 566 points = 43%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 241 / 604 points = 40%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -121,8 +121,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `15-support`           | R1 (patla), R2 | 13         | 0     | 0%   |
 | `16-app-customer`      | R1             | 35         | 6     | 17%  |
 | `17-app-seller`        | R1             | 25         | 0     | 0%   |
-| `18-app-admin`         | R1             | 22         | 6     | 27%  |
-| `19-app-super-admin`   | R1             | 11         | 10    | 91%  |
+| `18-app-admin`         | R1             | 22         | 8     | 36%  |
+| `19-app-super-admin`   | R1             | 11         | 11    | 100% |
 | `20-app-master`        | R1             | 30         | 22    | 73%  |
 | `21-app-support-desk`  | R1 (patla), R2 | 15         | 0     | 0%   |
 | `22-app-finance`       | R1             | 12         | 0     | 0%   |
@@ -197,3 +197,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.103 se v1.5.104 | 2026-12-26               | `27-operations` ST-8 (backup aur laptop pe restore, D-543) ho gaya, pehle live backup aur uske restore ke baad (OT-40): 14 / 20; 227 / 566, R1 40%, ecosystem 227 / 604 = 38%. §5: charan 3 ke andar ka kram (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | v1.5.105 se v1.5.106 | 2026-12-27               | `08-identity` ST-6 (invites, D-545) ho gaya: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live: 18 / 34; 229 / 566, R1 40%, ecosystem 229 / 604 = 38%. `08` ST-5 aur `20` ST-7 ka sirf pehla hissa hua, isliye unke points abhi nahi. §5: sub-roles (D-546) branch pe. |
 | v1.5.107 se v1.5.109 | 2026-12-28 | `08-identity` ST-5 aur `20-app-master` ST-7 (sub-roles, D-546) ho gaye: PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live: 22 / 34 aur 22 / 30; 237 / 566, R1 42%, ecosystem 237 / 604 = 39%. `19-app-super-admin` ST-5 (appointments, D-547) ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live: 10 / 11; 238 / 566, R1 42%, ecosystem 238 / 604 = 39%. Charan 3 ke chauthe PR me archive ke button (D-548). |
+| v1.5.110 | 2026-12-29 | `18-app-admin` ST-3 aur `19-app-super-admin` ST-6 (staff kam hone ki khabar, Inbox aur archive ke button, D-548, D-549) ho gaye: PR #256 merge, release PR #257 (`6ca49a83`) live: 8 / 22 aur 11 / 11; 241 / 566, R1 43%, ecosystem 241 / 604 = 40%. |

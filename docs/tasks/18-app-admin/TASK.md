@@ -1,6 +1,6 @@
 # TASK 18: Admin app (marketplace ki teams aur sub-district)
 
-> **Status:** v1.0.19 (2026-12-28). Halat: implementation; ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, owner ka live smoke 30 / 30 Pass (D-532); ST-2 ho gaya (D-534), `10` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; sub-district ke pages ab saajhe package me (D-537), PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 6 / 22 points.
+> **Status:** v1.0.20 (2026-12-29). Halat: implementation; ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, owner ka live smoke 30 / 30 Pass (D-532); ST-2 ho gaya (D-534), `10` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; sub-district ke pages ab saajhe package me (D-537), PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). ST-3 ho gaya (D-548, D-549), `19` ST-6 ke saath: PR #256 merge, release PR #257 (`6ca49a83`) live aur jaancha. Progress: 8 / 22 points.
 
 ## 1. Lakshya
 
@@ -73,7 +73,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 | ---- | --------------------------------------------------------------------------------- | ------ | ------ | ------- |
 | ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 2      | L (4)  | Ho gaya |
 | ST-2 | Hub ka switch aur live, pincode ka primary sub-district aur bina mapping ki list  | 2      | M (2)  | Ho gaya |
-| ST-3 | Staff kam hone ki khabar aur Inbox, chhupi jaankari ka pehra, aur hub ka archive button | 3      | M (2)  | Baaki   |
+| ST-3 | Staff kam hone ki khabar aur Inbox, chhupi jaankari ka pehra, aur hub ka archive button | 3      | M (2)  | Ho gaya |
 | ST-4 | Seller Ops: manzoori, GSTIN, dastavez aur appeal                                  | 4      | L (4)  | Baaki   |
 | ST-5 | Category Manager: category tree, attributes, HSN aur synonyms                     | 5      | M (2)  | Baaki   |
 | ST-6 | Listing ki jaanch, ingredients ki list, blocklist aur appeal                      | 5      | L (4)  | Baaki   |
@@ -93,3 +93,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 | v1.0.15 se v1.0.16 | 2026-12-23 | §3 niyam 5: category tree teen level ka (D-542). Sub-district ka "Turn off" ab pehle "Closing", 30 minute tak "Keep it open" (D-541): saajhe package se, `10` ST-5 ke PR me; app me sirf Help ke shabd.                                                                                                                                                                                                                                                                                                                                                              |
 | v1.0.17            | 2026-12-26 | Admin ka apna account Master ke invite se (D-545); app me koi badlav nahi: ek jagah wala seedha apne page pe.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | v1.0.18 se v1.0.19 | 2026-12-28 | ST-3 me hub ka archive button bhi (D-548). ST-3 ka roop aur code (D-549): Inbox aur ghanti saajhe package `frontend-inbox` me, archive, pehra-test; §3 niyam 3 aur 1. Branch `feat/staff-short-notices` pe. |
+| v1.0.20 | 2026-12-29 | ST-3 ho gaya: PR #256 merge, release PR #257 (`6ca49a83`) live, live jaanch Pass; 8 / 22. |
