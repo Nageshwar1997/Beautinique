@@ -8,15 +8,19 @@ import {
 } from '@beautinique/backend-crypto';
 import {
   createDispatcher,
+  createKillSwitches,
   createOutbox,
   createSettings,
   createTicker,
+  killSwitchesFacadeOf,
+  killSwitchesImplementation,
   outboxAgeSeconds,
   settingsFacadeOf,
   settingsImplementation,
   type Alert,
   type DeliveryTransport,
   type Dispatcher,
+  type KillSwitches,
   type Settings,
   type Ticker,
   opsFacadeOf,
@@ -35,7 +39,12 @@ import { auditFacade } from '@beautinique/service-audit/facade';
 import { logisticsFacade } from '@beautinique/service-logistics/facade';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
-import { baseRoleOf, identityAuditActions, STAFF_ROLE_APPS } from '@beautinique/shared-contracts';
+import {
+  baseRoleOf,
+  identityAuditActions,
+  identityKillSwitches,
+  STAFF_ROLE_APPS,
+} from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
@@ -74,6 +83,7 @@ import { sleep as realSleep, type Sleep } from './pace.ts';
 import { createPasswordReset } from './reset.ts';
 import { BROWSER_MAX, identityRegistrations, type RequestPlace } from './routes.ts';
 import { createSessionCache, noSessionCache, type CacheClient } from './session-cache.ts';
+import { createSellers } from './sellers.ts';
 import { createSetup, type Setup } from './setup.ts';
 import { createSessions, type GrantSource, type SessionRecord, type Sessions } from './sessions.ts';
 import {
@@ -84,6 +94,7 @@ import {
   type LockRules,
 } from './settings.ts';
 import { createSignIn, type SignIn, type SignInTried } from './sign-in.ts';
+import { createSignUp } from './sign-up.ts';
 import { createStaffPlaces } from './staff-places.ts';
 import { createStaffWatch } from './staff-watch.ts';
 import { createStaff, placeText, roleTextOf, type Staff } from './staff.ts';
@@ -162,6 +173,8 @@ export interface IdentityService extends ServiceModule {
   readonly staff: Staff;
   readonly invites: Invites;
   readonly flows: AuthenticatorFlows;
+  /** Its kill switches: sign-ups (SR-009, D-551). */
+  readonly killSwitches: KillSwitches;
   /** Its settings, which Master changes (D-522): the process's copy and the store. */
   readonly settings: Settings;
   /** One tick of the daily job's timers (the tests). */
@@ -171,8 +184,8 @@ export interface IdentityService extends ServiceModule {
 /**
  * The identity service (docs/tasks/08-identity/TASK.md §3.9 to §3.11; D-488, D-489, D-491): the
  * accounts and notify's resolver, the allowlist with its audit events, the passwords, the sign-in
- * lock and the codes with their limits, a staff password reset and sign-in with the authenticator,
- * the setup tokens, the step-up and the recovery codes, Master's role and grants, and the sessions
+ * lock and the codes with their limits, a password reset and sign-in with the authenticator, a
+ * seller's sign-up with its consents and its kill switch (D-551), the setup tokens, the step-up and the recovery codes, Master's role and grants, and the sessions
  * with their tokens and the gateway's check. At start the release step makes its schema with the
  * release user and writes the system roles; then the dispatcher and the daily job's ticker start.
  */
@@ -206,6 +219,15 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     audit: identityAuditActions,
     settings: IDENTITY_SETTINGS,
     logger,
+  });
+  const killSwitches = createKillSwitches({
+    service: 'identity',
+    client,
+    db,
+    clock,
+    outbox,
+    audit: identityAuditActions,
+    switches: Object.values(identityKillSwitches),
   });
   const accounts = createAccounts(db, clock);
   const allowlist = createAllowlist({ client, db, clock, accounts, outbox });
@@ -390,6 +412,23 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     sleep,
     logger,
   });
+  const signUp = createSignUp({
+    client,
+    db,
+    clock,
+    allowlist,
+    accounts,
+    codes,
+    blind,
+    limiter,
+    credentials,
+    authenticators,
+    outbox,
+    notify: { sendCode: notify.sendCode, sendSecurity: notify.sendSecurity },
+    refuseIfPaused: () => killSwitches.refuseIfOn(identityKillSwitches.signUps),
+    sleep,
+    logger,
+  });
   // For an account and for an unknown email alike (SR-019).
   const onTried = (tried: SignInTried, place: RequestPlace): Promise<void> => {
     const { ip, browser, requestId } = contextOf(place, null);
@@ -561,6 +600,12 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         allowlist,
         reset,
         signIn,
+        signUp,
+        signUpsPaused: async () =>
+          (await killSwitches.isOn(identityKillSwitches.signUps))
+            ? identityKillSwitches.signUps.message
+            : null,
+        sellers: createSellers(accounts),
         sessions,
         devices,
         setup,
@@ -601,6 +646,8 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
           outbox: true,
         }),
       ),
+      // Its kill switches, which only the gateway asks for (D-521).
+      bindFacade(killSwitchesFacadeOf('identity'), killSwitchesImplementation(killSwitches)),
       // Its settings on Master's page, which only the gateway asks for (D-522).
       bindFacade(settingsFacadeOf('identity'), settingsImplementation(settings)),
     ],
@@ -634,6 +681,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     staff,
     invites,
     flows,
+    killSwitches,
     settings,
     async tick() {
       if (ticker === undefined) throw new Error('The identity service has not started.');

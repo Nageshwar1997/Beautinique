@@ -1,7 +1,8 @@
 /**
  * What a security email tells of: a session ended for a refresh token used twice (D-489 rule 6);
- * an authenticator added or reset, recovery codes renewed or one used, a password reset (D-491); and
- * a role of the staff that ends soon (D-545 rule 4), which no browser did.
+ * an authenticator added or reset, recovery codes renewed or one used, a password reset (D-491); a
+ * sign-up with an email that has an account already (D-551 rule 2); and a role of the staff that ends
+ * soon (D-545 rule 4), which no browser did.
  */
 export const SECURITY_KINDS = [
   'sessionReused',
@@ -10,6 +11,7 @@ export const SECURITY_KINDS = [
   'recoveryCodesRenewed',
   'recoveryCodeUsed',
   'passwordReset',
+  'accountExists',
   'roleEnding',
 ] as const;
 export type SecurityKind = (typeof SECURITY_KINDS)[number];

@@ -2,7 +2,7 @@ import { hashToken, randomToken } from '@beautinique/backend-crypto';
 import { defineCollection, withTransaction } from '@beautinique/backend-mongo';
 import { AppError, browserOf, networkOf } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
-import { APPS, identityErrors, type App, type STAFF_APPS } from '@beautinique/shared-contracts';
+import { APPS, identityErrors, type App, type PasswordApp } from '@beautinique/shared-contracts';
 import type { Db, MongoClient } from 'mongodb';
 
 import { familyOf, type Accounts } from './accounts.ts';
@@ -100,7 +100,7 @@ const resetRequired = (): AppError =>
  */
 export interface SignInTried {
   kind: 'identity.signIn.failed' | 'identity.signIn.codeFailed' | 'identity.signIn.succeeded';
-  /** `null` for an email with no active staff account; the email itself is in no event. */
+  /** `null` for an email with no active account of the app; the email itself is in no event. */
   accountId: string | null;
   personId: string | null;
   sessionId: string | null;
@@ -110,7 +110,7 @@ export interface SignInTried {
 export interface PasswordSignIn {
   email: string;
   password: string;
-  app: (typeof STAFF_APPS)[number];
+  app: PasswordApp;
   /** The device the request came from, made if it is new: the ticket is good on it only. */
   device: () => Promise<string>;
   ip: string | null;
@@ -125,7 +125,7 @@ export interface SignInTicket {
 
 export interface AuthenticatorSignIn {
   challengeId: string;
-  app: (typeof STAFF_APPS)[number];
+  app: PasswordApp;
   /** The device of the request's cookie: the ticket is good on its own device only. */
   deviceId: string | undefined;
   proof: Proof;
@@ -162,7 +162,7 @@ export interface SignInDeps {
 }
 
 export interface SignIn {
-  /** The first step of a staff sign-in: the password; the session comes after the authenticator. */
+  /** The first step of a sign-in: the password; the session comes after the authenticator. */
   password(request: PasswordSignIn): Promise<SignInTicket>;
   /** The account of a good ticket, once: on the device and in the app it was given for. */
   take(challengeId: string, deviceId: string, app: App): Promise<string | undefined>;
@@ -177,8 +177,8 @@ export interface SignIn {
 }
 
 /**
- * The staff sign-in's first step (TASK 08 §3.10 item 5, Q-413): an email on the allowlist, an
- * active staff account with no lock and its password give a ticket for the authenticator's step
+ * The sign-in's first step (TASK 08 §3.10 item 5, Q-413): an email on the allowlist, an active
+ * account of the app with no lock and its password give a ticket for the authenticator's step
  * (ST-4). Any other way is one 401, no sooner than 400 ms, and as late with no account (SR-019).
  */
 export function createSignIn(deps: SignInDeps): SignIn {

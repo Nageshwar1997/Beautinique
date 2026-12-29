@@ -148,6 +148,7 @@ describe("identity's security email call (D-489 rule 6)", () => {
       'recoveryCodesRenewed',
       'recoveryCodeUsed',
       'passwordReset',
+      'accountExists',
       'roleEnding',
     ]);
   });

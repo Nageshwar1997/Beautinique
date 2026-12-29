@@ -10,10 +10,10 @@ import type { Outbox } from '@beautinique/backend-events';
 import { withTransaction } from '@beautinique/backend-mongo';
 import type { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
-import { identityErrors, type STAFF_APPS } from '@beautinique/shared-contracts';
+import { identityErrors, type PasswordApp } from '@beautinique/shared-contracts';
 import type { Db, MongoClient } from 'mongodb';
 
-import type { Accounts } from './accounts.ts';
+import { familyOf, type Accounts } from './accounts.ts';
 import type { Allowlist } from './allowlist.ts';
 import { appendAudit, contextOf } from './audit-trail.ts';
 import type { Authenticators, Proof } from './authenticators.ts';
@@ -23,7 +23,7 @@ import { EMAIL_PROBLEM_MESSAGES, normalizeEmail } from './email.ts';
 import { challengeExpired, codeWrong } from './errors.ts';
 import type { Lockout } from './lockout.ts';
 import type { IdentityLogger } from './logger.ts';
-import { paced, type Sleep } from './pace.ts';
+import { paced, sendAfterAnswer, type Sleep } from './pace.ts';
 import { endSessionsOf, type Sessions } from './sessions.ts';
 
 /** What the apps show for an email that is not on the allowlist (D-133). */
@@ -50,7 +50,7 @@ export function emailOrRefuse(email: string): { emailNorm: string; mailboxKey: s
 
 export interface ResetCodeRequest {
   email: string;
-  app: (typeof STAFF_APPS)[number];
+  app: PasswordApp;
   ip: string | null;
   userAgent: string | null;
   requestId: string;
@@ -76,7 +76,7 @@ export interface ResetFinishRequest {
   challengeId: string;
   emailCode: string;
   password: string;
-  app: (typeof STAFF_APPS)[number];
+  app: PasswordApp;
   proof: Proof;
   ip: string | null;
   userAgent: string | null;
@@ -91,7 +91,7 @@ export interface PasswordResetDeps {
   codes: Codes;
   /** The `blind` index: an email with no account has its codes under a keyed hash, never the email. */
   blind: BlindIndex;
-  limiter: CodeLimiter;
+  limiter: Pick<CodeLimiter, 'hit'>;
   credentials: Credentials;
   authenticators: Authenticators;
   /**
@@ -112,8 +112,8 @@ export interface PasswordResetDeps {
 const NO_ACCOUNT = { collection: CODES, field: 'accountId' };
 
 /**
- * The code of a staff password reset (D-188, D-488), in its first step: an email on the allowlist
- * within the limits gets a challenge's id, and a code by email when it has an active staff account.
+ * The code of a password reset (D-188, D-488), in its first step: an email on the allowlist within
+ * the limits gets a challenge's id, and a code by email when it has an active account of the app.
  * Registered or not, both steps answer alike and take as long (SR-019). An email with no active
  * account has a code's record too, under a stand-in for the account, and it is sent to no one: its
  * tries and its end are an account's. The code's email goes after the answer, so neither the
@@ -130,7 +130,7 @@ export function createPasswordReset(deps: PasswordResetDeps) {
       await deps.limiter.hit({ emailNorm, mailboxKey, network: networkOf(request.ip ?? '') });
       let send: (() => Promise<unknown>) | undefined;
       const answer = await paced(deps, async () => {
-        const found = await deps.accounts.byEmail(emailNorm, 'staff');
+        const found = await deps.accounts.byEmail(emailNorm, familyOf(request.app));
         const account = found?.status === 'active' ? found : undefined;
         const { challengeId, code } = await deps.codes.issue({
           purpose: 'passwordReset',
@@ -155,18 +155,8 @@ export function createPasswordReset(deps: PasswordResetDeps) {
         return { challengeId };
       });
       if (send !== undefined) {
-        // Only the message: the error's details could carry what was sent (SR-015).
-        Promise.resolve()
-          .then(send)
-          .catch((error: unknown) => {
-            deps.logger.error(
-              {
-                requestId: request.requestId,
-                error: error instanceof Error ? error.message : String(error),
-              },
-              'The code email of a password reset did not go.',
-            );
-          });
+        const failed = 'The code email of a password reset did not go.';
+        sendAfterAnswer(deps.logger, request.requestId, failed, send);
       }
       return answer;
     },
@@ -190,7 +180,9 @@ export function createPasswordReset(deps: PasswordResetDeps) {
       if (checked.result !== 'ok') throw challengeExpired();
       const { accountId } = checked;
       const account = await deps.accounts.byId(accountId);
-      if (account?.status !== 'active' || account.family !== 'staff') throw challengeExpired();
+      if (account?.status !== 'active' || account.family !== familyOf(request.app)) {
+        throw challengeExpired();
+      }
       const proved = await deps.authenticators.prove(accountId, request.proof);
       if (!proved.ok) {
         await deps.lockout.recordFailure(accountId, request.ip ?? '');

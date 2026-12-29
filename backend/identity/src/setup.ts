@@ -6,7 +6,7 @@ import type { Clock } from '@beautinique/shared-clock';
 import { SETUP_TOKEN_HOURS, type App } from '@beautinique/shared-contracts';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 
-import type { AccountRecord, Accounts } from './accounts.ts';
+import { familyOf, type AccountRecord, type Accounts } from './accounts.ts';
 import { appendAudit, type ChangeContext } from './audit-trail.ts';
 import type { Authenticators } from './authenticators.ts';
 import type { Credentials } from './credentials.ts';
@@ -182,10 +182,11 @@ export function createSetup(deps: SetupDeps): Setup {
     return hashToken(token);
   };
 
-  // The staff account of a token's record, still good; anything else is one 400.
-  async function accountOf(record: SetupTokenRecord): Promise<AccountRecord> {
+  // The account of a token's record, still good, in an app of its own family: a seller's token opens
+  // nothing in a staff app. Anything else is one 400.
+  async function accountOf(record: SetupTokenRecord, app: App): Promise<AccountRecord> {
     const account = await accounts.byId(record.accountId);
-    if (account?.status !== 'active' || account.family !== 'staff') throw setupInvalid();
+    if (account?.status !== 'active' || account.family !== familyOf(app)) throw setupInvalid();
     return account;
   }
   const startOf = (email: string, secret: string): SetupStart => ({
@@ -213,7 +214,7 @@ export function createSetup(deps: SetupDeps): Setup {
         const invited = await deps.invites.start(hash, app, call);
         return startOf(invited.email, invited.secret);
       }
-      return startOf((await accountOf(record)).emailNorm, secret);
+      return startOf((await accountOf(record, app)).emailNorm, secret);
     },
 
     async finish({
@@ -241,7 +242,7 @@ export function createSetup(deps: SetupDeps): Setup {
         });
         return { ...accepted, purpose: 'invite' as const };
       }
-      await accountOf(record);
+      await accountOf(record, app);
       if (record.pendingSecret === null) throw setupInvalid();
       // The password's own checks first (SR-013): a 400 that says why, with no try taken.
       const prepared = await credentials.prepare(password);
