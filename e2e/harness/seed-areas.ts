@@ -198,6 +198,55 @@ export async function clearDeliverySettings(): Promise<void> {
   }
 }
 
+/** Haveli on, under a Pune that is on, with a hub that has everyone the staff list asks for. */
+export async function openHaveliWithItsHub(): Promise<void> {
+  await seedPuneWithoutWarehouse();
+  await openPuneBelowItsState();
+}
+
+/** The half hour a place is short before anyone is told (D-549) is over, once its time runs. */
+export async function endTheWaitOfHaveli(): Promise<void> {
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    const timers = client.db(dbName).collection('timers');
+    const at = new Date();
+    const its = { kind: 'logistics.staffShort.tell', ref: 'subDistrict:4185', status: 'pending' };
+    const { matchedCount } = await timers.updateMany(its, { $set: { dueAt: at, runAt: at } });
+    if (matchedCount === 0) throw new Error("The time of Haveli's short staff does not run.");
+  } finally {
+    await client.close();
+  }
+}
+
+/** Pune with a warehouse, and every switch off: what there is to archive (D-548). */
+export async function seedPuneWithWarehouse(): Promise<void> {
+  await seedPuneWithoutWarehouse();
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    const at = new Date();
+    await client
+      .db(dbName)
+      .collection('warehouses')
+      .insertOne({
+        stateCode: 27,
+        districtCode: 490,
+        name: 'Pune warehouse',
+        addressLines: ['Plot 9, Chakan'],
+        pincode: '411001',
+        phone: '02135250000',
+        roster: [{ role: 'warehouseManager', email: 'e2e+wm@example.com' }],
+        archived: false,
+        createdAt: at,
+        updatedAt: at,
+        updatedBy: SUPER_ADMIN,
+      });
+  } finally {
+    await client.close();
+  }
+}
+
 /** Every switch off again: the next run starts as this one did. */
 export async function closeAllAreas(): Promise<void> {
   const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');

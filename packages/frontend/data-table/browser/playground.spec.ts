@@ -29,6 +29,35 @@ test('the header stays in sight while the rows scroll, and "Load more" brings th
   expect((await header.boundingBox())?.y).toBe(before?.y);
 });
 
+test('on a narrow table a word stays whole, and the box scrolls instead of the page', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 768, height: 720 });
+  await page.goto('/');
+  const table = page.getByRole('grid', { name: 'Orders' });
+  await expect(table.getByRole('gridcell', { name: 'Thiruvananthapuram' }).first()).toBeVisible();
+  // As narrow as a table is beside a form of its page.
+  const box = await table.evaluate((grid) => {
+    const scroller = grid.parentElement;
+    if (scroller === null) throw new Error('The table has no box.');
+    scroller.style.width = '22rem';
+    const lines = (cell: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+    };
+    return {
+      cities: [...grid.querySelectorAll('[role="row"] > :nth-child(3)')]
+        .filter(({ textContent }) => textContent === 'Thiruvananthapuram')
+        .map(lines),
+      scrolls: scroller.scrollWidth > scroller.clientWidth,
+      page: document.documentElement.scrollWidth,
+    };
+  });
+  expect(box).toEqual({ cities: [1, 1], scrolls: true, page: 768 });
+});
+
 test('after the last "Load more" the keyboard goes on at the first new row (DS-8.4)', async ({
   page,
 }) => {
@@ -85,13 +114,13 @@ test('going up with the arrow keys, no row stops under the header (DS-8.3)', asy
       const { bottom } = header.getBoundingClientRect();
       return Math.max(0, Math.round(bottom - row.getBoundingClientRect().top));
     });
-  const under = [await hidden()];
+  // Where the row stops: read as the box still scrolls, it would be under the header for a moment.
+  await expect.poll(hidden).toBe(0);
   for (let at = rows - 1; at >= 1; at -= 1) {
     await page.keyboard.press('ArrowUp');
     await expect(table.getByRole('row').nth(at)).toBeFocused();
-    under.push(await hidden());
+    await expect.poll(hidden).toBe(0);
   }
-  expect(under).toEqual(Array.from({ length: rows }, () => 0));
 });
 
 test('the search lives in the address, / goes to it and ? lists the keys', async ({ page }) => {

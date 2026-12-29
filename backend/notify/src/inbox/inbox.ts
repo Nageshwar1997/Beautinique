@@ -5,13 +5,21 @@ import {
   notifyPermissions,
   type AlertBox,
   type App,
+  type AreaLevel,
 } from '@beautinique/shared-contracts';
 import { ObjectId, type ClientSession, type Db, type Filter, type MongoServerError } from 'mongodb';
 import { int } from 'zod';
 
 import { NOTE_KINDS } from '../alerts/kinds.ts';
 import type { NotifyLogger } from '../logger.ts';
-import { INBOX, INBOX_READS, type InboxItem, type InboxRead, type NoticeState } from './records.ts';
+import {
+  INBOX,
+  INBOX_READS,
+  type InboxItem,
+  type InboxRead,
+  type NoticeState,
+  type PlaceState,
+} from './records.ts';
 import type { InboxTemplate } from './templates.ts';
 
 const days = (key: string) =>
@@ -66,6 +74,7 @@ export interface ShownItem {
   createdAt: string;
   read: boolean;
   alert: { severity: 1 | 2 | 3; count: number; lastAt: string; resolvedAt: string | null } | null;
+  place: { level: AreaLevel; code: number; resolvedAt: string | null } | null;
 }
 
 export interface InboxPage {
@@ -117,7 +126,7 @@ export function createInbox({ db, clock, templates, days, logger }: InboxOptions
     } else {
       text = template.render({ params: item.params, ...(item.alert ? { alert: item.alert } : {}) });
     }
-    const { alert } = item;
+    const { alert, place } = item;
     return {
       id: item._id.toHexString(),
       ...text,
@@ -131,6 +140,14 @@ export function createInbox({ db, clock, templates, days, logger }: InboxOptions
               count: alert.count,
               lastAt: alert.lastAt.toISOString(),
               resolvedAt: alert.resolvedAt?.toISOString() ?? null,
+            },
+      place:
+        place === undefined
+          ? null
+          : {
+              level: place.level,
+              code: place.code,
+              resolvedAt: place.resolvedAt?.toISOString() ?? null,
             },
     };
   }
@@ -148,11 +165,16 @@ export function createInbox({ db, clock, templates, days, logger }: InboxOptions
   return {
     /**
      * Puts an item in an account's own inbox: in the transaction of the event it came with, when
-     * given one, and with what it still owes by push or email (`notice`).
+     * given one, with what it still owes by push or email (`notice`), and with the place it is
+     * about (`place`).
      */
     async addForAccount(
       item: AccountItem,
-      { session, notice }: { session?: ClientSession; notice?: NoticeState } = {},
+      {
+        session,
+        notice,
+        place,
+      }: { session?: ClientSession; notice?: NoticeState; place?: PlaceState } = {},
     ): Promise<string> {
       const template = templates.get(item.template);
       if (template?.params === undefined) {
@@ -168,6 +190,7 @@ export function createInbox({ db, clock, templates, days, logger }: InboxOptions
         params: template.params.parse(item.params),
         read: false,
         ...(notice === undefined ? {} : { notice }),
+        ...(place === undefined ? {} : { place }),
         createdAt: now,
         expireAt: new Date(now.getTime() + days().accountDays * DAY_MS),
       };

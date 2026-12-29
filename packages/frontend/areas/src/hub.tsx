@@ -11,8 +11,9 @@ import {
   type SubDistrictArea,
 } from '@beautinique/shared-contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
+import { ArchiveSite } from './archive.tsx';
 import { LiveBadge, Readiness, SwitchBadge, gapLines } from './parts.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 import { SiteForm, SiteRecord } from './site.tsx';
@@ -26,8 +27,8 @@ import {
 } from './switch-dialog.tsx';
 
 // The hub of a sub-district (D-534 rule 2): its switch, whether it is live, what it lacks, its
-// record and its staff. Its Admin's app sets it up and edits it (its client has `hubSave`); a
-// Super Admin's reads it (D-537 rule 3).
+// record and its staff. Its Admin's app sets it up, edits it and archives it (its client has
+// `HUB_ROUTES`); a Super Admin's reads it (D-537 rule 3).
 
 const DESCRIPTION = {
   on: 'It goes live when its district and its state are on too: then its pincodes can order.',
@@ -54,7 +55,8 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
   const [switching, setSwitching] = useState(false);
   const [editing, setEditing] = useState(false);
   const [isSending, setSending] = useState(false);
-  const { hubSave } = client;
+  const { hubSave, hubArchive } = client;
+  const standing = useRef<HTMLDivElement>(null);
   const lacks = gapLines(area);
   const act = switchAct(area.switch);
   const retired = area.gaps.includes('retired');
@@ -69,6 +71,29 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
     queryClient.setQueryData<RouteOutput<typeof client.area.route>>(
       client.area.key({ params }),
       (page) => (page === undefined ? undefined : { ...page, ...part }),
+    );
+  };
+  const takeOff = () => {
+    queryClient.setQueryData<RouteOutput<typeof client.area.route>>(
+      client.area.key({ params }),
+      (page) =>
+        page === undefined
+          ? undefined
+          : {
+              ...page,
+              hub: null,
+              subDistrict: {
+                ...page.subDistrict,
+                hub: false,
+                short: [],
+                gaps: [
+                  'noHub',
+                  ...page.subDistrict.gaps.filter(
+                    (gap) => gap !== 'noHub' && gap !== 'hubStaffShort',
+                  ),
+                ],
+              },
+            },
     );
   };
   const turn = async (change: SwitchChange, label: string) => {
@@ -89,16 +114,18 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
         </span>
       }
     >
-      {act === 'keep' ? (
-        <ClosingNote closing={area.switch.closing} open={area.open} canKeep={canSwitch} />
-      ) : (
-        <Readiness
-          lacks={lacks}
-          isOn={area.switch.on}
-          ready={ready}
-          hrefs={{ pincodesToLook: lookHref }}
-        />
-      )}
+      <div ref={standing} tabIndex={-1} className="rounded-sm focus-visible:focus-ring">
+        {act === 'keep' ? (
+          <ClosingNote closing={area.switch.closing} open={area.open} canKeep={canSwitch} />
+        ) : (
+          <Readiness
+            lacks={lacks}
+            isOn={area.switch.on}
+            ready={ready}
+            hrefs={{ pincodesToLook: lookHref }}
+          />
+        )}
+      </div>
       {hub === null ? null : <SiteRecord site={hub} roles={HUB_STAFF_ROLES} />}
       {hubSave === undefined ? (
         <p className="text-sm text-foreground-muted">
@@ -127,6 +154,24 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
             {hub === null ? 'Set up the hub' : 'Edit'}
           </Button>
         ) : null}
+        {hubArchive === undefined ? null : (
+          <ArchiveSite
+            what="hub"
+            // Only once it is off: on or closing, orders still come to it or go through it.
+            site={canManage && !retired && act === 'on' ? hub : null}
+            place={area.name}
+            route={hubArchive.route}
+            archive={(id) => hubArchive({ params, body: { id } })}
+            readAgain={async () => {
+              const page = await queryClient
+                .query({ ...client.area.query({ params }), staleTime: 0 })
+                .catch(() => undefined);
+              return page === undefined ? undefined : (page.hub?.id ?? null);
+            }}
+            onArchived={takeOff}
+            focusAfter={standing}
+          />
+        )}
       </div>
       <SwitchDialog
         name={area.name}

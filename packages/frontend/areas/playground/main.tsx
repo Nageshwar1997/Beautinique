@@ -109,6 +109,8 @@ const changeOf =
     return delivery[level];
   };
 
+// Archived, until a new hub is saved (D-548).
+let archived = false;
 const ROUTES = { ...STAFF_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES, ...DELIVERY_ROUTES };
 const fake = fakeApiClient(ROUTES, {
   ...WALK,
@@ -121,7 +123,10 @@ const fake = fakeApiClient(ROUTES, {
     idleExpiresAt: FRESH,
     endsAt: FRESH,
   }),
-  area: () => pageOf(now.area, now.hub),
+  area: () =>
+    archived
+      ? pageOf({ ...now.area, hub: false, gaps: ['noHub'] }, null)
+      : pageOf(now.area, now.hub),
   areaPincodes: () => ({ items: now.pincodes }),
   areaUnmapped: () => ({ items: [lonely] }),
   pincodePlaces: ({ params }: { params: { pincode: string } }) =>
@@ -155,6 +160,9 @@ const fake = fakeApiClient(ROUTES, {
     };
     return now.area;
   },
+  hubArchive: () => {
+    archived = true;
+  },
   hubSave: ({
     body: { name, addressLines, pincode, phone, roster },
   }: {
@@ -165,6 +173,7 @@ const fake = fakeApiClient(ROUTES, {
       throw new ApiError(409, 'CONFLICT', 'This hub cannot be saved now.', null, 'req_demo_1');
     }
     const updatedAt = new Date().toISOString();
+    archived = false;
     now.hub = { ...now.hub, name, addressLines, pincode, phone, roster, updatedAt };
     return now.hub;
   },

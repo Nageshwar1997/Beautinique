@@ -2,6 +2,7 @@ import type { ZodType } from 'zod';
 
 import { ALERT_KINDS, type AlertKind } from '../alerts/kinds.ts';
 import { AREA_OPENED_WHY, areaOpenedParamsSchema } from '../templates/area-opened.ts';
+import { shortLine, STAFF_SHORT_NEXT, staffShortItemSchema } from '../templates/staff-short.ts';
 import type { AlertState } from './records.ts';
 
 /** What an inbox item says, as text only (SR-099): the app shows it, never as HTML. */
@@ -70,8 +71,19 @@ export const areaOpenedInboxTemplate: InboxTemplate = Object.freeze({
   }),
 });
 
-/** The inbox's templates: the alerts' and the areas'; the orders' with their subtask. */
+/** A hub or a main warehouse is short of staff (D-549): which, what it lacks, and what may be done. */
+export const staffShortInboxTemplate: InboxTemplate = Object.freeze({
+  id: 'staffShort@1',
+  params: staffShortItemSchema,
+  render: ({ params }: { params: Readonly<Record<string, string | number>> }) => ({
+    title: `${oneLine(params['name'] ?? '')} is short of staff`,
+    body: `${shortLine(params)}. ${STAFF_SHORT_NEXT[params['site'] === 'hub' ? 'hub' : 'warehouse']}`,
+  }),
+});
+
+/** The inbox's templates: the alerts', the areas' and the staff's; the orders' with their subtask. */
 export const INBOX_TEMPLATES: ReadonlyMap<string, InboxTemplate> = new Map([
   [alertInboxTemplate.id, alertInboxTemplate],
   [areaOpenedInboxTemplate.id, areaOpenedInboxTemplate],
+  [staffShortInboxTemplate.id, staffShortInboxTemplate],
 ]);

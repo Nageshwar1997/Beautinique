@@ -6,6 +6,7 @@ import {
   boolean,
   email,
   enum as enumOf,
+  int,
   null as nullOf,
   strictObject,
   string,
@@ -15,8 +16,13 @@ import {
 const OBJECT_ID = /^[a-f0-9]{24}$/;
 /** The most sessions one question asks about: an account's browsers with push are a few. */
 export const LIVE_SESSIONS_MAX = 100;
+/** The most places one question asks the staff of: those of one person's email. */
+export const STAFFED_PLACES_MAX = 100;
 /** The longest access token that is read at all (identity's `TOKEN_MAX_LENGTH`): the gateway turns a longer one away first. */
 export const ACCESS_TOKEN_MAX = 2_048;
+
+const placeCode = (key: string) =>
+  int(`${key} is a place's code.`).min(1, `${key} is a place's code.`);
 
 /**
  * The calls other services make on identity (docs/ARCHITECTURE.md §2.3). `emailOf` is notify's
@@ -25,6 +31,8 @@ export const ACCESS_TOKEN_MAX = 2_048;
  * Q-414): the access cookie's token and the app give the actor, or why not. A call that is not the
  * user's own act (`X-Activity: background`, SR-094) does not count as one. `liveSessions` is
  * notify's question before a person's push (SR-074): which of these sessions have not ended.
+ * `areaStaff` is notify's too: the accounts that answer for some places now, in the order asked
+ * (D-549 rule 3).
  */
 export const identityFacade = defineFacade('identity', {
   emailOf: {
@@ -61,5 +69,30 @@ export const identityFacade = defineFacade('identity', {
       'liveSessions takes { sessionIds } and nothing else.',
     ),
     output: array(string()),
+  },
+  areaStaff: {
+    input: strictObject(
+      {
+        places: array(
+          strictObject(
+            {
+              stateCode: placeCode('stateCode'),
+              districtCode: placeCode('districtCode'),
+              subDistrictCode: placeCode('subDistrictCode').nullable(),
+            },
+            'A place is { stateCode, districtCode, subDistrictCode }.',
+          ),
+          'places is a list.',
+        ).max(STAFFED_PLACES_MAX, `places has at most ${String(STAFFED_PLACES_MAX)}.`),
+      },
+      'areaStaff takes { places } and nothing else.',
+    ),
+    output: array(
+      strictObject({
+        admins: array(string()),
+        superAdmins: array(string()),
+        stateAdmins: array(string()),
+      }),
+    ),
   },
 });

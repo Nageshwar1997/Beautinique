@@ -7,6 +7,7 @@ import {
 } from '@beautinique/frontend-app-shell';
 import { staffAuthRoutes, staffSecurityRoute } from '@beautinique/frontend-auth-ui';
 import { Spinner, ToastRegion, type ToastQueue } from '@beautinique/frontend-components';
+import { INBOX_PERMISSION } from '@beautinique/frontend-inbox';
 import type { Clock } from '@beautinique/shared-clock';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 import { Outlet, type RouteObject } from 'react-router';
@@ -88,6 +89,11 @@ export function adminRoutes({
                         permission: logisticsPermissions.areaRead.name,
                       },
                       lazy: async () => ({ Component: (await subDistrict()).SubDistrictPage }),
+                    },
+                    {
+                      path: 'inbox',
+                      handle: { title: 'Inbox', permission: INBOX_PERMISSION },
+                      lazy: async () => ({ Component: (await pages()).Inbox }),
                     },
                     staffSecurityRoute(),
                     {

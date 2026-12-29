@@ -65,9 +65,9 @@ export interface OpenDeps {
 
 /**
  * Notify's resolver, from identity's facade (D-482, D-488): an account's address for an email, and
- * which sessions are live for a person's push (SR-074). The implementation of notify's interface is
- * joined here, so notify never calls identity itself and the calls have no cycle
- * (docs/ARCHITECTURE.md §2.4 rule 9).
+ * which sessions are live for a person's push (SR-074), and who answers for a place (D-549). The
+ * implementation of notify's interface is joined here, so notify never calls identity itself and the
+ * calls have no cycle (docs/ARCHITECTURE.md §2.4 rule 9).
  */
 export function identityRecipients(facades: FacadeResolver): RecipientResolver {
   const call = () => ({ actor: undefined, requestId: `notify-${randomUUID()}` });
@@ -77,6 +77,7 @@ export function identityRecipients(facades: FacadeResolver): RecipientResolver {
     },
     liveSessions: (sessionIds) =>
       facades(identityFacade).liveSessions({ sessionIds: [...sessionIds] }, call()),
+    areaStaff: (places) => facades(identityFacade).areaStaff({ places: [...places] }, call()),
   };
 }
 

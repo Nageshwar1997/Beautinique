@@ -6,6 +6,7 @@ import { areaOpenedEmailTemplate, areaOpenedParamsSchema } from './area-opened.t
 import { istTimeOf } from './code.ts';
 import { html } from './html.ts';
 import { securityEmailTemplate, securityParamsSchema } from './security.ts';
+import { staffShortEmailTemplate, staffShortParamsSchema } from './staff-short.ts';
 import { APP_NAMES, defineTemplate, layout } from './template.ts';
 
 export interface AlertEmailParams {
@@ -47,9 +48,10 @@ export const alertEmailTemplate = defineTemplate<AlertEmailParams>({
 });
 
 /**
- * The queued emails' templates (D-482): the grave alert, the account's security email (D-489) and a
- * waited area that is open (D-541); the orders' with their subtask. Each has its age limit: a grave
- * alert 3 days, a security email 7, an open area 14.
+ * The queued emails' templates (D-482): the grave alert, the account's security email (D-489), a
+ * waited area that is open (D-541) and places short of staff (D-549); the orders' with their subtask.
+ * Each has its age limit: a grave alert 3 days, a security email 7, an open area 14, a place short of
+ * staff 7.
  */
 export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map<
   string,
@@ -74,5 +76,9 @@ export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map<
   [
     areaOpenedEmailTemplate.id,
     { template: areaOpenedEmailTemplate, params: areaOpenedParamsSchema, maxAgeDays: 14 },
+  ],
+  [
+    staffShortEmailTemplate.id,
+    { template: staffShortEmailTemplate, params: staffShortParamsSchema, maxAgeDays: 7 },
   ],
 ]);

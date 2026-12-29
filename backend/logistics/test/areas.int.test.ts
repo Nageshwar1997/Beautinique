@@ -64,6 +64,9 @@ const FULL_HUB = [
   { role: 'deliveryPartner', email: 'owner+dp2@example.com' },
 ];
 
+/** Whole after the test that asks for a third Delivery Partner, too. */
+const BIGGER_HUB = [...FULL_HUB, { role: 'deliveryPartner', email: 'owner+dp3@example.com' }];
+
 const FULL_WAREHOUSE = [
   { role: 'warehouseManager', email: 'owner+wm@example.com' },
   { role: 'receiving', email: 'owner+wm@example.com' },
@@ -96,6 +99,15 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
     });
   };
 
+  /** Archives the hub that Haveli has now, asked of a place; an id nobody has when it has none. */
+  const archiveHub = async (subDistrictCode = '4185') => {
+    const hub = await db.collection('hubs').findOne({ subDistrictCode: 4185, archived: false });
+    return call('logistics.hub.archive', {
+      params: { subDistrictCode },
+      body: { id: hub?._id.toHexString() ?? 'f'.repeat(24) },
+      actor: ADMIN,
+    });
+  };
   const events = async (type: string) =>
     (await db.collection('outbox').find({ type }).sort({ _id: 1 }).toArray()).map(
       (record) => JSON.parse(String(record['payload'])) as Record<string, unknown>,
@@ -422,7 +434,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
       ['logistics.district.get', undefined],
       ['logistics.district.switch', { on: true, reason }],
       ['logistics.warehouse.save', hubBody(FULL_WAREHOUSE)],
-      ['logistics.warehouse.archive', undefined],
+      ['logistics.warehouse.archive', { id: 'a'.repeat(24) }],
     ] as const) {
       const answer = await call(route, { params, body, actor: SUPER_ADMIN });
       expect(answer, route).toMatchObject({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
@@ -449,13 +461,12 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
         actor: OLD_ADMIN,
       }),
     ).toMatchObject({ status: 409, body: { error: { code: 'LOGISTICS_PLACE_RETIRED' } } });
-    expect(
-      await call('logistics.hub.archive', { params: { subDistrictCode: '4185' }, actor: ADMIN }),
-    ).toMatchObject({ status: 409, body: { error: { code: 'LOGISTICS_AREA_SWITCH_ON' } } });
-    expect(
-      (await call('logistics.hub.archive', { params: { subDistrictCode: '4186' }, actor: ADMIN }))
-        .status,
-    ).toBe(404);
+    expect(await archiveHub()).toMatchObject({
+      status: 409,
+      body: { error: { code: 'LOGISTICS_AREA_SWITCH_ON' } },
+    });
+    // A place with no hub, and the hub of another place asked of it.
+    expect((await archiveHub('4186')).status).toBe(404);
     // Turning on what is on writes nothing.
     const before = await db.collection('outbox').countDocuments();
     expect(
@@ -592,10 +603,8 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
       body: { on: false, reason },
       actor: ADMIN,
     });
-    const archive = () =>
-      call('logistics.hub.archive', { params: { subDistrictCode: '4185' }, actor: ADMIN });
     // The hub still has work to finish while its sub-district is closing.
-    expect(await archive()).toMatchObject({
+    expect(await archiveHub()).toMatchObject({
       status: 409,
       body: {
         error: {
@@ -606,13 +615,43 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
     });
     clock.advance(CLOSING_MS);
     await tick();
-    expect((await archive()).status).toBe(204);
+    expect((await archiveHub()).status).toBe(204);
     expect(
       await call('logistics.sub_district.get', {
         params: { subDistrictCode: '4185' },
         actor: ADMIN,
       }),
     ).toMatchObject({ body: { subDistrict: { hub: false, gaps: ['noHub'] }, hub: null } });
+  });
+
+  it('an archive of a hub that is archived already is not there, though the next one is on', async () => {
+    const save = () =>
+      call('logistics.hub.save', {
+        params: { subDistrictCode: '4185' },
+        body: hubBody(BIGGER_HUB),
+        actor: ADMIN,
+      });
+    const turn = (on: boolean) =>
+      call('logistics.sub_district.switch', {
+        params: { subDistrictCode: '4185' },
+        body: { on, reason },
+        actor: ADMIN,
+      });
+    const { id } = (await save()).body as { id: string };
+    expect((await archiveHub()).status).toBe(204);
+    await save();
+    expect((await turn(true)).status).toBe(200);
+    expect(
+      await call('logistics.hub.archive', {
+        params: { subDistrictCode: '4185' },
+        body: { id },
+        actor: ADMIN,
+      }),
+    ).toMatchObject({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
+    await turn(false);
+    clock.advance(CLOSING_MS);
+    await tick();
+    expect((await archiveHub()).status).toBe(204);
   });
 
   it('a switch going on and its hub archived at the same moment never leave it on without a hub', async () => {
@@ -622,7 +661,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
         (
           await call('logistics.hub.save', {
             params: { subDistrictCode: '4185' },
-            body: hubBody(FULL_HUB),
+            body: hubBody(BIGGER_HUB),
             actor: ADMIN,
           })
         ).status,
@@ -633,7 +672,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
           body: { on: true, reason },
           actor: ADMIN,
         }),
-        call('logistics.hub.archive', { params: { subDistrictCode: '4185' }, actor: ADMIN }),
+        archiveHub(),
       ]);
       const open = await hubs.findOne({ subDistrictCode: 4185, archived: false });
       if (turned.status === 200) {
@@ -647,10 +686,13 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
         });
         clock.advance(CLOSING_MS);
         await tick();
-        await call('logistics.hub.archive', { params: { subDistrictCode: '4185' }, actor: ADMIN });
+        await archiveHub();
       } else {
-        // The archive went first: the switch found no hub.
+        // The archive went first: the switch found no hub, and was refused for nothing else.
         expect([turned.status, archived.status]).toEqual([409, 204]);
+        expect(turned.body).toMatchObject({
+          error: { message: 'This sub-district cannot be turned on yet. It has no hub yet.' },
+        });
         expect(open).toBeNull();
       }
     }

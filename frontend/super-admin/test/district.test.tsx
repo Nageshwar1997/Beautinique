@@ -324,6 +324,53 @@ describe('the warehouse card (D-537 rule 2)', () => {
     await expectDialogHeld({ user: app.user, name, send: 'Save', held, error: asleep });
   });
 
+  it('D-548: is archived once the district is off, after a yes, and can be set up anew', async () => {
+    const app = openSuperAdmin({ replies: { warehouseArchive: () => Promise.resolve(undefined) } });
+    await app.user.click((await card()).getByRole('button', { name: 'Archive' }));
+    const dialog = within(
+      await screen.findByRole('alertdialog', { name: 'Archive Pune warehouse?' }),
+    );
+    expect(dialog.getByText(/Pune can have a new warehouse after it\.$/)).toBeInTheDocument();
+    expect(app.fake.inputs('warehouseArchive')).toEqual([]);
+    // The page is read again behind it: the warehouse goes at once, however long that takes.
+    app.fake.reply('areaDistrict', () => new Promise(() => undefined));
+    await app.user.click(dialog.getByRole('button', { name: 'Archive' }));
+    expect(await screen.findAllByText('Warehouse archived')).not.toHaveLength(0);
+    expect(app.fake.inputs('warehouseArchive')).toEqual([
+      { params: { districtCode: '490' }, body: { id: warehouse().id } },
+    ]);
+    const its = await card();
+    expect(its.getByText('No main warehouse yet')).toBeInTheDocument();
+    expect(its.queryByText('Pune warehouse')).toBeNull();
+    await waitFor(() => {
+      expect(document.activeElement).toHaveTextContent('No main warehouse yet');
+    });
+    expect(its.getByRole('button', { name: 'Set up the warehouse' })).toBeInTheDocument();
+  });
+
+  it('D-548: says why it was not archived, and is not offered while the district is on or closing', async () => {
+    const why = "Turn the district's switch off before its warehouse is archived.";
+    const app = openSuperAdmin({
+      replies: { warehouseArchive: fails(apiError(409, 'LOGISTICS_AREA_SWITCH_ON', why)) },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Archive' }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    app.fake.reply('areaDistrict', () =>
+      Promise.resolve(pageOf({ district: district({ switch: ON }) })),
+    );
+    await app.user.click(dialog.getByRole('button', { name: 'Archive' }));
+    expect(await screen.findAllByText(why)).not.toHaveLength(0);
+    const its = await card();
+    expect(await its.findByRole('button', { name: 'Turn off' })).toBeInTheDocument();
+    expect(its.queryByRole('button', { name: 'Archive' })).toBeNull();
+    app.fake.reply('areaDistrict', () =>
+      Promise.resolve(pageOf({ district: district({ switch: CLOSING }) })),
+    );
+    await app.readAgain('areaDistrict');
+    expect(await its.findByRole('button', { name: 'Keep it open' })).toBeInTheDocument();
+    expect(its.queryByRole('button', { name: 'Archive' })).toBeNull();
+  });
+
   it('only shows the warehouse to a role that can neither switch nor edit it', async () => {
     openSuperAdmin({
       permissions: PERMISSIONS.filter(
@@ -346,6 +393,7 @@ describe('the warehouse card (D-537 rule 2)', () => {
     const its = await card();
     expect(its.getByText('Not in the last location import')).toBeInTheDocument();
     expect(its.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(its.queryByRole('button', { name: 'Archive' })).toBeNull();
   });
 });
 

@@ -7,6 +7,7 @@ import {
 } from '@beautinique/frontend-app-shell';
 import { staffAuthRoutes, staffSecurityRoute } from '@beautinique/frontend-auth-ui';
 import { Spinner, ToastRegion, type ToastQueue } from '@beautinique/frontend-components';
+import { INBOX_PERMISSION } from '@beautinique/frontend-inbox';
 import type { Clock } from '@beautinique/shared-clock';
 import { identityPermissions, logisticsPermissions } from '@beautinique/shared-contracts';
 import { Outlet, type RouteObject } from 'react-router';
@@ -108,6 +109,11 @@ export function superAdminRoutes({
                       path: 'staff',
                       handle: { title: 'Staff', permission: identityPermissions.staffRead.name },
                       lazy: async () => ({ Component: (await staff()).Staff }),
+                    },
+                    {
+                      path: 'inbox',
+                      handle: { title: 'Inbox', permission: INBOX_PERMISSION },
+                      lazy: async () => ({ Component: (await pages()).Inbox }),
                     },
                     staffSecurityRoute(),
                     {

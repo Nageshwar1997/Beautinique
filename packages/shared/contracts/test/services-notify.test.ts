@@ -367,6 +367,7 @@ describe("notify's routes (D-483)", () => {
       createdAt: '2026-12-03T00:00:00.000Z',
       read: false,
       alert: null,
+      place: null,
     };
     expect(messages(inboxPageSchema, { items: [item], next: null })).toBeUndefined();
     expect(inboxPageSchema.safeParse({ items: Array(51).fill(item), next: null }).success).toBe(
@@ -391,6 +392,7 @@ describe("notify's routes (D-483)", () => {
       createdAt: '2026-12-03T00:00:00.000Z',
       read: true,
       alert,
+      place: null,
     };
     for (const severity of [1, 2, 3])
       expect(messages(inboxItemSchema, { ...item, alert: { ...alert, severity } })).toBeUndefined();
@@ -409,5 +411,39 @@ describe("notify's routes (D-483)", () => {
     expect(messages(inboxItemSchema, { ...item, alert: { ...alert, resolvedAt: 'x' } })).toEqual([
       'resolvedAt is an ISO date and time in UTC.',
     ]);
+  });
+
+  it('D-549: an item about a place has the place whose page has it, and when it was put right', () => {
+    const item = {
+      id: 'a'.repeat(24),
+      title: 'Haveli hub is short of staff',
+      body: 'Delivery Partner 1/2.',
+      createdAt: '2026-12-28T06:00:00.000Z',
+      read: false,
+      alert: null,
+      place: { level: 'subDistrict', code: 4185, resolvedAt: null },
+    };
+    expect(messages(inboxItemSchema, item)).toBeUndefined();
+    // As the server of the release before it sends one.
+    const older = Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'place'));
+    expect(messages(inboxItemSchema, older)).toBeUndefined();
+    expect(
+      messages(inboxItemSchema, {
+        ...item,
+        place: { level: 'district', code: 490, resolvedAt: item.createdAt },
+      }),
+    ).toBeUndefined();
+    expect(
+      messages(inboxItemSchema, { ...item, place: { ...item.place, resolvedAt: 'x' } }),
+    ).toEqual(['resolvedAt is an ISO date and time in UTC.']);
+    for (const place of [
+      { ...item.place, level: 'hub' },
+      { ...item.place, code: 0 },
+      { ...item.place, siteId: 'a'.repeat(24) },
+    ]) {
+      expect(inboxItemSchema.safeParse({ ...item, place }).success, JSON.stringify(place)).toBe(
+        false,
+      );
+    }
   });
 });

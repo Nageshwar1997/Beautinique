@@ -177,14 +177,16 @@ describe.skipIf(!runs)(
         },
       });
       await call('logistics.hub.save', { ...haveli, body: site('590001') }, 422);
-      for (const place of [haveli, mulshi]) {
-        await call('logistics.hub.save', { ...place, body: site('411001') });
-      }
-      await call('logistics.hub.archive', mulshi, 204);
-      for (const place of [pune, satara]) {
-        await call('logistics.warehouse.save', { ...place, body: site('411001') });
-      }
-      await call('logistics.warehouse.archive', satara, 204);
+      const saveAt = async (route: string, place: object) => {
+        const { id } = await call(route, { ...place, body: site('411001') });
+        return { id };
+      };
+      await saveAt('logistics.hub.save', haveli);
+      const hub4186 = await saveAt('logistics.hub.save', mulshi);
+      await call('logistics.hub.archive', { ...mulshi, body: hub4186 }, 204);
+      await saveAt('logistics.warehouse.save', pune);
+      const warehouse491 = await saveAt('logistics.warehouse.save', satara);
+      await call('logistics.warehouse.archive', { ...satara, body: warehouse491 }, 204);
       // The import asks for a look at each pincode of two sub-districts, and a switch waits for it.
       for (const pincode of ['411001', '412108']) {
         await call('logistics.pincode.look', of(pincode, { stateCode: 27 }), 204);

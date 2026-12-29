@@ -58,6 +58,7 @@ const pages = [
 ## API
 
 - `AREA_ROUTES`, `HUB_ROUTES`: the routes the pages call, to spread into the app's client; `AreasClient` is a client with them.
+- `ArchiveSite` (`what`, `site`, `place`, `route`, `archive`, `readAgain`, `onArchived`, `focusAfter`): the "Archive" button of a hub or a main warehouse, with its question first. `archive` is given the id of the one the person was asked about, so another that took its place meanwhile stays. The hub's card has it already; an app's own card of a warehouse gives it the warehouse, or `null` while its district is on or closing.
 - `DeliveryTab` (`client`): the delivery settings of India, a state, a district or a sub-district, for the app that changes them. Its client has `DELIVERY_ROUTES` (`DeliveryClient`), and it needs no `AreasProvider`; the place stays in the address (`?state=27&district=490`). `useDeliveryRefresh(client)` is for the page's "Refresh".
 - `DeliveryCard` (`page`, `route`, `index`): the same settings read only, each with the area it comes from. `SubDistrictPage` has it already; for a page of a district, spread `DISTRICT_DELIVERY_ROUTES` into the client.
 - `AreasProvider` (`client`), `useAreasClient`, `useAreaRefresh`: the client, and reading again all the pages show after a change. `refresh(waitFor)` waits only for the routes it names: a form puts its own answer in the page and closes on it, and a pincode's dialog waits for its own list, so that the focus finds the new one.
@@ -66,7 +67,7 @@ const pages = [
 - `SubDistrictPage` (`districtHref?`): for the route `/sub-districts/:code`. With `districtHref` the page leads up to its district; without it "Change" goes back to the choice.
 - `PlacePage`, `PlaceHeader`, `PlaceLoading`: the frame of a place's page, for an app's own (Super Admin's district).
 - `SwitchDialog`, `Readiness`, `SwitchBadge`, `LiveBadge`, `gapLines`, `lastChange`, `ofWords`, `toLookWords`: a switch with its reason and fresh code, and what a place lacks, in words.
-- `formatCount`: a count the `en-IN` way, "1,23,456".
+- `formatCount`: a count the `en-IN` way, "1,23,456". `times` is how often, in words: "Once", "3 times".
 - `ClosingNote` (`closing`, `open`, `canKeep`): a place that is closing: since when, what is open there and when it goes off. `canKeep` is whether the person may turn its switch: only then it says "Keep it open". `openWords` says the open orders and returns.
 - `switchAct`, `SWITCH_WORDS`, `switchTitle`, `switchedWords`: what the switch does next (`on`, `off` or `keep`), and its words on the button, the dialog and the toast.
 - `useSubmitChange`: runs a form's change (`form`, `route`, `onSending`, `work`): a failure goes to the form and its fields, a code not given leaves the form as it was, and with no answer (`NO_WORD_KINDS` of the client) all that the page shows is read again, for the change may have been made.

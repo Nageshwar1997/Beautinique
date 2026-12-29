@@ -25,11 +25,20 @@ test('on a phone a Super Admin invites an Admin of their own district (D-547)', 
     [/^District/, 'Nashik'],
     [/^Sub-district/, 'Niphad'],
   ] as const) {
-    // As a person does: into the box, and then the keys. A list that opens while the page still
-    // scrolls to its box closes again.
-    await form.getByRole('combobox', { name: box }).click();
-    await page.keyboard.type(option.slice(0, 3));
-    await page.getByRole('option', { name: option }).click();
+    // By the keyboard: a click on a list that still comes in scrolls the page to try again, and a
+    // scroll closes the list. So does the first letter when it brings the box into view: it is typed
+    // again then.
+    const combobox = form.getByRole('combobox', { name: box });
+    await expect(combobox).toBeEnabled();
+    await expect(async () => {
+      await combobox.fill('');
+      await combobox.fill(option.slice(0, 3));
+      await expect(page.getByRole('option', { name: option })).toBeVisible({ timeout: 2000 });
+      await combobox.press('ArrowDown');
+      await expect(combobox).toHaveAttribute('aria-activedescendant', /./, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await combobox.press('Enter');
+    await expect(combobox).toHaveValue(option);
   }
   const send = form.getByRole('button', { name: 'Send the invite' });
   await send.click();
@@ -41,6 +50,43 @@ test('on a phone a Super Admin invites an Admin of their own district (D-547)', 
     'Niphad, Nashik, Maharashtra',
   );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(350);
+});
+
+test('the fields of a place are side by side where there is room, and one under the other on a phone', async ({
+  page,
+}) => {
+  // At rest, so the page's own entrance does not move a field between the two measures.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [width, together] of [
+    [1280, true],
+    [350, false],
+  ] as const) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto('/staff?view=invites');
+    const form = page.getByRole('form', { name: 'Invite someone' });
+    const top = async (name: RegExp) =>
+      (await form.getByRole('combobox', { name }).boundingBox())?.y ?? Number.NaN;
+    await expect
+      .poll(async () => (await top(/^District/)) === (await top(/^Sub-district/)))
+      .toBe(together);
+  }
+});
+
+test('in a dialog the fields of a place are one under the other, on a wide screen too', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/staff');
+  await page.getByRole('button', { name: /^Give a place to Asha/ }).click();
+  const dialog = page.getByRole('dialog');
+  const box = (name: RegExp) => dialog.getByRole('combobox', { name }).boundingBox();
+  await expect
+    .poll(async () => {
+      const [district, sub] = [await box(/^District/), await box(/^Sub-district/)];
+      return district !== null && sub !== null && sub.y >= district.y + district.height;
+    })
+    .toBe(true);
 });
 
 test('a place taken away leaves the focus on the page (DS-8.4)', async ({ page }) => {

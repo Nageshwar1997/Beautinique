@@ -325,7 +325,7 @@ export async function setUpStaff(
     method: 'POST',
     path: SETUP_AUTHENTICATOR_PATH,
     kind: 'signIn',
-    body: { token },
+    body: { token, app: MEASURE_APP },
   });
   const { secret } = JSON.parse(started.text ?? '{}') as { secret: string };
   const codes = authenticator(secret);

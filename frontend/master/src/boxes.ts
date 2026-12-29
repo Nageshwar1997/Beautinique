@@ -1,14 +1,10 @@
 import type { PermissionName } from '@beautinique/frontend-authz';
-import type { BadgeTone } from '@beautinique/frontend-components';
+import { INBOX_PATH, type BoxRoutes } from '@beautinique/frontend-inbox';
 import { notifyPermissions, type AlertBox } from '@beautinique/shared-contracts';
 
 import type { MasterClient } from './client.ts';
 
 // The owner's two boxes of alerts (D-483, D-508): their names, who reads them and their routes.
-
-export type InboxPage = Awaited<ReturnType<MasterClient['opsInbox']>>;
-export type InboxItem = InboxPage['items'][number];
-export type Severity = NonNullable<InboxItem['alert']>['severity'];
 
 export interface Box {
   id: AlertBox;
@@ -26,20 +22,13 @@ export const BOXES: readonly Box[] = Object.freeze([
 export const INBOX_PERMISSION = notifyPermissions.opsInboxRead.name;
 
 /** A page of the box, its unread count and one item read. */
-export function boxRoutes(client: MasterClient, box: AlertBox) {
+export function boxRoutes(client: MasterClient, box: AlertBox): BoxRoutes {
   return box === 'ops'
     ? { list: client.opsInbox, unread: client.opsUnread, read: client.opsRead }
     : { list: client.securityInbox, unread: client.securityUnread, read: client.securityRead };
 }
 
-/** The colour goes with the words, never alone (DS-7.3). */
-export const SEVERITY_TONES: Readonly<Record<Severity, BadgeTone>> = Object.freeze({
-  1: 'error',
-  2: 'warning',
-  3: 'info',
-});
-
 /** The Inbox at a box and a filter, as its address says them (DS-5.6). */
 export function inboxHref(box: AlertBox, open: boolean): string {
-  return `/inbox?box=${box}${open ? '&state=open' : ''}`;
+  return `${INBOX_PATH}?box=${box}${open ? '&state=open' : ''}`;
 }

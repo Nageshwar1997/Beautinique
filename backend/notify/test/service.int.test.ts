@@ -14,7 +14,7 @@ import {
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock, istDay } from '@beautinique/shared-clock';
-import { waitlistOpenedEvent } from '@beautinique/shared-contracts';
+import { staffShortChangedEvent, waitlistOpenedEvent } from '@beautinique/shared-contracts';
 import { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import type { Db, Document, MongoClient } from 'mongodb';
@@ -89,6 +89,15 @@ const recipients: RecipientResolver = {
       ? Promise.reject(new Error('identity does not answer'))
       : Promise.resolve(ADDRESSES[accountId]),
   liveSessions: (sessionIds) => Promise.resolve(sessionIds),
+  // Pune has a Super Admin, and no other place has anyone.
+  areaStaff: (places) =>
+    Promise.resolve(
+      places.map(({ districtCode }) => ({
+        admins: [],
+        superAdmins: districtCode === 490 ? [ACCOUNT_ID] : [],
+        stateAdmins: [],
+      })),
+    ),
 };
 
 describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 07, D-482)', () => {
@@ -919,6 +928,110 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect(fake.sent.map((email) => [email.to, email.subject])).toEqual([
       ['ravi.kumar@example.com', 'We now deliver to 411001'],
     ]);
+  });
+
+  test('D-549: a place short of staff is told once by its event, by email too, and the owner of one with nobody', async () => {
+    const { service, db, fake, records } = await open();
+    const outbox = createOutbox({
+      service: 'logistics',
+      subscriptions: { 'logistics.staffShort.changed': ['notify'] },
+      clock,
+    });
+    const start = clock.now();
+    /** One event of a site through notify's inbox, twice, as an outbox may give it. */
+    const happens = async (
+      id: string,
+      version: number,
+      district: { code: number; name: string },
+      short: { role: 'returnsQc'; has: number; asked: number }[],
+    ) => {
+      await db.collection(OUTBOX_COLLECTION).deleteMany({});
+      await withTransaction(
+        admin,
+        (session) =>
+          outbox.append(db, session, staffShortChangedEvent, {
+            aggregate: { type: 'warehouse', id, version },
+            actor: { type: 'system', id: 'logistics' },
+            correlationId: 'timer-1',
+            causationId: 'timer-1',
+            data: {
+              site: 'warehouse',
+              name: district.name,
+              stateCode: 27,
+              districtCode: district.code,
+              subDistrictCode: null,
+              short,
+            },
+          }),
+        { clock },
+      );
+      const event = await db.collection<OutboxRecord>(OUTBOX_COLLECTION).findOne({});
+      const request = {
+        subscriber: 'notify',
+        payload: event?.payload ?? '',
+        attempt: 1,
+        maxAttempts: 5,
+      };
+      expect(await service.inboxes?.[0]?.receive(request)).toBe('delivered');
+      expect(await service.inboxes?.[0]?.receive({ ...request, attempt: 2 })).toBe('delivered');
+      await service.tellStaffShort(id);
+    };
+    const inbox = db.collection<InboxItem>(INBOX);
+    const short = [{ role: 'returnsQc' as const, has: 0, asked: 1 }];
+    try {
+      await happens('1'.repeat(24), 1, { code: 490, name: 'Pune warehouse' }, short);
+      await happens('2'.repeat(24), 1, { code: 491, name: 'Satara warehouse' }, short);
+      const own = await inbox.find({ box: 'account' }).toArray();
+      expect(own).toMatchObject([
+        {
+          accountId: ACCOUNT_ID,
+          app: 'super-admin',
+          template: 'staffShort@1',
+          params: { site: 'warehouse', name: 'Pune warehouse', returnsQc: '0/1' },
+          place: { level: 'district', code: 490, emailDue: true },
+        },
+      ]);
+      const opsItem = () => inbox.findOne({ 'alert.kind': 'logistics.staffShort.noOne' });
+      expect(await opsItem()).toMatchObject({
+        box: 'ops',
+        params: { site: 'warehouse', state: 27, district: 491 },
+        alert: { severity: 3, service: 'logistics', push: 'none' },
+      });
+
+      clock.advance(5 * 60_000);
+      await service.emailStaffShort(ACCOUNT_ID);
+      await service.emailStaffShort(ACCOUNT_ID);
+      const [email, ...more] = await records();
+      expect(more).toEqual([]);
+      await service.runEmailJob(email?._id.toHexString() ?? '');
+      const sent = () => fake.sent.map((one) => [one.to, one.fromName, one.subject]);
+      const told = [
+        ['ravi.kumar@example.com', 'Beautinique Super Admin', 'Pune warehouse is short of staff'],
+      ];
+      expect(sent()).toEqual(told);
+
+      // One that waits while its place is put right is over, and takes no place of the day.
+      await happens('3'.repeat(24), 1, { code: 490, name: 'Baner warehouse' }, short);
+      clock.advance(5 * 60_000);
+      await service.emailStaffShort(ACCOUNT_ID);
+      await happens('3'.repeat(24), 2, { code: 490, name: 'Baner warehouse' }, []);
+      const waiting = (await records()).find((record) => record.status === 'pending');
+      await service.runEmailJob(waiting?._id.toHexString() ?? '');
+      expect(sent()).toEqual(told);
+      expect((await records()).find(({ _id }) => _id.equals(waiting?._id))).toMatchObject({
+        status: 'failed',
+        failure: 'over',
+      });
+
+      await happens('1'.repeat(24), 2, { code: 490, name: 'Pune warehouse' }, []);
+      await happens('2'.repeat(24), 2, { code: 491, name: 'Satara warehouse' }, []);
+      expect((await inbox.findOne({ 'place.siteId': '1'.repeat(24) }))?.place?.resolvedAt).toEqual(
+        clock.now(),
+      );
+      expect((await opsItem())?.alert?.resolvedAt).toEqual(clock.now());
+    } finally {
+      clock.set(start);
+    }
   });
 
   test('D-541 rule 3: an email of the day only waits for the morning, and one asked twice is one', async () => {

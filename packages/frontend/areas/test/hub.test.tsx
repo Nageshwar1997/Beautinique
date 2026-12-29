@@ -725,6 +725,155 @@ describe('the hub card (D-534 rule 2)', () => {
     expect(sheet.getByText('The pincode of this hub is in another state.')).toBeInTheDocument();
   });
 
+  describe('archived for good (D-548)', () => {
+    const gone = () => Promise.resolve(pageOf(area({ hub: false, gaps: ['noHub'] }), null));
+    const ask = async (app: ReturnType<typeof openAreas>) => {
+      await app.user.click((await card()).getByRole('button', { name: 'Archive' }));
+      return within(await screen.findByRole('alertdialog', { name: 'Archive Haveli hub?' }));
+    };
+
+    it('asks first, then takes it off the page, which can have a new one', async () => {
+      const app = openAreas({ replies: { hubArchive: () => Promise.resolve(undefined) } });
+      let dialog = await ask(app);
+      expect(
+        dialog.getByText('It closes for good: it cannot be opened again.'),
+      ).toBeInTheDocument();
+      expect(
+        dialog.getByText(
+          'Its record is not deleted, since an old order may name it. Haveli can have a new hub after it.',
+        ),
+      ).toBeInTheDocument();
+      await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+      expect(app.fake.inputs('hubArchive')).toEqual([]);
+      dialog = await ask(app);
+      // The page is read again behind it: the hub goes at once, however long that takes.
+      app.fake.reply('area', () => new Promise(() => undefined));
+      await app.user.click(dialog.getByRole('button', { name: 'Archive' }));
+      expect(await screen.findAllByText('Hub archived')).not.toHaveLength(0);
+      expect(app.fake.inputs('hubArchive')).toEqual([
+        { params: { subDistrictCode: '4185' }, body: { id: hub().id } },
+      ]);
+      const its = await card();
+      expect(its.getByText('No hub yet')).toBeInTheDocument();
+      expect(its.queryByText('Haveli hub')).toBeNull();
+      expect(its.queryByRole('button', { name: 'Archive' })).toBeNull();
+      // Its button went with it: the focus stands on what the sub-district lacks now (DS-8.4).
+      await waitFor(() => {
+        expect(document.activeElement).toHaveTextContent('No hub yet');
+      });
+      expect(its.getByRole('button', { name: 'Set up the hub' })).toBeInTheDocument();
+      expect(app.fake.inputs('area')).toHaveLength(2);
+    });
+
+    it('is offered only while the switch is off, to whoever keeps the hub', async () => {
+      const shown = async (options: Parameters<typeof openAreas>[0]) => {
+        const app = openAreas(options);
+        const its = await card();
+        const button = its.queryByRole('button', { name: 'Archive' });
+        app.unmount();
+        return button !== null;
+      };
+      const withArea = (overrides: Parameters<typeof area>[0]) => ({
+        replies: { area: () => Promise.resolve(pageOf(area(overrides))) },
+      });
+      expect(await shown({})).toBe(true);
+      expect(await shown(withArea({ switch: on }))).toBe(false);
+      expect(await shown(withArea({ switch: closing }))).toBe(false);
+      expect(await shown(withArea({ gaps: ['retired'] }))).toBe(false);
+      expect(await shown({ replies: { area: gone } })).toBe(false);
+      expect(await shown({ app: 'super-admin' })).toBe(false);
+      const permissions = ADMIN_PERMISSIONS.filter(
+        (name) => name !== logisticsPermissions.hubManage.name,
+      );
+      expect(await shown({ permissions })).toBe(false);
+    });
+
+    it('refused, says why, and shows the sub-district as it is now', async () => {
+      const why = "Turn the sub-district's switch off before its hub is archived.";
+      const app = openAreas({
+        replies: { hubArchive: fails(apiError(409, 'LOGISTICS_AREA_SWITCH_ON', why)) },
+      });
+      const dialog = await ask(app);
+      app.fake.reply('area', () => Promise.resolve(pageOf(area({ switch: on, live: true }))));
+      await app.user.click(dialog.getByRole('button', { name: 'Archive' }));
+      expect(await screen.findAllByText('Not archived')).not.toHaveLength(0);
+      expect(screen.getAllByText(why)).not.toHaveLength(0);
+      const its = await card();
+      expect(await its.findByRole('button', { name: 'Turn off' })).toBeInTheDocument();
+      expect(its.getByText('Haveli hub')).toBeInTheDocument();
+      expect(its.queryByRole('button', { name: 'Archive' })).toBeNull();
+    });
+
+    it('refused, the focus stays on the page once its button goes, however late that is', async () => {
+      const app = openAreas({
+        replies: { hubArchive: fails(apiError(409, 'LOGISTICS_AREA_SWITCH_ON', 'It is on.')) },
+      });
+      const dialog = await ask(app);
+      let answer: (page: unknown) => void = () => undefined;
+      app.fake.reply(
+        'area',
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      await app.user.click(dialog.getByRole('button', { name: 'Archive' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      });
+      await waitFor(async () => {
+        expect((await card()).getByRole('button', { name: 'Archive' })).toHaveFocus();
+      });
+      await act(async () => {
+        answer(pageOf(area({ switch: on, live: true })));
+        await Promise.resolve();
+      });
+      await waitFor(async () => {
+        expect((await card()).queryByRole('button', { name: 'Archive' })).toBeNull();
+      });
+      await waitFor(() => {
+        expect(document.activeElement).toHaveTextContent(
+          /^Orders come in from the pincodes it serves\.$/,
+        );
+      });
+    });
+
+    it('archived by somebody else first, it says so and shows what is there now', async () => {
+      const app = openAreas({
+        replies: { hubArchive: fails(apiError(404, 'NOT_FOUND', 'There is no such hub.')) },
+      });
+      const dialog = await ask(app);
+      const theirs = hub({ id: 'c'.repeat(24), name: 'Haveli hub two' });
+      app.fake.reply('area', () => Promise.resolve(pageOf(area(), theirs)));
+      await app.user.click(dialog.getByRole('button', { name: 'Archive' }));
+      expect(await screen.findAllByText('It was archived already')).not.toHaveLength(0);
+      expect(screen.queryByText('Hub archived')).toBeNull();
+      expect(await (await card()).findByText('Haveli hub two')).toBeInTheDocument();
+    });
+
+    it('with no word of the server, what is there now says how it went', async () => {
+      const said = async (now: FakeReply) => {
+        const app = openAreas({ replies: { hubArchive: fails(lost) } });
+        const dialog = await ask(app);
+        app.fake.reply('area', now);
+        await app.user.click(dialog.getByRole('button', { name: 'Archive' }));
+        await waitFor(() => {
+          expect(screen.queryByRole('alertdialog')).toBeNull();
+        });
+        const [title] = await screen.findAllByText(/^(Hub archived|Not archived|Not known .*)$/);
+        app.unmount();
+        return title?.textContent;
+      };
+      expect(await said(gone)).toBe('Hub archived');
+      // Another person set a new one up right after it.
+      expect(await said(() => Promise.resolve(pageOf(area(), hub({ id: 'c'.repeat(24) }))))).toBe(
+        'Hub archived',
+      );
+      expect(await said(() => Promise.resolve(pageOf()))).toBe('Not archived');
+      expect(await said(fails(asleep))).toBe('Not known whether it was archived');
+    });
+  });
+
   it("a Super Admin's app reads the hub and switches it, and never edits it (D-537 rule 3)", async () => {
     openAreas({ app: 'super-admin' });
     const its = await card();
