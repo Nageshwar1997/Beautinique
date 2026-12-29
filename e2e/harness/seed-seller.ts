@@ -1,7 +1,7 @@
-// The start of a seller's sign-up in the TEST identity database (D-551): their email on the allowlist,
-// and nothing left of an earlier run's account or codes with it. Seller's flows run alone in CI, with
-// no Master to put the email there.
-import { MongoClient } from 'mongodb';
+// What the TEST identity database needs of sellers (D-551): the start of a sign-up, with the email on
+// the allowlist and nothing left of an earlier run's account or codes with it (Seller's flows run alone
+// in CI, with no Master to put the email there); and a seller for Master's list.
+import { MongoClient, ObjectId } from 'mongodb';
 
 import { testDatabaseOf } from './setup.ts';
 
@@ -20,6 +20,32 @@ export async function allowSignUpOf(email: string): Promise<void> {
     await db
       .collection('allowlist')
       .updateOne({ emailNorm: email }, { $setOnInsert: entry }, { upsert: true });
+  } finally {
+    await client.close();
+  }
+}
+
+/** A seller for Master's list of them, with a name and an email long enough to break a narrow page. */
+export async function haveLongNamedSeller(): Promise<void> {
+  const { uri, dbName } = testDatabaseOf('identity', 'IDENTITY');
+  const client = new MongoClient(uri);
+  try {
+    const emailNorm = `${'very-long-shop-name-'.repeat(2)}owner@example.com`;
+    await client
+      .db(dbName)
+      .collection('accounts')
+      .updateOne(
+        { emailNorm, family: 'seller' },
+        {
+          $setOnInsert: {
+            personId: new ObjectId(),
+            name: 'Venkatanarasimharajuvaripeta Subrahmanyam',
+            status: 'active',
+            createdAt: new Date(),
+          },
+        },
+        { upsert: true },
+      );
   } finally {
     await client.close();
   }

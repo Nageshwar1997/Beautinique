@@ -11,6 +11,7 @@ import { devices, expect, test, type TestInfo } from '@playwright/test';
 
 import { checkPages, clientErrorsOf, expectNoFraming } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
+import { haveLongNamedSeller } from '../harness/seed-seller.ts';
 import { GATEWAY_ORIGIN } from '../harness/setup.ts';
 import {
   accountOf,
@@ -449,6 +450,7 @@ const SIGNED_IN_PAGES: Readonly<Record<string, Readonly<Record<string, string>>>
     '/staff': 'Staff',
     '/staff?view=invites': 'Staff',
     '/staff?view=roles': 'Staff',
+    '/staff?view=sellers': 'Staff',
     '/settings': 'Settings',
     '/account/security': 'Security',
   },
@@ -463,5 +465,6 @@ test("signed in, the first page, Help and the app's own pages pass axe, reflow, 
 }, info) => {
   const pages = SIGNED_IN_PAGES[info.project.name];
   expect(pages, info.project.name).toBeDefined();
+  if (info.project.name === 'master') await haveLongNamedSeller();
   expect(await checkPages(page, pages ?? {})).toEqual([]);
 });

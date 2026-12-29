@@ -81,7 +81,7 @@ describe("the Sellers tab of Master's Staff page (D-551 rule 5)", () => {
 
   it('a list that did not load says so', async () => {
     openSellers({ sellers: fails(lost) });
-    expect(await screen.findByText(/The sellers did not load|The sellers/)).toBeInTheDocument();
+    expect(await screen.findByText('The sellers did not load')).toBeInTheDocument();
   });
 
   it('a reset warns first, then shows the token for the Seller app', async () => {
