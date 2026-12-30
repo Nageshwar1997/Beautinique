@@ -18,7 +18,7 @@ import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-rout
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, DATA_NOTICE_PATH, HOST } from '../src/app.ts';
-import { SELLER_ROUTES, createSellerClient } from '../src/client.ts';
+import { ONBOARDING_ROUTES, SELLER_ROUTES, createSellerClient } from '../src/client.ts';
 import { DataNotice, SECTIONS } from '../src/data-notice.tsx';
 import { Home, HomeView, NAV, SellerHelp, SessionLayout } from '../src/pages.tsx';
 import { SELLER_PITCH } from '../src/pitch.tsx';
@@ -73,8 +73,12 @@ describe('Seller (17-app-seller ST-1, D-551)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['seller', 'Seller', 'beautinique-seller.vercel.app']);
   });
 
-  it("calls the sign-in, session and sign-up routes and logs' client errors, all open to Seller", () => {
-    expect(SELLER_ROUTES).toEqual({ ...DASHBOARD_APP_ROUTES, ...SIGN_UP_ROUTES });
+  it("calls the sign-in, session, sign-up and application routes and logs' client errors, all open to Seller", () => {
+    expect(SELLER_ROUTES).toEqual({
+      ...DASHBOARD_APP_ROUTES,
+      ...SIGN_UP_ROUTES,
+      ...ONBOARDING_ROUTES,
+    });
     for (const route of Object.values(SELLER_ROUTES)) {
       expect(route.apps, route.id).toContain('seller');
     }
@@ -152,6 +156,12 @@ describe('Seller (17-app-seller ST-1, D-551)', () => {
       page.index ? '/' : (page.path ?? '').replace(/^(?!\/)/, '/');
     expect(pages.map((page) => [pathOf(page), titleOf(page)])).toEqual([
       ['/', 'Home'],
+      ['/application/business', 'Business'],
+      ['/application/brand', 'Brand'],
+      ['/application/gst', 'GST'],
+      ['/application/contacts', 'Contacts for customers'],
+      ['/application/agreement', 'Agreement'],
+      ['/application/review', 'Your application'],
       [AUTH_PATHS.security, 'Security'],
       ['/help', 'Help'],
       ['/credits', 'Credits'],
@@ -194,7 +204,7 @@ describe('The Data notice of the sellers (D-255, D-551 rule 4, CL-089)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Data notice' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(`Version ${DATA_NOTICE_VERSIONS.seller}, 29 Dec 2026`),
+      screen.getByText(`Version ${DATA_NOTICE_VERSIONS.seller}, 30 Dec 2026`),
     ).toBeInTheDocument();
     expect(screen.getByText('DUMMY')).toBeInTheDocument();
     expect(screen.getByText('No licensed lawyer has checked this text yet.')).toBeInTheDocument();
@@ -207,7 +217,8 @@ describe('The Data notice of the sellers (D-255, D-551 rule 4, CL-089)', () => {
   it('has every part of docs/COMPLIANCE.md §14.2, each with a link to it at the top', async () => {
     renderAt(<DataNotice />);
     const contents = await screen.findByRole('navigation', { name: 'In this notice' });
-    expect(SECTIONS).toHaveLength(16);
+    // Its 16 parts, and the business's own (D-552 rule 7).
+    expect(SECTIONS).toHaveLength(17);
     const links = within(contents).getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual(SECTIONS.map(({ title }) => title));
     SECTIONS.forEach(({ title }, index) => {

@@ -168,6 +168,15 @@ export const SELLER_DOCUMENT_TYPES = [
   'png',
   'webp',
 ] as const satisfies readonly MediaFileType[];
+export type SellerDocumentType = (typeof SELLER_DOCUMENT_TYPES)[number];
+
+const MB = 1024 * 1024;
+/**
+ * The largest file of each type (D-552 rule 8), so a form can say no before anything is sent. Media
+ * has the last word with its own limits (SR-061); a test of media keeps the two the same.
+ */
+export const SELLER_DOCUMENT_MAX_BYTES: Readonly<Record<SellerDocumentType, number>> =
+  Object.freeze({ pdf: 10 * MB, jpeg: 5 * MB, png: 5 * MB, webp: 5 * MB });
 
 const time = (key: string) => iso.datetime(`${key} is an ISO date and time in UTC.`);
 const objectId = (key: string) => string(`${key} is text.`).regex(OBJECT_ID, `${key} is an id.`);
@@ -558,7 +567,8 @@ export const catalogRoutes = Object.freeze({
       'Checks an uploaded document and adds it, in place of the one before it; not `added` yet means that it is asked again in a moment.',
     apps: ['seller'],
     permission: applicationManage,
-    rateLimit: 'upload',
+    // Not `upload`: that counts files a day (SR-008), and one file may be asked about many times.
+    rateLimit: 'write',
     params: { documentId },
     response: strictObject({ added: boolean(), application: sellerApplicationSchema }),
     errors: {

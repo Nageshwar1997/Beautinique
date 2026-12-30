@@ -2,15 +2,19 @@
 // The app's own `vercel.json` goes through Vercel's routing library (`vercelRoutes`), and each
 // request gets what those routes say: `/api` to the gateway with the app's secret header, the
 // security headers, the build's files, the app's page. Only Render's address becomes the laptop's
-// gateway, in the proxy and in the CSP's `connect-src`.
+// gateway, in the proxy and in the CSP's `connect-src`, and B2's bucket the local one.
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer, request, type IncomingHttpHeaders } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 
-import { EDGE_SECRET_ENV, VERCEL_FILE } from '../../scripts/foundation/src/vercel-config.ts';
+import {
+  EDGE_SECRET_ENV,
+  LIVE_STORAGE_URL,
+  VERCEL_FILE,
+} from '../../scripts/foundation/src/vercel-config.ts';
 import { resolveRoute, vercelRoutes } from '../../scripts/foundation/src/vercel-routes.ts';
 import { LIVE_GATEWAY_ORIGIN } from '../../packages/frontend/app-shell/src/hosting.ts';
-import { APP_PORTS, GATEWAY_ORIGIN, ROOT, buildOf, edgeSecretOf } from './setup.ts';
+import { APP_PORTS, GATEWAY_ORIGIN, ROOT, STORAGE_URL, buildOf, edgeSecretOf } from './setup.ts';
 
 const app = process.argv[2] ?? '';
 const port = APP_PORTS[app];
@@ -25,7 +29,8 @@ const routes = vercelRoutes(
   >,
 );
 const env = { [EDGE_SECRET_ENV]: edgeSecretOf(app) };
-const local = (text: string) => text.replaceAll(LIVE_GATEWAY_ORIGIN, GATEWAY_ORIGIN);
+const local = (text: string) =>
+  text.replaceAll(LIVE_GATEWAY_ORIGIN, GATEWAY_ORIGIN).replaceAll(LIVE_STORAGE_URL, STORAGE_URL);
 
 const TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',

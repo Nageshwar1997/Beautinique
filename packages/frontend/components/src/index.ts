@@ -134,3 +134,11 @@ export {
   type MultipleHierarchySelectProps,
   type SingleHierarchySelectProps,
 } from './hierarchy-select.tsx';
+export {
+  FileUpload,
+  formatFileSize,
+  type FileUploadItem,
+  type FileUploadProps,
+  type FileUploadState,
+  type FileUploadType,
+} from './file-upload.tsx';

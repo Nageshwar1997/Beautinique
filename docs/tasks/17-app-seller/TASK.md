@@ -1,6 +1,6 @@
 # TASK 17: Seller app (sellers ki team aur Unibelle)
 
-> **Status:** v1.0.4 (2026-12-30). Halat: implementation; charan 4 ka kram aur ST-1 ka roop tay (D-551); ST-1 ka code PR #260 se merge (`49425541`), roop §3 ke neeche; Vercel project aur live jaanch baaki (OT-48); ST-2 ka roop tay (D-552): backend `11` ST-1 ke PR me, screens uske baad wale PR me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 0 / 25 points.
+> **Status:** v1.0.5 (2026-12-30). Halat: implementation; charan 4 ka kram aur ST-1 ka roop tay (D-551); ST-1 ka code PR #260 se merge (`49425541`), roop §3 ke neeche; Vercel project aur live jaanch baaki (OT-48); ST-2 ka backend `11` ST-1 ke PR #261 se merge, screens branch `feat/seller-onboarding-app` pe (roop §3 ke neeche); merge ke baad "Ho gaya". Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 0 / 25 points.
 
 ## 1. Lakshya
 
@@ -30,11 +30,23 @@ Seller ki team ka app: onboarding aur dastavez, apna staff, listings aur daam, m
 **Code ka roop (ST-1, D-551):** `frontend/seller` (`@beautinique/app-seller`, private); laptop pe `npm run dev -w @beautinique/app-seller` (`127.0.0.1:3002`, `/api` laptop ke gateway pe). Shuruaat, sign-in ke raaste, session ka layout, Security, Help, Credits aur Not found saajhe hisson se ([03-frontend-kit](../03-frontend-kit/TASK.md) §3.9); sign-up `@beautinique/frontend-auth-ui/sign-up` se. App ka apna:
 
 - `/sign-up` (`sign-up.tsx`) aur `/data-notice` (`data-notice.tsx`): dono session ke bahar, apne-apne chunk me.
-- **Data notice:** seller ke liye 16 hisse (kya data, kyun, kab tak, kaun dekhta hai, haq, shikayat), DUMMY badge, tareekh, aur version contracts ke `DATA_NOTICE_VERSIONS.seller` se (v1.0.0). Upar likha hai ki kisi licensed lawyer ne ise abhi nahi dekha. Text badle to version bhi usi PR me.
+- **Data notice:** seller ke liye 17 hisse (kya data, business aur uske dastavez, kyun, kab tak, kaun dekhta hai, haq, shikayat), DUMMY badge, tareekh, aur version contracts ke `DATA_NOTICE_VERSIONS.seller` se (v1.0.1). Upar likha hai ki kisi licensed lawyer ne ise abhi nahi dekha. Text badle to version bhi usi PR me.
 - `pages.tsx`: nav (Home, Security), Home ("Welcome", email, "Your session" card: aakhri seema aur 7 din wali baat) aur Help (Home, Security, "Your data").
 - `pitch.tsx` (sign-in ka panel), `client.ts` (routes ki list me `SIGN_UP_ROUTES` bhi), install ke icons aur manifest ("BQ Seller"), `vercel.json` template se.
 
-Pehli load JS 329.9 kB (350 tak, D-506; `shared-contracts` ke `unbundle` ke baad, D-552). Tests: app ke 12 (Vitest), auth-ui me sign-up ke, identity me [08-identity](../08-identity/TASK.md) §3.20 ke, aur E2E `fl-15-sign-up.spec.ts` aur FL-3 ka project `seller`.
+Tests: auth-ui me sign-up ke, identity me [08-identity](../08-identity/TASK.md) §3.20 ke, aur E2E `fl-15-sign-up.spec.ts` aur FL-3 ka project `seller`.
+
+**Code ka roop (ST-2, D-552):** sab `src/onboarding/` me; routes `/application/{business,brand,gst,contacts,agreement,review}`, har page apne chunk me, Home pe `home.tsx`.
+
+- **Home (`home.tsx`, `notice.tsx`):** notice (ek khaali tick) jab tak maana nahi; phir halat ke hisaab se ek card: draft ki checklist, "Seller Ops" ke paas ("Take it back"), wapas aayi (sirf galat hisse, wajah, note, tareekh) ya manzoor. Notice maana par "start" na hua ho to "Start" ka alag button. Notice ka text `BusinessNotice` hai, wahi Data notice ke page pe bhi. Server ka version app se alag ho to tick nahi, "Load the app again".
+- **Hissa ka page (`section-page.tsx`):** application na ho ya notice na maana ho to Home pe. Bheji ya manzoor application pe form ki jagah sirf padhne ka hissa (`details.tsx`).
+- **Form (`section-form.tsx`):** har form ki jaanch contract ka apna schema hi karta hai (`partSchema`), app sirf shabd deta hai, isliye jo server mana karega wo form bhi mana karta hai. Save us version ke saath jispe form khula tha (`useOpened`); peeche reh gaya tab server ke shabd aur "Load the new values" dekhta hai. Save ke baad page khula rehta hai.
+- **Page chhodna (`hold.tsx`):** ek page pe ek hi sawal: file ja rahi ho, ya form me bina Save ka badlav.
+- **Dastavez (`documents.tsx`):** `documentUpload`, phir `sendFile` (file seedhe storage pe), phir `documentAdd`; tasveer taiyar hone tak wahi call dobara. "Try again" usi kadam se jahan ruka tha: gayi hui file dobara nahi jaati, par address ka samay nikal jaaye to shuru se. 503 pe ulti ginti; uploads band hon to button band aur wajah (DS-6.7). Dekhna `documentLink` ki 5 minute wali link se: tasveer naye tab me, PDF download.
+- **GST (`gst.tsx`):** sirf chalu warehouse wale states; jiska GSTIN pehle se hai par warehouse band ho gaya wo bhi dikhta hai, hatane ke liye. Tick hatake Save se us state ka certificate delete, isliye pehle chetavni.
+- **CSP:** sirf Seller ki `connect-src` me B2 ka bucket ([27-operations](../27-operations/TASK.md)).
+
+Pehli load JS 343.2 kB (350 tak, D-506). Tests: app ke 73 (Vitest: pages ke raaste, forms contract jitne sakht, dastavez ke har kadam ki galti), aur E2E `fl-15-onboarding.spec.ts` (asli upload Garage pe, reload, do tab, bhejna, wapas lena, bina warehouse, storage band, galat file, har page pe axe). Wapas aayi aur manzoor halat test database me likhi jaati hai (`e2e/harness/seed-applications.ts`), kyunki manzoori ki screen ST-4 (`18`) ke saath aayegi.
 
 ## 4. Niyam
 
@@ -84,4 +96,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 17 ka pehla spec aur 9 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.2 | 2026-12-29 | §3 niyam 1: ST-1 ka roop (D-551), aur uske code ka roop. |
-| v1.0.3 se v1.0.4 | 2026-12-30 | ST-1 ka code PR #260 se merge. ST-2 ke sawal (G82) aur unka faisla (D-552): §3 niyam 2. |
+| v1.0.3 se v1.0.5 | 2026-12-30 | ST-1 ka code PR #260 se merge. ST-2 ke sawal (G82) aur unka faisla (D-552): §3 niyam 2; uska code ka roop §3 ke neeche. |

@@ -4,8 +4,10 @@ import {
   ErrorSummary,
   Form,
   FormError,
+  LoadNewValues,
   SubmitButton,
   TextFormField,
+  useOpened,
   useZodForm,
 } from '@beautinique/frontend-forms';
 import { CloseIcon, PlusIcon } from '@beautinique/frontend-icons';
@@ -23,7 +25,6 @@ import { useEffect, useRef } from 'react';
 import { useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form';
 import { array, record, strictObject, string, type output } from 'zod';
 
-import { LoadNewValues, useOpened } from './opened.tsx';
 import { useSubmitChange, type FailedRoute, type StaffShort } from './parts.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 

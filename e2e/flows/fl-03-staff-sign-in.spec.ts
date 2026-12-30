@@ -12,7 +12,7 @@ import { devices, expect, test, type TestInfo } from '@playwright/test';
 import { checkPages, clientErrorsOf, expectNoFraming } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { haveLongNamedSeller } from '../harness/seed-seller.ts';
-import { GATEWAY_ORIGIN } from '../harness/setup.ts';
+import { GATEWAY_ORIGIN, STORAGE_URL } from '../harness/setup.ts';
 import {
   accountOf,
   APP_NAMES,
@@ -387,7 +387,8 @@ test("Vercel's headers on every answer, security.txt, no frame, and no /api with
   expect(answer.status()).toBe(200);
   const headers = answer.headers();
   expect(headers['content-security-policy']).toContain(
-    `connect-src 'self' ${GATEWAY_ORIGIN}/wake;`,
+    // Seller's pages upload documents too, to that one bucket (SR-005).
+    `connect-src 'self' ${GATEWAY_ORIGIN}/wake${info.project.name === 'seller' ? ` ${STORAGE_URL}` : ''};`,
   );
   expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(headers['x-frame-options']).toBe('DENY');

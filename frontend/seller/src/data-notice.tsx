@@ -6,6 +6,7 @@ import { DATA_NOTICE_VERSIONS } from '@beautinique/shared-contracts';
 import { useId, type ReactNode } from 'react';
 
 import { APP } from './app.ts';
+import { BusinessNotice } from './onboarding/notice.tsx';
 
 // The sellers' Data notice (D-255, D-551 rule 4, docs/COMPLIANCE.md §14.2, CL-089): apart from every
 // other text, what is kept and why, item by item, before the person agrees. A change of its text is a
@@ -13,7 +14,7 @@ import { APP } from './app.ts';
 // version it was given to.
 
 /** The day of the version. */
-export const NOTICE_DATE = new Date('2026-12-29T06:30:00.000Z');
+export const NOTICE_DATE = new Date('2026-12-30T06:30:00.000Z');
 
 /** The days a closed account's data stays locked away for the law (D-250). */
 const HOLD_DAYS = 180;
@@ -86,12 +87,25 @@ export const SECTIONS: readonly Section[] = [
     ),
   },
   {
+    title: 'Your business and its documents',
+    body: (
+      <>
+        <Text>
+          Only once you apply to sell. The app shows you this part again before it takes anything,
+          and asks for your consent to it with a tick of its own.
+        </Text>
+        <BusinessNotice />
+      </>
+    ),
+  },
+  {
     title: 'On what ground',
     body: (
       <Text>
-        Your consent, which you give with the tick on the sign-up form. Where a law itself asks us
-        to keep or to hand over something, that law is the ground (section 7 of the Digital Personal
-        Data Protection Act, 2023).
+        Your consent, which you give with the tick on the sign-up form, and for your business with
+        the tick before your application. Where a law itself asks us to keep or to hand over
+        something, that law is the ground (section 7 of the Digital Personal Data Protection Act,
+        2023).
       </Text>
     ),
   },
@@ -128,9 +142,9 @@ export const SECTIONS: readonly Section[] = [
     body: (
       <Text>
         On servers in Singapore. Our encrypted backups are on a computer of our own, and our emails
-        go out through a company whose servers are in the European Union. When this app starts to
-        take files, photos of your products will be with a provider in the United States, and
-        private documents with one in the European Union (the Netherlands).
+        go out through a company whose servers are in the European Union. The documents of your
+        business are with a provider in the European Union (the Netherlands). When you add products,
+        their photos will be with one in the United States.
       </Text>
     ),
   },
@@ -238,7 +252,7 @@ export const SECTIONS: readonly Section[] = [
     body: (
       <Text>
         This is version {DATA_NOTICE_VERSIONS[APP]}. A new version has a new number and date here.
-        Before we use your data for something new, such as the documents of your business, we ask
+        Before we use your data for something new, such as the account your money goes to, we ask
         you again.
       </Text>
     ),

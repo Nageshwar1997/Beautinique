@@ -61,4 +61,16 @@ export const ICON_LIST: readonly IconEntry[] = [
   { name: 'cart', source: 'solar:cart-large-2-linear' },
   { name: 'delivery', source: 'solar:delivery-linear' },
   { name: 'wallet', source: 'solar:wallet-linear' },
+  // A file that a person adds: the upload field (DS-6.2).
+  { name: 'upload', source: 'solar:upload-minimalistic-linear' },
+  { name: 'document', source: 'solar:document-text-linear' },
+  { name: 'image', source: 'solar:gallery-linear' },
+  { name: 'delete', source: 'solar:trash-bin-minimalistic-linear' },
+  // The parts of a seller's application (D-552).
+  { name: 'business', source: 'solar:buildings-2-linear' },
+  { name: 'brand', source: 'solar:tag-linear' },
+  { name: 'tax', source: 'solar:bill-list-linear' },
+  { name: 'phone', source: 'solar:phone-linear' },
+  { name: 'agreement', source: 'solar:pen-new-square-linear' },
+  { name: 'waiting', source: 'solar:clock-circle-linear' },
 ];

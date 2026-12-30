@@ -16,6 +16,7 @@ import {
   APP_HOSTING,
   EDGE_SECRET_ENV,
   EDGE_SECRET_HEADER,
+  LIVE_STORAGE_URL,
   VERCEL_FILE,
   REACT_ARIA_STYLES,
   WAKE_URL,
@@ -87,6 +88,21 @@ describe('the Vercel template (SR-002, SR-005, D-505)', () => {
     ]);
     expect(WAKE_URL).toBe('https://bq-live.onrender.com/wake');
     expect(csp).not.toMatch(/\*|unsafe/);
+  });
+
+  test('SR-005: Seller alone may send files to the bucket of the private files, and nothing else of its host', () => {
+    const connectOf = (app: string) =>
+      Object.values(vercelConfig(app, NPM).routes)
+        .flatMap((route) => ('headers' in route ? [route.headers['Content-Security-Policy']] : []))
+        .find((csp) => csp !== undefined)
+        ?.split('; ')
+        .find((directive) => directive.startsWith('connect-src'));
+    // A path with a slash at its end is that folder; without a path it would be all of B2.
+    expect(LIVE_STORAGE_URL).toMatch(/^https:\/\/s3\.[a-z0-9-]+\.backblazeb2\.com\/[a-z0-9-]+\/$/);
+    expect(connectOf('seller')).toBe(`connect-src 'self' ${WAKE_URL} ${LIVE_STORAGE_URL}`);
+    for (const app of Object.keys(APP_HOSTING).filter((name) => name !== 'seller')) {
+      expect(connectOf(app), app).toBe(`connect-src 'self' ${WAKE_URL}`);
+    }
   });
 
   test('react-aria still writes the two styles the CSP allows by their hash', () => {

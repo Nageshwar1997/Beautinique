@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.36 (2026-12-28). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.37 (2026-12-30). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -236,7 +236,7 @@
 ### 1.17 OPERATIONS (deploy, jagana aur backup, D-450)
 
 1. **AC-OPERATIONS-1** (OPERATIONS §3 niyam 4): **Given** naya deploy, **When** purane instance ko SIGTERM mile, **Then** chalte requests misaal 25 second me poore, koi job do baar nahi chalta, aur leases chhoot jaati hain.
-2. **AC-OPERATIONS-2** (SR-002, SR-005, SR-089): **Given** saare apps ka Vercel template, **When** koi app build ho, **Then** `/api/*` ka rewrite secret header ke saath, aur CSP ke `connect-src` me Render ka sirf exact `/wake` URL; template ke bahar kisi app ka apna rewrite nahi.
+2. **AC-OPERATIONS-2** (SR-002, SR-005, SR-089): **Given** saare apps ka Vercel template, **When** koi app build ho, **Then** `/api/*` ka rewrite secret header ke saath, aur CSP ke `connect-src` me Render ka sirf exact `/wake` URL, aur sirf Seller me private files ke bucket ka path (D-552); template ke bahar kisi app ka apna rewrite nahi.
 3. **AC-OPERATIONS-3** (OPERATIONS §5 niyam 5 aur 6): **Given** jagane ke jobs, **When** GitHub ka late run IST ki khidki ke bahar chale, **Then** server nahi jagata; cron-job.org ke dono jobs (minute 16 aur 19, D-523 niyam 6) config me.
 4. **AC-OPERATIONS-4** (D-013; OPERATIONS §6 niyam 4 aur 5): **Given** backup command, **When** chale, **Then** har cluster ki file encrypted, manifest me ginti aur hash, file git se bahar wale folder me, aur keys backup me nahi.
 5. **AC-OPERATIONS-5** (OPERATIONS §6 niyam 8): **Given** backup, **When** laptop pe restore ho, **Then** ginti aur hash milein, audit chain verify ho aur smoke pass ho; mel na ho to restore ruk jaaye.
@@ -388,3 +388,4 @@ Kul 238 criteria (R1).
 | v1.0.34            | 2026-12-26 | AC-IDENTITY-10: invite doosre role ki app me nahi. AC-MASTER-6: kaun kise appoint kare (D-545).                                                              |
 | v1.0.35 | 2026-12-27 | AC-MASTER-6: mana permission API se seedhe bhi mana, aur sub-role ka badlav turant (D-546). |
 | v1.0.36 | 2026-12-28 | AC-IDENTITY-10: bhejne wale ka haq ja chuka ho to invite nahi chalta (D-547). |
+| v1.0.37 | 2026-12-30 | AC-OPERATIONS-2: Seller ke `connect-src` me private files ke bucket ka path (D-552). |

@@ -39,6 +39,13 @@ export {
 } from './server-clock.ts';
 export type { Sleep } from './sleep.ts';
 export { DEFAULT_TIMEOUT_MS } from './timeouts.ts';
+export {
+  sendFile,
+  UPLOAD_FAILED,
+  UPLOAD_TIMEOUT_MS,
+  type SendFileOptions,
+  type SignedUpload,
+} from './upload.ts';
 export { newIdempotencyKey } from './uuid.ts';
 export { refreshPageFiles } from './page-files.ts';
 export { wakeServer, type WakeAnswer, type WakeOptions } from './wake.ts';

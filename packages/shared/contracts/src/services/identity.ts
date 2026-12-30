@@ -64,7 +64,7 @@ export type PasswordApp = (typeof PASSWORD_APPS)[number];
  * together.
  */
 export const DATA_NOTICE_VERSIONS: Readonly<Record<(typeof SIGN_UP_APPS)[number], string>> =
-  Object.freeze({ seller: 'v1.0.0' });
+  Object.freeze({ seller: 'v1.0.1' });
 
 /**
  * The version of the notice that a seller agrees to before their business's details and documents

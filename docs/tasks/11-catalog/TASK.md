@@ -1,6 +1,6 @@
 # TASK 11: catalog (sellers, products, daam, search aur reviews)
 
-> **Status:** v1.0.4 (2026-12-30). Halat: implementation; ST-1 ka roop tay (D-552), uska code branch `feat/seller-onboarding` pe, roop §3.7 me; merge ke baad "Ho gaya". Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 0 / 29 points.
+> **Status:** v1.0.5 (2026-12-30). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me, live nahi (release teesre PR ke baad). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 4 / 29 points.
 
 ## 1. Lakshya
 
@@ -68,7 +68,7 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 
 1. **Service** (`backend/catalog`, `@beautinique/service-catalog`): apna database (`CATALOG_MONGO_URI`, `CATALOG_RELEASE_MONGO_URI`, `CATALOG_MONGO_DB`), boot pe apna schema release, outbox aur dispatcher (audit ko `catalog.audit.recorded`), ticker aur Ops ka facade; Atlas client ka pool 3. Gateway ke bundle me aakhri (identity, logistics aur media ke baad, kyunki inhe bulati hai), split me port 8007. Backup, restore ka smoke aur 512 MB ka naap ise registry aur `render.yaml` se jaante hain.
 2. **Seedhi calls:** identity ka `sellerConsents` (agreement ka abhi ka version, kya maana gaya, notice maana ya nahi), logistics ka `states` (kis state me chalu warehouse hai) aur media (upload, pushti, jodna, link, mitne ki tareekh). Koi band ho to 503; catalog kuch adhoora nahi likhti.
-3. **Application (`src/applications.ts`):** ek account ki ek (`accountId` unique), notice maanne ke baad hi shuru. Halatein `draft`, `submitted`, `approved`, `rejected`. Har hissa (`business`, `brand`, `gst`, `contacts`) apne `version` ke saath: purane form ka Save 409 `CATALOG_FORM_CHANGED`; wahi value dobara (jawab kho gaya ho) kuch nahi badalta, siwaye us hisse ke jise reject ne naam se bataya (tab "sahi hai" ka matlab nishaan hatna). Poori application ka apna `version` bhi: "Send" aur faisla usi pe, jo padha gaya.
+3. **Application (`src/applications.ts`):** ek account ki ek (`accountId` unique), notice maanne ke baad hi shuru. Halatein `draft`, `submitted`, `approved`, `rejected`. Har hissa (`business`, `brand`, `gst`, `contacts`) apne `version` ke saath: purane form ka Save 409 `CONFLICT`; wahi value dobara (jawab kho gaya ho) kuch nahi badalta, siwaye us hisse ke jise reject ne naam se bataya (tab "sahi hai" ka matlab nishaan hatna). Poori application ka apna `version` bhi: "Send" aur faisla usi pe, jo padha gaya.
 4. **Checklist (`sectionStates`):** har hissa `toDo`, `done` ya `fix`. Business: form aur PAN ki copy; Brand: form aur kam se kam ek saboot; GST: har chune state ka GSTIN aur certificate; Contacts: form; Agreement: abhi ka version maana hua. Naya version aaye to agreement phir `toDo`.
 5. **Form ki jaanch (`src/checks.ts`):** state logistics ki list se; GSTIN sirf chalu warehouse wale state ka, us state ke GST code se shuru (LGD aur GST code teen states me alag: `src/gst-states.ts`). `GSTIN_CHECK = 'dummy'` (`src/settings.ts`, sirf release se badalta hai): saajhe `dummyGstinSchema` se, aur MSME aur EPR number bhi sirf `DUMMY` se shuru (CL-024). "Related party" na ho to platform ka hissa 0.
 6. **Dastavez (`src/documents.ts`):** media ke teen private maqsad (contracts ke `catalogMediaPurposes`); catalog me sirf `assetId` (SR-062). Raasta: `upload` (signed `PUT`), browser file seedha bhejta hai, phir `add`: media jaanch chuka ho to file judti hai, warna jawab `added: false` aur app dobara poochhta hai. PAN aur har state ke certificate pe nayi file purani ki jagah; brand ke saboot 3 tak. Hatayi, badli ya kaam na aayi file turant media ko mitane ke liye; media us waqt na le to roz ka job leta hai. Signed par kabhi na judi file ka record 2 din baad jaata hai.
@@ -139,7 +139,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 | #     | Subtask                                                                        | Charan | Size   | Halat |
 | ----- | ------------------------------------------------------------------------------ | ------ | ------ | ----- |
-| ST-1  | Service ka dhaancha aur sellers: ek brand ek seller, GSTIN, block, manzoori    | 4      | L (4)  | Baaki |
+| ST-1  | Service ka dhaancha aur sellers: ek brand ek seller, GSTIN, block, manzoori    | 4      | L (4)  | Ho gaya |
 | ST-2  | Seller ki appeal aur Unibelle ke niyam                                         | 4      | S (1)  | Baaki |
 | ST-3  | Categories, attributes, variants, shades, HSN aur skin ke fields               | 5      | M (2)  | Baaki |
 | ST-4  | Products aur listing versions, jokhim wale fields ki jaanch, submit ki sharten | 5      | L (4)  | Baaki |
@@ -160,4 +160,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0  | 2026-11-22 | Module 11 ka pehla spec aur 11 subtasks (D-446); code abhi nahi.                                                |
 | v1.0.1  | 2026-12-10 | Home ka carousel (D-496): §3.2 niyam 7, §5 me `home_slides`, §6 me routes, naya ST-12 (charan 5, M); 29 points. |
 | v1.0.2  | 2026-12-23 | §3.2 niyam 1: categories teen level ki, ek line ke parichay ke saath, Customer ke menu ke liye (D-542).         |
-| v1.0.3 se v1.0.4 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. |
+| v1.0.3 se v1.0.5 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. ST-1 ho gaya: PR #261 merge. §3.7: purane form ka code `CONFLICT`. `documentAdd` ki rate class `write` (`17` ST-2 ke PR me). |

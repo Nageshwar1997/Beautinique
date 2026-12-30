@@ -27,7 +27,7 @@ import {
   smokeLineText,
 } from '../src/live-smoke.ts';
 import { readBlueprint } from '../src/memory-measure.ts';
-import { securityHeaders } from '../src/vercel-config.ts';
+import { APP_HOSTING, LIVE_STORAGE_URL, WAKE_URL, securityHeaders } from '../src/vercel-config.ts';
 
 // The smoke never calls live in a test: a fake gateway and a fake app on the laptop answer as
 // live does (docs/OPERATIONS.md §3 rule 9, D-524), and each fault turns one answer wrong.
@@ -125,10 +125,15 @@ function fakeGateway(faults: ReadonlySet<Fault>, appOrigin: string) {
 }
 
 /** The app as Vercel answers: the template's headers, its files, and `/api` through the gateway's checks. */
-function fakeApp(faults: ReadonlySet<Fault>, family: LiveApp['family'], origin: () => string) {
+function fakeApp(
+  faults: ReadonlySet<Fault>,
+  family: LiveApp['family'],
+  connect: readonly string[] | undefined,
+  origin: () => string,
+) {
   return (request: IncomingMessage, response: ServerResponse) => {
     const path = request.url ?? '/';
-    const headers: Record<string, string> = { ...securityHeaders(family) };
+    const headers: Record<string, string> = { ...securityHeaders(family, WAKE_URL, connect) };
     if (faults.has('noFrameOptions')) delete headers['X-Frame-Options'];
     if (faults.has('otherCsp')) headers['Content-Security-Policy'] = "default-src 'self'";
     if (faults.has('noRobotsTag')) delete headers['X-Robots-Tag'];
@@ -189,12 +194,17 @@ function fakeApp(faults: ReadonlySet<Fault>, family: LiveApp['family'], origin: 
   };
 }
 
-async function smoke(faults: Fault[] = [], family: LiveApp['family'] = 'staff') {
+async function smoke(
+  faults: Fault[] = [],
+  family: LiveApp['family'] = 'staff',
+  app = 'master',
+  connect = APP_HOSTING[app]?.connect,
+) {
   const set = new Set(faults);
   let appOrigin = '';
-  appOrigin = await listen(fakeApp(set, family, () => appOrigin));
+  appOrigin = await listen(fakeApp(set, family, connect, () => appOrigin));
   const gatewayOrigin = await listen(fakeGateway(set, appOrigin));
-  const apps: LiveApp[] = [{ app: 'master', origin: appOrigin, family, version: '1.0.0' }];
+  const apps: LiveApp[] = [{ app, origin: appOrigin, family, version: '1.0.0' }];
   return { ...(await liveSmoke({ gatewayOrigin, apps, now: NOW, timeoutMs: 5_000 })), appOrigin };
 }
 
@@ -232,6 +242,15 @@ describe('live smoke (docs/OPERATIONS.md §3 rule 9, D-524)', () => {
     assert.ok(
       wrong.every((line) => line.includes('X-Robots-Tag missing, not "noindex, nofollow"')),
     );
+  });
+
+  test("SR-005: Seller's CSP has the bucket it uploads to, and without it every page fails", async () => {
+    assert.deepEqual(failed((await smoke([], 'partner', 'seller')).lines), []);
+    const wrong = failed((await smoke([], 'partner', 'seller', [])).lines, 'seller');
+    assert.ok(wrong[0]?.includes(LIVE_STORAGE_URL));
+    // Nobody else's has it.
+    const more = failed((await smoke([], 'staff', 'master', [LIVE_STORAGE_URL])).lines, 'master');
+    assert.ok(more[0]?.startsWith('GET /: 200, HTML, the template headers | Content-Security'));
   });
 
   test("a sleeping server (Render's 503) stops the smoke after the health check, with what to do", async () => {

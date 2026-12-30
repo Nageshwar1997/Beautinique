@@ -1,4 +1,3 @@
-import { ApiError } from '@beautinique/frontend-api-client';
 import { Button } from '@beautinique/frontend-components';
 import { useEffect, useRef, useState } from 'react';
 import type { DefaultValues, FieldValues, Path, UseFormReturn } from 'react-hook-form';
@@ -7,8 +6,8 @@ import type { DefaultValues, FieldValues, Path, UseFormReturn } from 'react-hook
 // body's `seen`), and the service refuses one that is behind (a 409 `CONFLICT`), so what someone
 // else saved is never lost. What was typed stays until its person loads the new values.
 
-export interface OpenedOptions<R, T extends FieldValues> {
-  form: UseFormReturn<T, unknown, T>;
+export interface OpenedOptions<R, T extends FieldValues, O = T> {
+  form: UseFormReturn<T, unknown, O>;
   /** The record as the page has it now: a new one once the page is read again. */
   record: R;
   /** The time of its last change; `null` for one that is not there yet. */
@@ -20,25 +19,31 @@ export interface OpenedOptions<R, T extends FieldValues> {
   readAgain: () => Promise<void>;
 }
 
+/** The server's word that the record was changed since (docs/ARCHITECTURE.md §5 rule 8). */
+const isConflict = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'CONFLICT';
+
 /** Sends the record, with `seen` in its body: the change the form was opened with. */
 type Save<A> = (seen: string | null) => Promise<A>;
 
-export interface Opened {
+export interface Opened<R = unknown> {
   /** Sends the save: a refused one reads the page again, before its error shows. */
   send: <A>(save: Save<A>) => Promise<A>;
+  /** For a form that stays after its save: the next one is of this record, the save's answer. */
+  saved: (record: R) => void;
   /** Puts the new values in the form; undefined while there are none. */
   load: (() => void) | undefined;
 }
 
 /** What a form was opened with, and the way on when someone else changed it since. */
-export function useOpened<R, T extends FieldValues>({
+export function useOpened<R, T extends FieldValues, O = T>({
   form,
   record,
   changeOf,
   valuesOf,
   first,
   readAgain,
-}: OpenedOptions<R, T>): Opened {
+}: OpenedOptions<R, T, O>): Opened<R> {
   // Not the page's record of now: a save after a read behind the form must still be refused.
   const [opened, setOpened] = useState(record);
   const [isRefused, setRefused] = useState(false);
@@ -52,12 +57,16 @@ export function useOpened<R, T extends FieldValues>({
       try {
         return await save(changeOf(opened));
       } catch (error) {
-        if (error instanceof ApiError && error.code === 'CONFLICT') {
+        if (isConflict(error)) {
           await readAgain();
           setRefused(true);
         }
         throw error;
       }
+    },
+    saved(answer) {
+      setOpened(answer);
+      setRefused(false);
     },
     load:
       isRefused && changeOf(record) !== changeOf(opened)
