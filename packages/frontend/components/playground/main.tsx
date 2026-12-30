@@ -60,6 +60,10 @@ import {
   type HierarchyOption,
   type PickerOption,
   type ToastContent,
+  FileUpload,
+  formatFileSize,
+  type FileUploadItem,
+  type FileUploadType,
 } from '../src/index.ts';
 import './styles.css';
 
@@ -910,6 +914,91 @@ function Feedback() {
   );
 }
 
+const MB = 1024 * 1024;
+const FILE_TYPES: readonly FileUploadType[] = [
+  { id: 'pdf', name: 'PDF', mime: 'application/pdf', extensions: ['.pdf'], maxBytes: 10 * MB },
+  { id: 'jpeg', name: 'JPEG', mime: 'image/jpeg', extensions: ['.jpg', '.jpeg'], maxBytes: 5 * MB },
+  { id: 'png', name: 'PNG', mime: 'image/png', extensions: ['.png'], maxBytes: 5 * MB },
+];
+const PROOFS: readonly FileUploadItem[] = [
+  { id: 'sending', name: 'trademark-certificate.pdf', state: { kind: 'sending', sent: 0.4 } },
+  {
+    id: 'failed',
+    name: 'letter-of-authorisation-signed-by-both.png',
+    isImage: true,
+    state: { kind: 'failed', message: 'The file was not sent. Try again.' },
+  },
+  { id: 'checking', name: 'application.jpg', isImage: true, state: { kind: 'checking' } },
+];
+
+/** One file that is chosen and removed here, and the field in its other states. */
+function Files() {
+  const [files, setFiles] = useState<readonly FileUploadItem[]>([]);
+  return (
+    <PlaygroundSection title="Files">
+      <div className="grid gap-6 md:grid-cols-2">
+        <FileUpload
+          label="PAN card"
+          description="A sample, never a real one."
+          types={FILE_TYPES}
+          files={files}
+          onChoose={(file, type) => {
+            setFiles([
+              {
+                id: file.name,
+                name: file.name,
+                detail: formatFileSize(file.size),
+                isImage: type !== 'pdf',
+                state: { kind: 'added' },
+                actions: (
+                  <Button variant="outline" size="sm">
+                    View
+                  </Button>
+                ),
+              },
+            ]);
+          }}
+          onCancel={() => undefined}
+          onRetry={() => undefined}
+          onRemove={() => {
+            setFiles([]);
+          }}
+        />
+        <FileUpload
+          label="Proof of the brand"
+          types={FILE_TYPES}
+          files={PROOFS}
+          maxFiles={3}
+          onChoose={() => undefined}
+          onCancel={() => undefined}
+          onRetry={() => undefined}
+        />
+        <FileUpload
+          label="GST certificate"
+          types={FILE_TYPES}
+          files={[]}
+          errorMessage="Add the certificate of this state."
+          disabledReason="Uploads are paused right now."
+          onChoose={() => undefined}
+          onCancel={() => undefined}
+          onRetry={() => undefined}
+        />
+        <FileUpload
+          label="Sent with the application"
+          types={FILE_TYPES}
+          files={[
+            { id: 'a', name: 'PDF, 1.2 MB', detail: '30 Dec 2026', state: { kind: 'added' } },
+          ]}
+          isReadOnly
+          onChoose={() => undefined}
+          onCancel={() => undefined}
+          onRetry={() => undefined}
+        />
+      </div>
+    </PlaygroundSection>
+  );
+}
+
 function App() {
   const [family, setFamily] = useState<MotionFamily>('staff');
   return (
@@ -923,6 +1012,7 @@ function App() {
         <Content />
         <Fields />
         <Choices />
+        <Files />
         <Overlays />
         <Feedback />
       </PlaygroundShell>
