@@ -29,6 +29,7 @@ const runs = await integrationRuns('national-roles.int.test.ts', [MONGO_PORT]);
 const EXECUTIVE = 'sellerOpsExecutive';
 const LEAD = 'sellerOpsLead';
 const NO_PLACE = 'This role is for all of India, so it has no place.';
+const WHICH_PLACE = 'Choose the place.';
 
 describe.skipIf(!runs)('the roles for all of India, and the Account Owner’s (D-553)', () => {
   const bench = staffBench('national');
@@ -131,6 +132,7 @@ describe.skipIf(!runs)('the roles for all of India, and the Account Owner’s (D
       expect(JSON.stringify(withPlace.json)).toContain(NO_PLACE);
       const without = await inviteTo('admin');
       expect(refusal(without)).toEqual([400, 'VALIDATION_FAILED', 'placeCode']);
+      expect(JSON.stringify(without.json)).toContain(WHICH_PLACE);
       const lata = await member('lata@example.com', LEAD, [null]);
       const by = await asOwner();
       expect(refusal(await give(by, lata, PUNE))).toEqual([400, 'VALIDATION_FAILED', 'placeCode']);
@@ -190,6 +192,22 @@ describe.skipIf(!runs)('the roles for all of India, and the Account Owner’s (D
       expect((await inviteTo(EXECUTIVE)).status).toBe(201);
       const invites = await call('GET', '/invites', { as: statewide });
       expect(invites.json).toEqual({ invites: [], subRoleInvites: [] });
+    });
+
+    test('the invites that wait are one list, the newest first, whatever their role is of', async () => {
+      const made: unknown[] = [];
+      for (const [email, body] of [
+        ['asha@example.com', { role: EXECUTIVE, placeCode: null }],
+        ['bela@example.com', { role: 'admin', placeCode: HAVELI }],
+        ['chitra@example.com', { role: LEAD, placeCode: null }],
+      ] as const) {
+        await allow(email);
+        const invited = await invite(await asOwner(), { email, ...body });
+        expect(invited.status, email).toBe(201);
+        made.unshift(invited.json['id']);
+      }
+      const listed = await call('GET', '/invites', { as: await asOwner() });
+      expect((listed.json['invites'] as { id: string }[]).map(({ id }) => id)).toEqual(made);
     });
 
     test('one email has one invite, whatever the role is of', async () => {
@@ -274,6 +292,7 @@ describe.skipIf(!runs)('the roles for all of India, and the Account Owner’s (D
       const id = account._id.toHexString();
       const first = news(id, 'approved', SELLER, '018f3b1c-0000-7000-8000-000000000001');
       expect(await events().receive(first)).toBe('delivered');
+      expect(await audited()).toHaveLength(1);
       expect(await events().receive(first)).toBe('delivered');
       // The same said again by another event is no second role.
       const other = news(id, 'approved', SELLER, '018f3b1c-0000-7000-8000-000000000002');
@@ -289,6 +308,8 @@ describe.skipIf(!runs)('the roles for all of India, and the Account Owner’s (D
           validFrom: START.getTime(),
         })),
       );
+      // The store is its owner's alone.
+      expect(await service.grants.ofSeller(owner._id.toHexString())).toEqual([]);
       const [entry, ...rest] = await audited();
       expect(rest).toEqual([]);
       expect(entry).toMatchObject({

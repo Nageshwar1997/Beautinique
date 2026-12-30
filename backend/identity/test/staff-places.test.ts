@@ -40,7 +40,8 @@ describe('the places of the staff (D-545)', () => {
   it('asks for each place once, a question for every 200 of them', async () => {
     const { asked, staffPlaces } = places(haveli({}));
     const codes = Array.from({ length: 2 * PLACES_ASKED + 1 }, (_, index) => index + 1);
-    const placeOf = await staffPlaces.known([...codes, 1, 2].map(subDistrict), CALL);
+    const scopes = [...[...codes, 1, 2].map(subDistrict), { type: 'national' as const }];
+    const placeOf = await staffPlaces.known(scopes, CALL);
     expect(asked).toEqual([codes.slice(0, 200), codes.slice(200, 400), [401]]);
     expect(placeOf(subDistrict(401)).view?.name).toBe('Haveli');
     // All of India is no place, and is in no area: logistics is not asked about it.

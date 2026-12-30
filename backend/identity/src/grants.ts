@@ -221,6 +221,10 @@ export function appointingGrant(reaching: readonly Grant[], role: GivenRole): Gr
 /** The place and those above it, by code: what `authorize` takes. None for all of India. */
 export type AreaOf = Partial<Record<AreaLevel, string>>;
 
+/** Whether the scope is one of the area's places: all of India is none of them. */
+const isIn = (area: AreaOf, scope: { type: string; id?: string }): boolean =>
+  Object.entries(area).some(([level, id]) => level === scope.type && id === scope.id);
+
 /** A role with its place, and who gave or offered it. */
 export interface RoleFrom {
   accountId: string;
@@ -240,9 +244,7 @@ export const givingGrant = (
   held.find(
     ({ role: its, scope }) =>
       rolesGivenBy(its).includes(baseRoleOf(role)) &&
-      (scope.type === 'global' ||
-        (scope.type !== 'national' &&
-          Object.entries(area).some(([level, id]) => level === scope.type && id === scope.id))),
+      (scope.type === 'global' || isIn(area, scope)),
   );
 
 /** The role of a seller, before any approval of the store (D-551 rule 3): their own account and application. */
@@ -523,11 +525,11 @@ export function createGrants(db: Db, clock: Clock): Grants {
       const now = clock.now();
       const store = storeOf(role);
       const scope = scopeOf(role, code);
-      const place = scope.type === 'national' ? {} : { 'scope.id': scope.id };
-      const before = await store.findOne(
-        { accountId, role, 'scope.type': scope.type, ...place },
-        { session },
+      // By the scope's own fields: one for all of India has no id to ask for.
+      const place = Object.fromEntries(
+        Object.entries(scope).map(([field, value]) => [`scope.${field}`, value]),
       );
+      const before = await store.findOne({ accountId, role, ...place }, { session });
       if (before === null) {
         const record: GivenGrantRecord = {
           _id: new ObjectId(),

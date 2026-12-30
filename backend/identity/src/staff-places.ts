@@ -7,6 +7,7 @@ import {
 import type { logisticsFacade } from '@beautinique/service-logistics/facade';
 import {
   AREA_ROLE_LEVELS,
+  AREA_ROLES,
   baseRoleOf,
   isNationalRole,
   type AreaLevel,
@@ -179,9 +180,9 @@ export function createStaffPlaces(logistics: LogisticsClient, logger: IdentityLo
       // The places of each role they give, inside the place that lets them.
       const asked = new Map<AreaRole, AreaScope[]>();
       for (const { role, scope } of grants) {
-        for (const given of rolesGivenBy(role)) {
-          // One for all of India is Master's to give, who sees everyone.
-          if (isNationalRole(given)) continue;
+        const gives = new Set<string>(rolesGivenBy(role));
+        // Those of an area: one for all of India is Master's to give, who sees everyone.
+        for (const given of AREA_ROLES.filter((one) => gives.has(one))) {
           asked.set(given, [...(asked.get(given) ?? []), scope as AreaScope]);
         }
       }

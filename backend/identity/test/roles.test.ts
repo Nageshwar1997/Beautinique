@@ -101,7 +101,9 @@ describe('the roles of an area (D-426, D-545)', () => {
     for (const role of NATIONAL_ROLES) {
       expect(scopeOf(role, null)).toEqual({ type: 'national' });
     }
-    expect(() => scopeOf('admin', null)).toThrow(RangeError);
+    expect(() => scopeOf('admin', null)).toThrow(
+      new RangeError('A role of an area is given in a place.'),
+    );
   });
 
   it('gives no role of an area what is Master’s alone', () => {
