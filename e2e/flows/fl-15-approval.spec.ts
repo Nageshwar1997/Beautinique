@@ -3,7 +3,7 @@
 // an application and sends it back, the seller appeals, and the Lead, who alone answers an appeal,
 // keeps the answer; put right, it is approved. Then the store is there, with the news of each answer
 // in the seller's inbox, and one more state is added to it. Master only reads.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 
 import {
   added,
@@ -33,9 +33,11 @@ import { accountOf, authenticatorOf, openWithStepUp, signIn } from '../harness/s
 
 const { email } = accountOf('seller');
 const SHOP = 'Asha Beauty Private Limited';
+// Two people: emails that only differ after a `+` are one person's, who cannot answer the appeal of
+// their own rejection from the other account (SR-038, D-553 rule 11).
 const EXECUTIVE = {
   name: 'Isha Nair',
-  email: 'e2e+seller-ops@example.org',
+  email: 'seller-ops-executive@example.org',
   password: 'walnut river candle market',
 };
 /** The answers that the seller's inbox has in the end (D-553 rule 8). */
@@ -46,9 +48,12 @@ const NEWS = [
 ];
 const LEAD = {
   name: 'Omkar Joshi',
-  email: 'e2e+seller-ops-lead@example.org',
+  email: 'seller-ops-lead@example.org',
   password: 'granite orchid ferry summit',
 };
+
+// The flow has minutes for its many steps: one that finds nothing ends it at once all the same.
+test.use({ actionTimeout: 30_000 });
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name !== 'seller', 'It is about the application of a seller.');
@@ -122,6 +127,16 @@ async function lookAt(page: Page, part: string, how: string): Promise<void> {
     .click();
 }
 
+/** The bell with that many: news comes a moment after its answer, and the bell reads once a minute. */
+async function expectNews(page: Page, unread: number): Promise<Locator> {
+  const bell = page.getByRole('button', { name: `Inbox, ${String(unread)} unread` });
+  await expect(async () => {
+    await page.reload();
+    await expect(bell).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
+  return bell;
+}
+
 test('AC-ADMIN-2, D-553: sent back, appealed, put right and approved, then one more state', async ({
   page,
   browser,
@@ -162,7 +177,7 @@ test('AC-ADMIN-2, D-553: sent back, appealed, put right and approved, then one m
   await lookAt(executive.page, 'GST', 'Looks right');
   await lookAt(executive.page, 'Contacts for customers', 'Looks right');
   await executive.page.getByRole('button', { name: /What is wrong/ }).click();
-  const reason = 'This is not the document that was asked for.';
+  const reason = 'The proof does not show your right to sell this brand.';
   await executive.page.getByRole('option', { name: reason }).click();
   const note = 'The proof is of another brand.';
   await executive.page.getByRole('textbox', { name: /Note to the seller/ }).fill(note);
@@ -181,7 +196,7 @@ test('AC-ADMIN-2, D-553: sent back, appealed, put right and approved, then one m
   await expect(back).toContainText(note);
   // Nobody of the staff is named (D-552 rule 11).
   await expect(page.getByRole('main')).not.toContainText(EXECUTIVE.name);
-  await expect(page.getByRole('button', { name: 'Inbox, 1 unread' })).toBeVisible();
+  await expectNews(page, 1);
   await back.getByRole('button', { name: 'Appeal' }).click();
   const why = 'The brand on it is our old name for the same one.';
   await page.getByRole('textbox', { name: /Why the answer is wrong/ }).fill(why);
@@ -239,9 +254,10 @@ test('AC-ADMIN-2, D-553: sent back, appealed, put right and approved, then one m
   await page.reload();
   await expect(cardOf(page, 'You are approved')).toContainText('Lotus E2E');
   const store = cardOf(page, 'Your store');
-  await expect(store).toContainText(SHOP);
+  // Until then the page asks again every 5 seconds.
+  await expect(store).toContainText(SHOP, { timeout: 20_000 });
   await expect(store).toContainText('GSTIN of Maharashtra');
-  await page.getByRole('button', { name: 'Inbox, 3 unread' }).click();
+  await (await expectNews(page, 3)).click();
   await heading(page, 'Inbox');
   for (const title of NEWS) {
     await expect(page.getByRole('button', { name: new RegExp(`^${title}`) })).toBeVisible();
@@ -273,7 +289,7 @@ test('AC-ADMIN-2, D-553: sent back, appealed, put right and approved, then one m
   await openTab(master, 'Approved');
   await rowOf(master).click();
   await expect(master.getByText('Only to read')).toBeVisible();
-  await expect(cardOf(master, 'Business').getByText(/^PDF, /)).toBeVisible();
+  await expect(added(cardOf(master, 'Business'))).toBeVisible();
   await expect(master.getByRole('button', { name: /^(Download|View|Approve)/ })).toHaveCount(0);
 
   expect(clientErrors).toEqual([]);

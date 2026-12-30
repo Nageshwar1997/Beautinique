@@ -33,8 +33,9 @@ test('on a phone an application is answered by the keyboard, and the next one op
   await expect(page.locator(':focus')).toContainText('Your answer is given');
   await next.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Rose Labs 2' })).toBeInViewport();
-  // The keyboard is at the page's start again (DS-8.7).
-  await expect(page.getByRole('main')).toBeFocused();
+  // The keyboard is at the page's start again (DS-8.7): on its heading, or on the whole of it when
+  // the application had not loaded yet.
+  await expect(page.locator('main:focus, main h1:focus')).toHaveCount(1);
 });
 
 test('a part that needs a change asks for its reason, on a phone too', async ({ page }) => {
