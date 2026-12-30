@@ -1,6 +1,6 @@
 # TASK 10: logistics (location, area, hub aur delivery)
 
-> **Status:** v1.0.39 (2026-12-30). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ho gaya (D-529): PR #220 merge, release PR #221 (`d6ff828`) live, aur uska D-537 wala jod PR #231 (`0a9a03e7`) aur release PR #232 merge (`967e167d`) me; ST-4 ho gaya (D-538): PR #233 merge (`fa4eb648`), release PR #237 (`d83c7d08`) live; ST-2 ho gaya (D-531, D-534), `18` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). ST-5 ho gaya (D-541), `19` ST-3 aur ST-4 aur `07` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch release #247 pe Pass (owner). Progress: 14 / 29 points.
+> **Status:** v1.0.40 (2026-12-30). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ho gaya (D-529): PR #220 merge, release PR #221 (`d6ff828`) live, aur uska D-537 wala jod PR #231 (`0a9a03e7`) aur release PR #232 merge (`967e167d`) me; ST-4 ho gaya (D-538): PR #233 merge (`fa4eb648`), release PR #237 (`d83c7d08`) live; ST-2 ho gaya (D-531, D-534), `18` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). ST-5 ho gaya (D-541), `19` ST-3 aur ST-4 aur `07` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch release #247 pe Pass (owner). Progress: 14 / 29 points.
 
 ## 1. Lakshya
 
@@ -190,7 +190,7 @@ Routes contracts me ([tasks/README.md](../README.md)): location ka import, pinco
 
 ## 7. Security
 
-SR-023 (Delivery ka offline data), SR-035 aur SR-039 (scope aur chhupi jaankari), SR-050 (UPI ka QR), SR-054 (delivery code), SR-055 (photo wali delivery), SR-056 (location), SR-057 (trip ke scans).
+SR-023 (Delivery ka offline data), SR-035 aur SR-039 (scope aur chhupi jaankari), SR-050 (UPI ka QR), SR-054 (delivery code), SR-055 (photo wali delivery), SR-056 (location), SR-057 (trip ke scans). Har route kis area tak pahunchta hai, aur waitlist sirf apne account ki: `scope-matrix.int.test.ts` (RT-35).
 
 ## 8. Dependencies
 
@@ -238,4 +238,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | v1.0.35 | 2026-12-27 | §3.3 niyam 11: staff list ke save me `seen` ab zaroori (D-544 niyam 11). Lambe LGD code ke address pe apps me "Not found": page aur contract ek hi seema se (`LGD_CODE`). |
 | v1.0.36 se v1.0.37 | 2026-12-28 | §3.3 niyam 12: staff kam hone ki khabar (D-549), `18` ST-3 ke PR me; §6 me naya event. Khabar switch band karte hi khatam; archive id ke saath (D-548). |
 | v1.0.38 | 2026-12-29 | §3.3 niyam 10 aur 12: import se jagah badle to kam staff ki khabar wahan; band karne aur khabar ke timer ka ek hi pal; archive ka `NOT_FOUND` switch se pehle. |
-| v1.0.39 | 2026-12-30 | §3.3 niyam 13: facade `states`, seller ki application ke liye (D-552). |
+| v1.0.39 se v1.0.40 | 2026-12-30 | §3.3 niyam 13: facade `states`, seller ki application ke liye (D-552). §7: scope ka matrix (RT-35). |

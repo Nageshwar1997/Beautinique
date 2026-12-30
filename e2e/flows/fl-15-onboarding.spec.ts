@@ -5,7 +5,7 @@
 // behind. Seller Ops has no screen yet, so its answers come from `seed-applications.ts`.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { cspBlocksOf, checkPages } from '../harness/pages.ts';
+import { cspBlocksOf, checkPages, wakeOnce } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { answerApplicationOf, clearApplicationOf } from '../harness/seed-applications.ts';
 import {
@@ -18,8 +18,10 @@ import { accountOf } from '../harness/staff.ts';
 
 const { email } = accountOf('seller');
 
-test.beforeEach(async () => {
-  test.skip(test.info().project.name !== 'seller', 'Only Seller has an application to sell.');
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name !== 'seller', 'Only Seller has an application to sell.');
+  // A test here loads up to eleven pages.
+  await wakeOnce(page, info.project.use.baseURL ?? '');
   await clearRateLimits();
   await clearApplicationOf(email);
   await seedPuneWithWarehouse();

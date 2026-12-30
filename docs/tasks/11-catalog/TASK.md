@@ -1,6 +1,6 @@
 # TASK 11: catalog (sellers, products, daam, search aur reviews)
 
-> **Status:** v1.0.5 (2026-12-30). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me, live nahi (release teesre PR ke baad). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 4 / 29 points.
+> **Status:** v1.0.6 (2026-12-30). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me, live nahi (release teesre PR ke baad). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 4 / 29 points.
 
 ## 1. Lakshya
 
@@ -120,7 +120,7 @@ Faisla, permission `catalog.seller.decide`: `POST /applications/:applicationId/a
 
 ## 7. Security
 
-SR-034 (seller ki deewar: application aur dastavez hamesha maangne wale account ke), SR-038 (apni application pe khud faisla nahi; reject aur appeal alag), SR-061 aur SR-062 (dastavez private, sirf `assetId`), SR-065 (log me sirf ginti), SR-040 (user ka content sirf text), SR-041 (listing version), SR-042 (Pro daam), SR-059 aur SR-060 (reviews aur moderation), SR-069 (search ka input).
+SR-034 (seller ki deewar: application aur dastavez hamesha maangne wale account ke), SR-038 (apni application pe khud faisla nahi; reject aur appeal alag), SR-061 aur SR-062 (dastavez private, sirf `assetId`), SR-065 (log me sirf ginti), SR-040 (user ka content sirf text), SR-041 (listing version), SR-042 (Pro daam), SR-059 aur SR-060 (reviews aur moderation), SR-069 (search ka input). Doosre seller ki application aur dastavez har route pe band: `scope-matrix.int.test.ts` (RT-35).
 
 ## 8. Dependencies
 
@@ -160,4 +160,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0  | 2026-11-22 | Module 11 ka pehla spec aur 11 subtasks (D-446); code abhi nahi.                                                |
 | v1.0.1  | 2026-12-10 | Home ka carousel (D-496): §3.2 niyam 7, §5 me `home_slides`, §6 me routes, naya ST-12 (charan 5, M); 29 points. |
 | v1.0.2  | 2026-12-23 | §3.2 niyam 1: categories teen level ki, ek line ke parichay ke saath, Customer ke menu ke liye (D-542).         |
-| v1.0.3 se v1.0.5 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. ST-1 ho gaya: PR #261 merge. §3.7: purane form ka code `CONFLICT`. `documentAdd` ki rate class `write` (`17` ST-2 ke PR me). |
+| v1.0.3 se v1.0.6 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. ST-1 ho gaya: PR #261 merge. §3.7: purane form ka code `CONFLICT`. `documentAdd` ki rate class `write` (`17` ST-2 ke PR me). §7: scope ka matrix (RT-35). |

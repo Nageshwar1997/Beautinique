@@ -9,6 +9,24 @@ import { GATEWAY_ORIGIN } from './setup.ts';
 
 /** The rest of the minute whose count an earlier test used up, and the app's next try after it. */
 const AWAKE_WITHIN_MS = 75_000;
+const WAKE_URL = `${GATEWAY_ORIGIN}/wake`;
+
+/**
+ * Room for all the page loads of a flow: the gateway answers one `/wake` of the app at `origin`,
+ * once the minute that earlier tests used up is over, and that answer is given to every load of the
+ * test, in each of its tabs. Without it the 31st load of a minute stays on "Starting up" for longer
+ * than a check waits, on whichever page that happens to be.
+ */
+export async function wakeOnce(page: Page, origin: string): Promise<void> {
+  const ask = () => page.request.get(WAKE_URL, { headers: { origin } });
+  let awake = await ask();
+  const status = async () => {
+    if (!awake.ok()) awake = await ask();
+    return awake.status();
+  };
+  await expect.poll(status, { timeout: AWAKE_WITHIN_MS }).toBe(204);
+  await page.context().route(WAKE_URL, (route) => route.fulfill({ response: awake }));
+}
 
 /** The page itself: its heading is there, and no part of it still loads. */
 async function showsPage(page: Page, heading: string): Promise<void> {
@@ -69,7 +87,7 @@ export async function checkPages(
   headings: Readonly<Record<string, string>>,
 ): Promise<string[]> {
   let awake: APIResponse | undefined;
-  await page.route(`${GATEWAY_ORIGIN}/wake`, async (route) => {
+  await page.route(WAKE_URL, async (route) => {
     const answer = awake ?? (await route.fetch());
     if (answer.ok()) awake = answer;
     await route.fulfill({ response: answer });

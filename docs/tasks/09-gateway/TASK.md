@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.22 (2026-12-25). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ho gaye (PR #164, D-492, §3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
+> **Status:** v1.0.23 (2026-12-30). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ho gaye (PR #164, D-492, §3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
 
 ## 1. Lakshya
 
@@ -97,7 +97,7 @@ Gateway ke apne routes: `/wake` aur `/ping`. Baaki saare routes maalik services 
 
 ## 7. Security
 
-SR-002, SR-003, SR-004, SR-007, SR-008, SR-029, SR-030, SR-032, SR-035, SR-036, SR-071, SR-089, SR-094, SR-102, SR-105. Route manifest aur rate limit ka counter kernel ke hisse hain: mutation (RT-21).
+SR-002, SR-003, SR-004, SR-007, SR-008, SR-029, SR-030, SR-032, SR-035, SR-036, SR-071, SR-089, SR-094, SR-102, SR-105. Route manifest aur rate limit ka counter kernel ke hisse hain: mutation (RT-21). Contracts ka har route har app se asli gate pe: `route-matrix.test.ts` (RT-35).
 
 ## 8. Dependencies
 
@@ -139,3 +139,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.18 se v1.0.19 | 2026-12-19 | §3.2 niyam 3 aur §3.8: `/wake` ke jawab ka header `X-Beautinique-Ping` aur gateway ki setting `gateway.wake.pingMinutes` (D-523). Bahar ke pingers ka `/ping` (`GET` aur `HEAD`, apni ginti, logs me `ping`), D-523 niyam 5.                                                                                                                                                                        |
 | v1.0.20            | 2026-12-24 | §3.6 niyam 6: Valkey chup ho to requests wala client 1 second me aage badhta hai (RT-47). |
 | v1.0.21 se v1.0.22 | 2026-12-25 | §3.2 niyam 7: bahar ki request id 64 akshar tak. §3.1 niyam 4: khaali connection 120 second, rukte waqt jawab jaate hi band. |
+| v1.0.23            | 2026-12-30 | §7: route × app ka matrix (RT-35). |
