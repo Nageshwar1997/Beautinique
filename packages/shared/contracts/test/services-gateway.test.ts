@@ -18,6 +18,7 @@ import {
   killSwitchStateSchema,
   mediaErrors,
   mediaKillSwitches,
+  catalogPermissions,
   mediaPermissions,
   notifyPermissions,
   OPS_ITEMS_MAX,
@@ -472,8 +473,8 @@ describe('the settings (SR-043, D-522)', () => {
     changedBy: 'b'.repeat(24),
   };
 
-  it('are identity’s, notify’s and media’s, in the order of the page', () => {
-    expect(SETTINGS_SERVICES).toEqual(['identity', 'notify', 'media']);
+  it('are identity’s, notify’s, media’s and catalog’s, in the order of the page', () => {
+    expect(SETTINGS_SERVICES).toEqual(['identity', 'notify', 'media', 'catalog']);
     expect(Object.isFrozen(SETTINGS_SERVICES)).toBe(true);
     // Each with the permission that changes its settings, checked by the service itself (SR-071).
     expect(Object.keys(SETTINGS_CHANGE_PERMISSIONS)).toEqual([...SETTINGS_SERVICES]);
@@ -482,6 +483,7 @@ describe('the settings (SR-043, D-522)', () => {
       identity: identityPermissions.settingsChange,
       notify: notifyPermissions.settingsChange,
       media: mediaPermissions.settingsChange,
+      catalog: catalogPermissions.settingsChange,
     });
     // Master's session carries them, so its page shows "Change" only to who may (D-522).
     expect(gatewayRoutes.setSetting.ownerChecks).toEqual(

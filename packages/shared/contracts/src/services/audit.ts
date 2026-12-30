@@ -10,6 +10,7 @@ import { SCOPE_TYPES } from '../constants/scope-types.ts';
 import type { Service } from '../constants/services.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
+import { catalogAuditActions } from './catalog-access.ts';
 import { identityAuditActions } from './identity.ts';
 import { logisticsAuditActions } from './logistics.ts';
 import {
@@ -21,8 +22,12 @@ import {
 import { mediaAuditActions } from './media.ts';
 import { notifyAuditActions } from './notify.ts';
 
-/** The services that write `<service>.audit.recorded`, one list each: identity, logistics (D-528), media (D-521) and notify (D-522). */
+/**
+ * The services that write `<service>.audit.recorded`, one list each: catalog (D-552), identity,
+ * logistics (D-528), media (D-521) and notify (D-522).
+ */
 export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([
+  catalogAuditActions,
   identityAuditActions,
   logisticsAuditActions,
   mediaAuditActions,

@@ -121,8 +121,14 @@ describe('the media purposes (D-495)', () => {
     }
   });
 
-  it('has no purpose before the first owner module joins', () => {
-    expect(MEDIA_PURPOSES).toEqual([]);
+  it('has the purposes of the owner modules that joined, each once: catalog’s documents (D-552)', () => {
+    const names = MEDIA_PURPOSES.map((purpose) => purpose.name);
+    expect(names).toEqual([
+      'catalog.seller_pan',
+      'catalog.seller_gst_certificate',
+      'catalog.brand_proof',
+    ]);
+    expect(new Set(MEDIA_PURPOSES.map((purpose) => purpose.folder)).size).toBe(names.length);
     expect(Object.isFrozen(MEDIA_PURPOSES)).toBe(true);
   });
 
