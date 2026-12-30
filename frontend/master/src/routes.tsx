@@ -1,4 +1,4 @@
-import { staffAppRoutes, type StaffAppParts } from '@beautinique/frontend-auth-ui';
+import { dashboardAppRoutes, type DashboardAppParts } from '@beautinique/frontend-auth-ui';
 import {
   auditPermissions,
   gatewayPermissions,
@@ -27,8 +27,8 @@ const locations = () => import('./locations.tsx');
 const areas = () => import('./areas.tsx');
 
 /** Every page of Master: sign-in, setup and reset outside the session, the rest inside it. */
-export function masterRoutes(parts: StaffAppParts): RouteObject[] {
-  return staffAppRoutes({
+export function masterRoutes(parts: DashboardAppParts): RouteObject[] {
+  return dashboardAppRoutes({
     ...parts,
     appName: APP_NAME,
     layout: async () => (await pages()).SessionLayout,

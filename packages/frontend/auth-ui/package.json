@@ -1,13 +1,17 @@
 {
   "name": "@beautinique/frontend-auth-ui",
   "version": "1.0.0",
-  "description": "The sign-in screens of the Beautinique staff apps: the two sign-in steps, the first setup with its QR code, the password reset, the step-up and the session.",
+  "description": "The sign-in screens of the Beautinique dashboard apps, staff and partner: the two sign-in steps, the first setup with its QR code, the sign-up, the password reset, the step-up and the session.",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./sign-up": {
+      "types": "./dist/sign-up/index.d.mts",
+      "import": "./dist/sign-up/index.mjs"
     },
     "./package.json": "./package.json",
     "./tailwind.css": "./tailwind.css"

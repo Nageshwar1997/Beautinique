@@ -15,6 +15,7 @@ import {
   buildOpenApi,
   buildRouteManifest,
   currentSessionSchema,
+  DATA_NOTICE_VERSIONS,
   deviceSessionSchema,
   deviceSessionsSchema,
   districtStaffSchema,
@@ -26,18 +27,24 @@ import {
   EMAIL_CODE_VALID_MINUTES,
   identityAuditActions,
   identityErrors,
+  identityKillSwitches,
   identityPermissions,
   identityRoutes,
   INVITE_HOURS,
   isSubRoleId,
+  PASSWORD_APPS,
   PASSWORD_INPUT_MAX,
   PASSWORD_LENGTH,
   PERSON_NAME,
   placeStaffSchema,
   RECOVERY_CODE_COUNT,
+  sellerAccountSchema,
+  sellerAccountsSchema,
   SESSION_COOKIE_PATH,
   SESSION_COOKIES,
   SETUP_TOKEN_HOURS,
+  SIGN_UP_APPS,
+  SIGN_UP_FINISH_MINUTES,
   signInTicketSchema,
   STAFF_ACCOUNT_ROLES,
   STAFF_APPS,
@@ -73,8 +80,8 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(34);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(34);
+    expect(IDENTITY_ROUTES).toHaveLength(39);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(39);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
@@ -83,6 +90,10 @@ describe("identity's routes (D-488)", () => {
       'identity.password_reset.finish',
       'identity.sign_in.password',
       'identity.sign_in.authenticator',
+      'identity.sign_up.state',
+      'identity.sign_up.code',
+      'identity.sign_up.email',
+      'identity.sign_up.finish',
       'identity.setup.authenticator',
       'identity.setup.finish',
       'identity.authenticator.step_up',
@@ -110,6 +121,7 @@ describe("identity's routes (D-488)", () => {
       'identity.sub_roles.create',
       'identity.sub_roles.change',
       'identity.sub_roles.remove',
+      'identity.sellers.list',
     ]);
     expect(Object.keys(buildOpenApi(IDENTITY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
@@ -119,6 +131,10 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/password-reset',
         '/api/v1/identity/sign-in',
         '/api/v1/identity/sign-in/authenticator',
+        '/api/v1/identity/sign-up',
+        '/api/v1/identity/sign-up/code',
+        '/api/v1/identity/sign-up/email',
+        '/api/v1/identity/sign-up/finish',
         '/api/v1/identity/setup/authenticator',
         '/api/v1/identity/setup/finish',
         '/api/v1/identity/step-up',
@@ -142,6 +158,7 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/invites/{inviteId}/send',
         '/api/v1/identity/sub-roles',
         '/api/v1/identity/sub-roles/{subRoleId}',
+        '/api/v1/identity/sellers',
       ]),
     );
   });
@@ -159,6 +176,10 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/password-reset sign-in 204',
       'POST /api/v1/identity/sign-in sign-in 200',
       'POST /api/v1/identity/sign-in/authenticator sign-in 200',
+      'GET /api/v1/identity/sign-up read 200',
+      'POST /api/v1/identity/sign-up/code code 200',
+      'POST /api/v1/identity/sign-up/email sign-in 200',
+      'POST /api/v1/identity/sign-up/finish sign-in 200',
       'POST /api/v1/identity/setup/authenticator sign-in 200',
       'POST /api/v1/identity/setup/finish sign-in 200',
       'POST /api/v1/identity/step-up sign-in 200',
@@ -186,6 +207,7 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/sub-roles write 201',
       'PUT /api/v1/identity/sub-roles/:subRoleId write 200',
       'DELETE /api/v1/identity/sub-roles/:subRoleId write 204',
+      'GET /api/v1/identity/sellers read 200',
     ]);
     for (const route of IDENTITY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
   });
@@ -227,6 +249,7 @@ describe("identity's routes (D-488)", () => {
       },
       staffAppoint: { name: 'identity.staff.appoint', ...owner, scope: 'subDistrict' },
       subRoleManage: { name: 'identity.sub_role.manage', ...owner },
+      sellerRead: { name: 'identity.seller.read', ...owner, stepUp: false },
     });
     for (const route of Object.values(identityRoutes.allowlist))
       expect(route.apps, route.id).toEqual(['master']);
@@ -235,10 +258,12 @@ describe("identity's routes (D-488)", () => {
     expect(identityRoutes.allowlist.remove.permission).toBe(identityPermissions.allowlistChange);
   });
 
-  it('the reset code is public, in the 7 staff apps only, and answers the demo store’s 403', () => {
+  it('the reset code is public, in the staff apps and the Seller app, and answers the demo store’s 403', () => {
     const code = identityRoutes.passwordReset.code;
     expect(code.permission).toBe('public');
-    expect(code.apps).toEqual(STAFF_APPS);
+    expect(code.apps).toEqual(PASSWORD_APPS);
+    expect(SIGN_UP_APPS).toEqual(['seller']);
+    expect(PASSWORD_APPS).toEqual([...STAFF_APPS, ...SIGN_UP_APPS]);
     expect(STAFF_APPS).toEqual([
       'admin',
       'finance',
@@ -269,14 +294,16 @@ describe("identity's routes (D-488)", () => {
       IDENTITY_SUB_ROLE_EXISTS: 409,
       IDENTITY_SUB_ROLE_IN_USE: 409,
       IDENTITY_SUB_ROLE_NOT_FOUND: 422,
+      IDENTITY_SIGN_UPS_PAUSED: 503,
     });
   });
 
-  it('the reset body is an email and a staff app; the answer only a challenge id', () => {
+  it('the reset body is an email and an app with a password; the answer only a challenge id', () => {
     const { body, response } = identityRoutes.passwordReset.code;
     expect(messages(body, { email: 'owner@example.com', app: 'master' })).toBeUndefined();
+    expect(messages(body, { email: 'owner@example.com', app: 'seller' })).toBeUndefined();
     expect(messages(body, { email: 'owner@example.com', app: 'customer' })).toEqual([
-      'app is one of the staff apps.',
+      'app is one of the apps with a password.',
     ]);
     expect(messages(body, { app: 'master' })).toEqual(['email is required.']);
     expect(messages(response, { challengeId: 'c'.repeat(22) })).toBeUndefined();
@@ -339,10 +366,10 @@ describe("identity's routes (D-488)", () => {
 });
 
 describe("identity's sign-in and session routes (D-489)", () => {
-  it('Q-413: the sign-in is public, in the staff apps only, and answers a ticket for the authenticator', () => {
+  it('Q-413: the sign-in is public, in the apps with a password only, and answers a ticket for the authenticator', () => {
     const route = identityRoutes.signIn.password;
     expect(route.permission).toBe('public');
-    expect(route.apps).toEqual(STAFF_APPS);
+    expect(route.apps).toEqual(PASSWORD_APPS);
     expect(route.response).toBe(signInTicketSchema);
     expect(route.errors).toEqual({
       IDENTITY_NOT_ALLOWLISTED: 403,
@@ -359,7 +386,7 @@ describe("identity's sign-in and session routes (D-489)", () => {
     ).toBe(false);
   });
 
-  it('the sign-in body is an email, a password of up to 512 characters and a staff app', () => {
+  it('the sign-in body is an email, a password of up to 512 characters and an app with a password', () => {
     const { body } = identityRoutes.signIn.password;
     const good = { email: 'owner@example.com', password: 'p', app: 'master' };
     expect(messages(body, good)).toBeUndefined();
@@ -368,7 +395,9 @@ describe("identity's sign-in and session routes (D-489)", () => {
       'password is 512 characters or less.',
     ]);
     expect(messages(body, { email: good.email, app: good.app })).toEqual(['password is required.']);
-    expect(messages(body, { ...good, app: 'customer' })).toEqual(['app is one of the staff apps.']);
+    expect(messages(body, { ...good, app: 'customer' })).toEqual([
+      'app is one of the apps with a password.',
+    ]);
   });
 
   it('D-477: refresh and sign-out are public, in every app, with no input and no body', () => {
@@ -476,6 +505,8 @@ describe("identity's audited actions (D-486 rule 4, D-488)", () => {
       ['identity.sessions.endedOthers', ['count']],
       ['identity.sessions.endedAll', ['count']],
       ['identity.setting.changed', ['value', 'usesDefault']],
+      ['identity.killSwitch.changed', ['on']],
+      ['identity.signUp.finished', ['app', 'notice']],
       ['identity.invite.created', ['role', 'place', 'lastDay']],
       ['identity.invite.sentAgain', ['role', 'place']],
       ['identity.invite.cancelled', ['role', 'place']],
@@ -498,10 +529,10 @@ describe("identity's authenticator routes (D-491)", () => {
   const ticket = 'c'.repeat(22);
   const good = { challengeId: ticket, app: 'master', code: '012345' };
 
-  it('the second sign-in step is public, in the staff apps, and takes a code or a recovery code', () => {
+  it('the second sign-in step is public, in the apps with a password, and takes a code or a recovery code', () => {
     const route = identityRoutes.signIn.authenticator;
     expect(route.permission).toBe('public');
-    expect(route.apps).toEqual(STAFF_APPS);
+    expect(route.apps).toEqual(PASSWORD_APPS);
     expect(route.errors).toEqual({
       IDENTITY_SIGN_IN_FAILED: 401,
       IDENTITY_CODE_WRONG: 400,
@@ -536,11 +567,11 @@ describe("identity's authenticator routes (D-491)", () => {
     expect(route.response.safeParse({ recoveryCodesLeft: 1.5 }).success).toBe(false);
   });
 
-  it('a setup is public, in the staff apps: a token for the secret, then the password and a first code', () => {
+  it('a setup is public, in the apps with a password: a token for the secret, then the password and a first code', () => {
     const { authenticator, finish } = identityRoutes.setup;
     for (const route of [authenticator, finish]) {
       expect(route.permission, route.id).toBe('public');
-      expect(route.apps, route.id).toEqual(STAFF_APPS);
+      expect(route.apps, route.id).toEqual(PASSWORD_APPS);
     }
     const token = 't'.repeat(43);
     const app = 'admin';
@@ -560,7 +591,7 @@ describe("identity's authenticator routes (D-491)", () => {
     // The apps send it since the release before this one, so now it is asked for (D-544 rule 11).
     for (const wrong of [undefined, 'customer']) {
       expect(messages(authenticator.body, { token, app: wrong }), String(wrong)).toEqual([
-        'app is one of the staff apps.',
+        'app is one of the apps with a password.',
       ]);
     }
     const done = { token, password: 'p', code: '000000', app: 'master' };
@@ -571,7 +602,7 @@ describe("identity's authenticator routes (D-491)", () => {
     ]);
     // The app of the setup: its security email says where (no session gives it, D-491).
     expect(messages(finish.body, { ...done, app: 'customer' })).toEqual([
-      'app is one of the staff apps.',
+      'app is one of the apps with a password.',
     ]);
     expect(messages(finish.response, { recoveryCodes: ['ABCDE-FGHIJ'] })).toBeUndefined();
     expect(finish.errors).toEqual({
@@ -591,7 +622,7 @@ describe("identity's authenticator routes (D-491)", () => {
     const { stepUp, recoveryCodes } = identityRoutes.authenticator;
     for (const route of [stepUp, recoveryCodes]) {
       expect(route.permission, route.id).toBe(identityPermissions.authenticatorUse);
-      expect(route.apps, route.id).toEqual(STAFF_APPS);
+      expect(route.apps, route.id).toEqual(PASSWORD_APPS);
       expect(route.stepUp, route.id).toBe(false);
       expect(route.path.startsWith(SESSION_COOKIE_PATH), route.id).toBe(false);
     }
@@ -636,8 +667,9 @@ describe("identity's authenticator routes (D-491)", () => {
       code: '654321',
     };
     expect(finish.permission).toBe('public');
-    expect(finish.apps).toEqual(STAFF_APPS);
+    expect(finish.apps).toEqual(PASSWORD_APPS);
     expect(messages(finish.body, body)).toBeUndefined();
+    expect(messages(finish.body, { ...body, app: 'seller' })).toBeUndefined();
     for (const emailCode of ['12345', '1234567', 'a123456', '123456a']) {
       expect(messages(finish.body, { ...body, emailCode }), emailCode).toEqual([
         'emailCode is the 6 digits of the email.',
@@ -646,11 +678,156 @@ describe("identity's authenticator routes (D-491)", () => {
     expect(messages(finish.body, { ...body, emailCode: undefined })).toEqual([
       'emailCode is required.',
     ]);
-    expect(messages(finish.body, { ...body, app: 'seller' })).toEqual([
-      'app is one of the staff apps.',
+    expect(messages(finish.body, { ...body, app: 'customer' })).toEqual([
+      'app is one of the apps with a password.',
     ]);
     expect(messages(finish.response, undefined)).toBeUndefined();
     expect(finish.errors).toEqual({ IDENTITY_CODE_WRONG: 400, IDENTITY_CHALLENGE_EXPIRED: 400 });
+  });
+});
+
+describe('the sign-up of a seller (D-551)', () => {
+  const { state, code, email, finish } = identityRoutes.signUp;
+  const asked = {
+    name: 'Asha Rao',
+    email: 'asha@example.com',
+    app: 'seller',
+    adult: true,
+    noticeVersion: DATA_NOTICE_VERSIONS.seller,
+  };
+  const ticket = 'c'.repeat(22);
+
+  it('its four routes are public, in the apps with a sign-up only', () => {
+    for (const route of [state, code, email, finish]) {
+      expect(route.permission, route.id).toBe('public');
+      expect(route.apps, route.id).toEqual(SIGN_UP_APPS);
+    }
+  });
+
+  it('SR-009: every step but the page’s own question answers the kill switch’s 503', () => {
+    for (const route of [code, email, finish]) {
+      expect(route.errors, route.id).toMatchObject({ IDENTITY_SIGN_UPS_PAUSED: 503 });
+    }
+    expect(state.errors).toEqual({});
+    expect(messages(state.response, { paused: null })).toBeUndefined();
+    expect(messages(state.response, { paused: identityKillSwitches.signUps.message })).toBe(
+      undefined,
+    );
+    expect(state.response.safeParse({}).success).toBe(false);
+    expect(identityKillSwitches.signUps).toEqual({
+      key: 'identity.signUps',
+      service: 'identity',
+      title: 'Sign-ups',
+      message: 'New sign-ups are paused.',
+      description:
+        'Nobody makes a new account at a sign-up page. Sign-ins, password resets and the staff’s invites go on.',
+      code: 'IDENTITY_SIGN_UPS_PAUSED',
+    });
+  });
+
+  it('asks the name, the email, the 18 or older and the version of the Data notice', () => {
+    expect(messages(code.body, asked)).toBeUndefined();
+    expect(messages(code.body, { ...asked, name: 'A' })).toEqual([
+      `name is ${String(PERSON_NAME.min)} characters or more.`,
+    ]);
+    expect(messages(code.body, { ...asked, email: 'a@' })).toEqual(['email is too short.']);
+    for (const adult of [false, undefined, 'true']) {
+      expect(messages(code.body, { ...asked, adult }), String(adult)).toEqual([
+        'adult is true: an account is for a person of 18 or older.',
+      ]);
+    }
+    expect(messages(code.body, { ...asked, noticeVersion: undefined })).toEqual([
+      'noticeVersion is required.',
+    ]);
+    expect(messages(code.body, { ...asked, noticeVersion: 'v'.repeat(21) })).toEqual([
+      'noticeVersion is 20 characters or less.',
+    ]);
+    expect(messages(code.body, { ...asked, app: 'master' })).toEqual([
+      'app is one of the apps with a sign-up.',
+    ]);
+  });
+
+  it('SR-019: the first step answers only a challenge id, and never that an email has an account', () => {
+    expect(messages(code.response, { challengeId: ticket })).toBeUndefined();
+    expect(code.response.safeParse({ challengeId: ticket, exists: true }).success).toBe(false);
+    expect(code.errors).toEqual({ IDENTITY_NOT_ALLOWLISTED: 403, IDENTITY_SIGN_UPS_PAUSED: 503 });
+  });
+
+  it('the email’s code gives a new authenticator; the last step takes the password and its first code', () => {
+    expect(
+      messages(email.body, { challengeId: ticket, emailCode: '012345', app: 'seller' }),
+    ).toBeUndefined();
+    expect(messages(email.body, { challengeId: ticket, emailCode: '1', app: 'seller' })).toEqual([
+      'emailCode is the 6 digits of the email.',
+    ]);
+    expect(
+      messages(email.response, { email: 'a@b', secret: 'S', otpauthUri: 'otpauth://x' }),
+    ).toBeUndefined();
+    expect(email.errors).toEqual({
+      IDENTITY_CODE_WRONG: 400,
+      IDENTITY_CHALLENGE_EXPIRED: 400,
+      IDENTITY_SIGN_UPS_PAUSED: 503,
+    });
+    const last = { challengeId: ticket, password: 'p', code: '000000', app: 'seller' };
+    expect(messages(finish.body, last)).toBeUndefined();
+    expect(messages(finish.body, { ...last, code: '1' })).toEqual([
+      'code is the 6 digits of the authenticator app.',
+    ]);
+    expect(messages(finish.response, { recoveryCodes: ['ABCDE-FGHIJ'] })).toBeUndefined();
+    expect(finish.errors).toEqual({
+      IDENTITY_NOT_ALLOWLISTED: 403,
+      IDENTITY_CODE_WRONG: 400,
+      IDENTITY_CHALLENGE_EXPIRED: 400,
+      IDENTITY_SIGN_UPS_PAUSED: 503,
+    });
+    expect(SIGN_UP_FINISH_MINUTES).toBe(30);
+  });
+
+  it('each app with a sign-up has the version of its Data notice, and no app may change it', () => {
+    expect(Object.keys(DATA_NOTICE_VERSIONS)).toEqual([...SIGN_UP_APPS]);
+    for (const version of Object.values(DATA_NOTICE_VERSIONS)) {
+      expect(version).toMatch(/^v\d+\.\d+\.\d+$/);
+    }
+    expect(Object.isFrozen(DATA_NOTICE_VERSIONS)).toBe(true);
+  });
+});
+
+describe('the sellers’ accounts on Master’s Staff page (D-551 rule 5)', () => {
+  const { list } = identityRoutes.sellers;
+  const seller = {
+    accountId: ID,
+    name: 'Asha Rao',
+    email: 'asha@example.com',
+    joinedAt: '2026-12-29T10:00:00.000Z',
+  };
+
+  it('is Master’s alone, found by a part of the name or the email, a page at a time', () => {
+    expect(list.apps).toEqual(['master']);
+    expect(list.permission).toBe(identityPermissions.sellerRead);
+    expect(list.stepUp).toBe(false);
+    expect(messages(list.query, {})).toBeUndefined();
+    expect(messages(list.query, { find: 'asha', cursor: ID })).toBeUndefined();
+    expect(messages(list.query, { find: ' ' })).toEqual(['find must not be empty.']);
+    expect(messages(list.query, { find: 'x'.repeat(STAFF_FIND_MAX + 1) })).toEqual([
+      'find is 80 characters or less.',
+    ]);
+    expect(messages(list.query, { cursor: 'x' })).toEqual([
+      'cursor is the next of the page before.',
+    ]);
+  });
+
+  it('a seller has a name, an email and the day the account was made, and no more', () => {
+    expect(list.response).toBe(sellerAccountsSchema);
+    expect(messages(sellerAccountsSchema, { sellers: [seller], next: ID })).toBeUndefined();
+    expect(messages(sellerAccountsSchema, { sellers: [], next: null })).toBeUndefined();
+    expect(messages(sellerAccountSchema, { ...seller, name: null })).toBeUndefined();
+    for (const wrong of [
+      { ...seller, accountId: 'x' },
+      { ...seller, phone: '1' },
+      { ...seller, joinedAt: 'today' },
+      { ...seller, email: undefined },
+    ])
+      expect(sellerAccountSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
   });
 });
 

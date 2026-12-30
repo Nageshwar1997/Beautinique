@@ -1,4 +1,4 @@
-import { useStaffAuth } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth } from '@beautinique/frontend-auth-ui';
 import { Alert, Button, IconButton } from '@beautinique/frontend-components';
 import {
   ErrorSummary,
@@ -282,7 +282,7 @@ export function SiteForm<R extends StaffRole>({
   onDone,
   onSending,
 }: SiteFormProps<R>) {
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const client = useAreasClient();
   const refresh = useAreaRefresh();
   const submitChange = useSubmitChange();

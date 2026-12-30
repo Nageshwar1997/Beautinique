@@ -1,5 +1,6 @@
 import type { Grant } from '@beautinique/backend-server-kit';
 import {
+  APPS,
   AREA_ROLES,
   STAFF_APPS,
   type App,
@@ -19,6 +20,7 @@ import {
   lastDayOf,
   MASTER_PERMISSIONS,
   opensApp,
+  ownGrantsOf,
   rolesGivenBy,
   SYSTEM_ROLES,
 } from '../src/grants.ts';
@@ -177,6 +179,20 @@ describe('the roles of an area (D-426, D-545)', () => {
       [...apps].sort(),
     );
     expect(opensApp([], 'admin')).toBe(false);
+  });
+
+  it('D-551: a seller’s own role opens the Seller app and nothing else, with what is its own', () => {
+    const own = ownGrantsOf('seller');
+    expect(APPS.filter((app) => opensApp(own, app))).toEqual(['seller']);
+    expect(own.map((grant) => grant.permission).sort()).toEqual([
+      'identity.authenticator.use',
+      'identity.session.manage',
+      'identity.session.read',
+    ]);
+    for (const grant of own)
+      expect(grant).toMatchObject({ role: 'seller', scope: { type: 'self' } });
+    // The staff have none of their family alone: each has a grant of a place, or Master's.
+    expect(ownGrantsOf('staff')).toEqual([]);
   });
 });
 

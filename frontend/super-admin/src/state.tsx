@@ -23,7 +23,7 @@ import {
   stateHref,
   switchAct,
 } from '@beautinique/frontend-areas';
-import { useStaffSession } from '@beautinique/frontend-auth-ui';
+import { useDashboardSession } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import { Link } from '@beautinique/frontend-components';
 import { DataTable, type DataColumn } from '@beautinique/frontend-data-table';
@@ -119,7 +119,7 @@ function Districts({
   const client = useSuperAdminClient();
   const canAppoint = useCan(identityPermissions.staffAppoint.name);
   const superAdmins = byPlace(staff?.data?.superAdmins);
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const base = stateHref(state.code);
   const counts: Record<DistrictStage, number> = { on: 0, ready: 0, none: 0 };
   for (const district of districts) counts[stageOf(district)] += 1;

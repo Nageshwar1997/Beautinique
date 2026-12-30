@@ -8,7 +8,7 @@ import {
   useOpened,
   useSubmitChange,
 } from '@beautinique/frontend-areas';
-import { isStepUpCancelled, useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
+import { isStepUpCancelled, useDashboardAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
   Alert,
@@ -149,7 +149,7 @@ function WorkFields({ control }: { control: Control<RoleValues, unknown, RoleVal
 function CreateForm({ choices }: { choices: SubRoles['choices'] }) {
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   const submitChange = useSubmitChange();
   const empty = { name: '', base: 'admin' as const, work: boxesOf(choices.admin, []) };
@@ -239,7 +239,7 @@ function ChangeForm({
 }) {
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const queryClient = useQueryClient();
   const readPageAgain = useReadPageAgain();
   const submitChange = useSubmitChange();
@@ -363,7 +363,7 @@ function DeleteDialog({
   const { open, last } = useAsked(asked, 'delete', page.subRoles);
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   const deleted = (what: SubRole) => {
     toasts.add({ title: `The role ${what.name} is deleted`, tone: 'success' });

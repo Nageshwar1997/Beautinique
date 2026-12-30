@@ -2,7 +2,7 @@ import { resetApiState, toUiError } from '@beautinique/frontend-api-client';
 import {
   ErrorState,
   MAIN_ID,
-  StaffShell,
+  DashboardShell,
   signInPath,
   type ShellNavItem,
 } from '@beautinique/frontend-app-shell';
@@ -21,31 +21,33 @@ import {
 import { Navigate, useLocation, useNavigate } from 'react-router';
 
 import type { CurrentSession } from './client.ts';
-import { STAFF_AUTH_PATHS, useStaffAuth, type SignInNotice } from './config.tsx';
+import { AUTH_PATHS, useDashboardAuth, type SignInNotice } from './config.tsx';
+import { IDLE_TIMING_OF } from './family.ts';
 import { StepUpProvider } from './step-up.tsx';
 import { isSigningOut, markSigningOut } from './unfinished-sign-out.ts';
 
-// The signed-in part of a staff app (D-498, D-504 rule 8): the session route is the first call
+// The signed-in part of a dashboard app (D-498, D-504 rule 8): the session route is the first call
 // after the wake, its answer lives only in the query cache (D-498), and it gives the shell the
 // permissions, the account and the two ends of the session. Every end of the session (sign-out, no
-// act for 30 minutes, the 12 hours, a refused refresh, another tab, another device) clears the
-// cache and the app's stores and goes to sign-in, with the page to come back to (SR-021, SR-095).
+// act for the 30 minutes of staff or the 7 days of a seller, the last moment of D-181, a refused
+// refresh, another tab, another device) clears the cache and the app's stores and goes to sign-in,
+// with the page to come back to (SR-021, SR-095).
 
 /** Why a session ends, here or in another tab (`elsewhere`) or from another device (D-535). */
 export type SessionEnd = 'signOut' | 'idle' | 'limit' | 'ended' | 'elsewhere' | 'otherDevice';
 
-export interface StaffSessionValue {
+export interface DashboardSessionValue {
   session: CurrentSession;
   /** Closes the account here and in the other tabs, and opens sign-in, which tells the server. */
   signOut: () => void;
 }
 
-const SessionContext = createContext<StaffSessionValue | null>(null);
+const SessionContext = createContext<DashboardSessionValue | null>(null);
 
-/** The signed-in session; only under `StaffSession`. */
-export function useStaffSession(): StaffSessionValue {
+/** The signed-in session; only under `DashboardSession`. */
+export function useDashboardSession(): DashboardSessionValue {
   const value = useContext(SessionContext);
-  if (value === null) throw new Error('useStaffSession works only inside StaffSession.');
+  if (value === null) throw new Error('useDashboardSession works only inside DashboardSession.');
   return value;
 }
 
@@ -61,7 +63,7 @@ const NOTICES: Readonly<Record<SessionEnd, SignInNotice | undefined>> = Object.f
 /** A session's last moment is "the limit" when the end comes this close to it. */
 const AT_LIMIT_MS = 1_000;
 
-export interface StaffSessionProps {
+export interface DashboardSessionProps {
   /** The whole nav; the sidebar keeps only what the person can open (DS-5.6). */
   nav: readonly ShellNavItem[];
   /** The one place for help (DS-8.10). */
@@ -75,7 +77,7 @@ export interface StaffSessionProps {
   children?: ReactNode;
 }
 
-/** The shape of the staff layout while the session route answers, or the end of it (DS-6.4). */
+/** The shape of the layout while the session route answers, or the end of it (DS-6.4). */
 function SessionSkeleton({ label = 'Loading your account' }: { label?: string }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
@@ -108,16 +110,16 @@ function SessionSkeleton({ label = 'Loading your account' }: { label?: string })
   );
 }
 
-/** The layout route of the signed-in pages of a staff app. */
-export function StaffSession({
+/** The layout route of the signed-in pages of a dashboard app. */
+export function DashboardSession({
   nav,
   helpHref,
   creditsHref,
   askWho,
   actions,
   children,
-}: StaffSessionProps) {
-  const auth = useStaffAuth();
+}: DashboardSessionProps) {
+  const auth = useDashboardAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -140,9 +142,7 @@ export function StaffSession({
       const { client, events } = auth;
       // Only the person's own sign-out goes to a plain sign-in; any other end comes back here.
       const target =
-        reason === 'signOut'
-          ? STAFF_AUTH_PATHS.signIn
-          : signInPath(here.current, STAFF_AUTH_PATHS.signIn);
+        reason === 'signOut' ? AUTH_PATHS.signIn : signInPath(here.current, AUTH_PATHS.signIn);
       // An app that opens with no session has nothing to say, unless another device ended it: that
       // is said whenever the app is opened next (D-535 rule 3).
       const notice = hadSession.current || reason === 'otherDevice' ? NOTICES[reason] : undefined;
@@ -191,7 +191,7 @@ export function StaffSession({
 
   const key = method.key();
   const session = query.data;
-  const value = useMemo<StaffSessionValue | null>(
+  const value = useMemo<DashboardSessionValue | null>(
     () =>
       session === undefined
         ? null
@@ -205,7 +205,7 @@ export function StaffSession({
   );
 
   if (leaving) return <SessionSkeleton label="Signing you out" />;
-  if (unfinished) return <Navigate to={STAFF_AUTH_PATHS.signIn} replace />;
+  if (unfinished) return <Navigate to={AUTH_PATHS.signIn} replace />;
   if (failure !== undefined && failure.kind !== 'auth' && session === undefined) {
     return (
       <main
@@ -234,13 +234,13 @@ export function StaffSession({
           );
         }}
       >
-        <StaffShell
+        <DashboardShell
           appName={auth.appName}
           nav={nav}
           account={{ email: session.email }}
           helpHref={helpHref}
           creditsHref={creditsHref}
-          securityHref={STAFF_AUTH_PATHS.security}
+          securityHref={AUTH_PATHS.security}
           onSignOut={value.signOut}
           permissions={session.permissions}
           {...(askWho === undefined ? {} : { askWho })}
@@ -248,6 +248,7 @@ export function StaffSession({
           idle={{
             idleExpiresAt: session.idleExpiresAt,
             endsAt: session.endsAt,
+            timing: IDLE_TIMING_OF[auth.family],
             // The person's own call (not background): the server counts it as an act (SR-094).
             onTouch: async () => {
               const fresh = await method();
@@ -264,7 +265,7 @@ export function StaffSession({
           }}
         >
           {children}
-        </StaffShell>
+        </DashboardShell>
       </StepUpProvider>
     </SessionContext.Provider>
   );

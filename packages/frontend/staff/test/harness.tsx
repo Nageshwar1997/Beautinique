@@ -1,12 +1,12 @@
 import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
 import { AppRoot, RouteError } from '@beautinique/frontend-app-shell';
 import {
-  STAFF_AUTH_ROUTES,
-  StaffAuthProvider,
-  StaffSession,
+  DASHBOARD_AUTH_ROUTES,
+  DashboardAuthProvider,
+  DashboardSession,
   createSessionEvents,
-  staffAuthRoutes,
-  type StaffAuthClient,
+  dashboardAuthRoutes,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
 import { UserIcon } from '@beautinique/frontend-icons';
@@ -29,7 +29,7 @@ import { APPOINTER, FRESH, MASTER_GIVES, OWNER_ID, PLACES, asha, owner, page } f
 // The Staff page on a client whose routes answer from the test, inside the real staff shell. By
 // default whoever looks gives every role everywhere, as Master does.
 
-const ROUTES = { ...STAFF_AUTH_ROUTES, ...STAFF_ROUTES };
+const ROUTES = { ...DASHBOARD_AUTH_ROUTES, ...STAFF_ROUTES };
 export type RouteName = keyof typeof ROUTES;
 export type Replies = Partial<Record<RouteName, FakeReply>>;
 
@@ -69,7 +69,7 @@ export function openStaff(replies: Replies = {}, options: OpenOptions = {}) {
     ...PLACES,
     ...replies,
   });
-  const client = fake.client as StaffClient & StaffAuthClient;
+  const client = fake.client as StaffClient & DashboardAuthClient;
   const toasts = createToastQueue();
   const router = createMemoryRouter(
     [
@@ -87,10 +87,10 @@ export function openStaff(replies: Replies = {}, options: OpenOptions = {}) {
           </AppRoot>
         ),
         children: [
-          ...staffAuthRoutes(),
+          ...dashboardAuthRoutes(),
           {
             element: (
-              <StaffSession
+              <DashboardSession
                 nav={[
                   { id: 'staff', label: 'Staff', href: '/staff', icon: <UserIcon size={20} /> },
                 ]}
@@ -119,7 +119,7 @@ export function openStaff(replies: Replies = {}, options: OpenOptions = {}) {
   const queryClient = createQueryClient();
   const { user } = renderUi(
     <QueryClientProvider client={queryClient}>
-      <StaffAuthProvider
+      <DashboardAuthProvider
         config={{
           app: 'super-admin',
           appName: 'Staff',
@@ -135,7 +135,7 @@ export function openStaff(replies: Replies = {}, options: OpenOptions = {}) {
         >
           <RouterProvider router={router} />
         </StaffProvider>
-      </StaffAuthProvider>
+      </DashboardAuthProvider>
     </QueryClientProvider>,
   );
   return {

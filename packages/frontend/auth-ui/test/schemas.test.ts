@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { minutesAndSeconds } from '../src/countdown.ts';
+import { timeLeft } from '../src/countdown.ts';
 import {
   authenticatorCode,
   newPassword,
@@ -57,7 +57,7 @@ describe('the codes', () => {
 describe('the forms', () => {
   it('sign-in wants an email and a password', () => {
     expect(issue(passwordStepSchema.safeParse({ email: 'not an email', password: 'x' }))).toBe(
-      'Enter an email address, like name@company.in',
+      'Enter an email address, like name@example.com',
     );
     expect(issue(passwordStepSchema.safeParse({ email: 'asha@example.com', password: '' }))).toBe(
       'Enter your password',
@@ -72,11 +72,17 @@ describe('the forms', () => {
   });
 });
 
-describe('minutesAndSeconds', () => {
+describe('timeLeft', () => {
   it('reads like a clock', () => {
-    expect(minutesAndSeconds(0)).toBe('0:00');
-    expect(minutesAndSeconds(9)).toBe('0:09');
-    expect(minutesAndSeconds(75)).toBe('1:15');
-    expect(minutesAndSeconds(600)).toBe('10:00');
+    expect(timeLeft(0)).toBe('0:00');
+    expect(timeLeft(9)).toBe('0:09');
+    expect(timeLeft(75)).toBe('1:15');
+    expect(timeLeft(600)).toBe('10:00');
+    expect(timeLeft(3599)).toBe('59:59');
+  });
+
+  it('from an hour on: the hours and the minutes, never less than what is left', () => {
+    expect(timeLeft(3600)).toBe('1 h 0 min');
+    expect(timeLeft(40_741)).toBe('11 h 20 min');
   });
 });

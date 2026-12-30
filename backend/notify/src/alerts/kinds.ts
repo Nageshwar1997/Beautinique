@@ -63,7 +63,7 @@ export const ALERT_KINDS = Object.freeze({
   'identity.authenticator.reset': {
     box: 'security',
     severity: 1,
-    title: 'The authenticator of a staff account was reset',
+    title: 'The authenticator of an account was reset',
   },
   // A role of the staff in a place: a new account's by its invite, or one more place (SR-078, D-545).
   'identity.grant.given': {
@@ -84,12 +84,12 @@ export const ALERT_KINDS = Object.freeze({
   'identity.password.reset': {
     box: 'security',
     severity: 2,
-    title: 'The password of a staff account was reset',
+    title: 'The password of an account was reset',
   },
   'identity.recoveryCodes.renewed': {
     box: 'security',
     severity: 2,
-    title: 'New recovery codes were made for a staff account',
+    title: 'New recovery codes were made for an account',
   },
   // A refresh token that is no longer in turn came back (SR-028).
   'identity.session.reused': {

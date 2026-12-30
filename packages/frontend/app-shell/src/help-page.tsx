@@ -3,7 +3,7 @@ import { useId, type ReactNode } from 'react';
 
 import { SECURITY_REPORT_URL, SECURITY_TXT_PATH } from './hosting.ts';
 
-// The one Help page of every staff app (D-505, DS-8.10): its link sits in the account menu, next to
+// The one Help page of every dashboard app (D-505, DS-8.10): its link sits in the account menu, next to
 // Credits. Three things are the same in every app (who helps with signing in, how a security
 // problem is reported, the app's one address), and each app adds a line for each of its parts.
 
@@ -49,7 +49,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The Help page of a staff app. */
+/** The Help page of a dashboard app. */
 export function HelpPage({
   appName,
   host,

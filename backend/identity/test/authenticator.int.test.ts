@@ -814,6 +814,8 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     expect(calls.alerts.at(-1)).toMatchObject({
       kind: 'identity.authenticator.reset',
       key: raviId,
+      // No role, no app of their own: Master is the one named then, as in the email.
+      details: { app: 'master' },
     });
     expect(await outboxActions()).toContain('identity.authenticator.reset');
 
@@ -867,7 +869,12 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         .countDocuments({ accountId: owner.accountId, endedAt: null }),
     ).toBe(1);
     expect(calls.alerts).toEqual([
-      { kind: 'identity.recoveryCodes.renewed', service: 'identity', key: owner.accountId },
+      {
+        kind: 'identity.recoveryCodes.renewed',
+        service: 'identity',
+        key: owner.accountId,
+        details: { app: 'master' },
+      },
     ]);
     nextStep();
     const late = await call('POST', '/sign-in/authenticator', {
@@ -935,6 +942,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     expect(calls.alerts.at(-1)).toMatchObject({
       kind: 'identity.password.reset',
       key: owner.accountId,
+      details: { app: 'master' },
     });
     expect(await outboxActions()).toContain('identity.password.reset');
     await auditTakesEvery();

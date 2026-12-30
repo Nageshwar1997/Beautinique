@@ -1,8 +1,8 @@
 import { DELIVERY_ROUTES } from '@beautinique/frontend-areas';
 import {
-  STAFF_APP_ROUTES,
-  createStaffClient,
-  type StaffClientParts,
+  DASHBOARD_APP_ROUTES,
+  createDashboardClient,
+  type DashboardClientParts,
 } from '@beautinique/frontend-auth-ui';
 import { STAFF_ROUTES } from '@beautinique/frontend-staff';
 import {
@@ -27,7 +27,7 @@ import { APP } from './app.ts';
  * Master makes (D-546).
  */
 export const MASTER_ROUTES = Object.freeze({
-  ...STAFF_APP_ROUTES,
+  ...DASHBOARD_APP_ROUTES,
   opsStatus: gatewayRoutes.opsStatus,
   retryDeadLetter: gatewayRoutes.retryDeadLetter,
   retryFailedTimer: gatewayRoutes.retryFailedTimer,
@@ -54,6 +54,7 @@ export const MASTER_ROUTES = Object.freeze({
   endAllSessions: identityRoutes.sessions.endAll,
   ...STAFF_ROUTES,
   authenticatorReset: identityRoutes.authenticator.reset,
+  sellers: identityRoutes.sellers.list,
   subRoles: identityRoutes.subRoles.list,
   subRoleCreate: identityRoutes.subRoles.create,
   subRoleChange: identityRoutes.subRoles.change,
@@ -78,7 +79,7 @@ export const MASTER_ROUTES = Object.freeze({
 });
 
 /** Master's API client. */
-export const createMasterClient = (parts: StaffClientParts) =>
-  createStaffClient({ app: APP, routes: MASTER_ROUTES, ...parts });
+export const createMasterClient = (parts: DashboardClientParts) =>
+  createDashboardClient({ app: APP, routes: MASTER_ROUTES, ...parts });
 
 export type MasterClient = ReturnType<typeof createMasterClient>;

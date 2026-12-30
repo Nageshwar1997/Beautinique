@@ -1,8 +1,8 @@
 import { AREA_ROUTES, HUB_ROUTES } from '@beautinique/frontend-areas';
 import {
-  STAFF_APP_ROUTES,
-  createStaffClient,
-  type StaffClientParts,
+  DASHBOARD_APP_ROUTES,
+  createDashboardClient,
+  type DashboardClientParts,
 } from '@beautinique/frontend-auth-ui';
 import { INBOX_ROUTES } from '@beautinique/frontend-inbox';
 
@@ -14,14 +14,14 @@ import { APP } from './app.ts';
  * the person's own inbox (D-549).
  */
 export const ADMIN_ROUTES = Object.freeze({
-  ...STAFF_APP_ROUTES,
+  ...DASHBOARD_APP_ROUTES,
   ...AREA_ROUTES,
   ...HUB_ROUTES,
   ...INBOX_ROUTES,
 });
 
 /** Admin's API client. */
-export const createAdminClient = (parts: StaffClientParts) =>
-  createStaffClient({ app: APP, routes: ADMIN_ROUTES, ...parts });
+export const createAdminClient = (parts: DashboardClientParts) =>
+  createDashboardClient({ app: APP, routes: ADMIN_ROUTES, ...parts });
 
 export type AdminClient = ReturnType<typeof createAdminClient>;

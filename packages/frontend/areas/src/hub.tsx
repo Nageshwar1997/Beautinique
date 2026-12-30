@@ -1,5 +1,5 @@
 import { Card } from '@beautinique/frontend-app-shell';
-import { useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import { Button, Sheet } from '@beautinique/frontend-components';
 import {
@@ -47,7 +47,7 @@ export interface HubCardProps {
 export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) {
   const client = useAreasClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const refresh = useAreaRefresh();
   const queryClient = useQueryClient();
   const canSwitch = useCan(logisticsPermissions.subDistrictSwitch.name);

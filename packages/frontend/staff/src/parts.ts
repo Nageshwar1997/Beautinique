@@ -26,7 +26,8 @@ export interface PlaceRole {
 }
 
 /** How a person is called: some have no name yet. */
-export const nameOf = (member: StaffMember): string => member.name ?? member.email;
+export const nameOf = ({ name, email }: Pick<StaffMember, 'name' | 'email'>): string =>
+  name ?? email;
 
 /** The role that a person or an invite has in places: Master's own is the laptop's alone to give. */
 export function placeRoleOf({

@@ -16,7 +16,7 @@ import {
   useSubmitChange,
   type SwitchChange,
 } from '@beautinique/frontend-areas';
-import { useStaffAuth, useStaffSession, useStepUp } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth, useDashboardSession, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
   Alert,
@@ -188,12 +188,12 @@ function DistrictItem({ district }: { district: DistrictArea }) {
 
 function StatesTab() {
   const client = useMasterClient();
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const canSwitch = useCan(logisticsPermissions.stateSwitch.name);
   const list = useQuery(client.areaStates.query());
   const [search, setSearch] = useState('');
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const queryClient = useQueryClient();
   // The last state stays on its dialog, and on the sheet, while it leaves.
   const [switching, setSwitching] = useState<StateArea | null>(null);
@@ -462,7 +462,7 @@ function PlanForm({
 }) {
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const queryClient = useQueryClient();
   const submitChange = useSubmitChange();
   const form = useZodForm(planSchema, { defaultValues: { ...countsOf(page), reason: '' } });
@@ -559,7 +559,7 @@ function RoleList({
 
 function StaffTab() {
   const client = useMasterClient();
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const canChange = useCan(logisticsPermissions.staffPlanChange.name);
   const page = useQuery(client.staffPlan.query());
   const [changing, setChanging] = useState(false);

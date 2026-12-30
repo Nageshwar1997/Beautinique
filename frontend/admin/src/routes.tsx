@@ -1,4 +1,4 @@
-import { staffAppRoutes, type StaffAppParts } from '@beautinique/frontend-auth-ui';
+import { dashboardAppRoutes, type DashboardAppParts } from '@beautinique/frontend-auth-ui';
 import { INBOX_PERMISSION } from '@beautinique/frontend-inbox';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 import type { RouteObject } from 'react-router';
@@ -12,8 +12,8 @@ const pages = () => import('./pages.tsx');
 const subDistrict = () => import('./sub-district.tsx');
 
 /** Every page of Admin: sign-in, setup and reset outside the session, the rest inside it. */
-export function adminRoutes(parts: StaffAppParts): RouteObject[] {
-  return staffAppRoutes({
+export function adminRoutes(parts: DashboardAppParts): RouteObject[] {
+  return dashboardAppRoutes({
     ...parts,
     appName: APP_NAME,
     layout: async () => (await pages()).SessionLayout,

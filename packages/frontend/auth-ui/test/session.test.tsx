@@ -11,11 +11,11 @@ import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
-  STAFF_AUTH_ROUTES,
-  StaffAuthProvider,
+  DASHBOARD_AUTH_ROUTES,
+  DashboardAuthProvider,
   createSessionEvents,
-  useStaffAuth,
-  useStaffSession,
+  useDashboardAuth,
+  useDashboardSession,
 } from '../src/index.ts';
 import { MINUTE, apiError, fails, renderApp, sessionOf, type App } from './harness.tsx';
 
@@ -47,7 +47,7 @@ function openApp(options: Parameters<typeof renderApp>[0] = {}) {
 }
 
 function Who() {
-  const { session } = useStaffSession();
+  const { session } = useDashboardSession();
   return <h1>{`Hello ${session.email}`}</h1>;
 }
 
@@ -289,16 +289,16 @@ describe('the signed-in part of a staff app', () => {
   it('the hooks need their providers', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     function NoSession() {
-      useStaffSession();
+      useDashboardSession();
       return null;
     }
     function NoAuth() {
-      useStaffAuth();
+      useDashboardAuth();
       return null;
     }
     expect(() =>
       render(
-        <StaffAuthProvider
+        <DashboardAuthProvider
           config={{
             app: 'master',
             appName: 'Master',
@@ -309,11 +309,11 @@ describe('the signed-in part of a staff app', () => {
           }}
         >
           <NoSession />
-        </StaffAuthProvider>,
+        </DashboardAuthProvider>,
       ),
-    ).toThrow('useStaffSession works only inside StaffSession.');
+    ).toThrow('useDashboardSession works only inside DashboardSession.');
     expect(() => render(<NoAuth />)).toThrow(
-      'useStaffAuth needs a StaffAuthProvider around the router.',
+      'useDashboardAuth needs a DashboardAuthProvider around the router.',
     );
   });
 });
@@ -324,7 +324,7 @@ describe("the session on the server's clock", () => {
     const client = createApiClient({
       app: 'master',
       appVersion: '1.0.0',
-      routes: STAFF_AUTH_ROUTES,
+      routes: DASHBOARD_AUTH_ROUTES,
     });
     const events = createSessionEvents();
     const config = {
@@ -337,20 +337,20 @@ describe("the session on the server's clock", () => {
     } as const;
     const seen = new Map<string, Clock>();
     function Probe({ name }: { name: string }) {
-      seen.set(name, useStaffAuth().clock);
+      seen.set(name, useDashboardAuth().clock);
       return null;
     }
     render(
       <>
-        <StaffAuthProvider config={config}>
+        <DashboardAuthProvider config={config}>
           <Probe name="default" />
-        </StaffAuthProvider>
-        <StaffAuthProvider config={{ ...config, clock: systemClock }}>
+        </DashboardAuthProvider>
+        <DashboardAuthProvider config={{ ...config, clock: systemClock }}>
           <Probe name="given" />
-        </StaffAuthProvider>
-        <StaffAuthProvider config={{ ...config, client: {} as never }}>
+        </DashboardAuthProvider>
+        <DashboardAuthProvider config={{ ...config, client: {} as never }}>
           <Probe name="other client" />
-        </StaffAuthProvider>
+        </DashboardAuthProvider>
       </>,
     );
     expect(seen.get('default')).toBe(serverClockOf(client));

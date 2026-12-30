@@ -1,12 +1,12 @@
 import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
 import { AppRoot, RouteError } from '@beautinique/frontend-app-shell';
 import {
-  STAFF_AUTH_ROUTES,
-  StaffAuthProvider,
-  StaffSession,
+  DASHBOARD_AUTH_ROUTES,
+  DashboardAuthProvider,
+  DashboardSession,
   createSessionEvents,
-  staffAuthRoutes,
-  type StaffAuthClient,
+  dashboardAuthRoutes,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
 import { MailIcon } from '@beautinique/frontend-icons';
@@ -33,7 +33,7 @@ import { session, shortOf } from './fixtures.ts';
 // shell, with the bell in its header.
 
 const ROUTES = {
-  ...STAFF_AUTH_ROUTES,
+  ...DASHBOARD_AUTH_ROUTES,
   ...INBOX_ROUTES,
   ops: notifyRoutes.opsInbox.list,
   opsUnread: notifyRoutes.opsInbox.unreadCount,
@@ -68,7 +68,7 @@ export function openInbox(replies: Replies = {}, options: OpenOptions = {}) {
     ...replies,
   });
   const client = fake.client as InboxClient &
-    StaffAuthClient & {
+    DashboardAuthClient & {
       ops: BoxRoutes['list'];
       opsUnread: BoxRoutes['unread'];
       opsRead: BoxRoutes['read'];
@@ -90,10 +90,10 @@ export function openInbox(replies: Replies = {}, options: OpenOptions = {}) {
           </AppRoot>
         ),
         children: [
-          ...staffAuthRoutes(),
+          ...dashboardAuthRoutes(),
           {
             element: (
-              <StaffSession
+              <DashboardSession
                 nav={[
                   { id: 'inbox', label: 'Inbox', href: INBOX_PATH, icon: <MailIcon size={20} /> },
                 ]}
@@ -128,7 +128,7 @@ export function openInbox(replies: Replies = {}, options: OpenOptions = {}) {
   const queryClient = createQueryClient();
   const { user } = renderUi(
     <QueryClientProvider client={queryClient}>
-      <StaffAuthProvider
+      <DashboardAuthProvider
         config={{
           app: 'super-admin',
           appName: 'Inbox',
@@ -141,7 +141,7 @@ export function openInbox(replies: Replies = {}, options: OpenOptions = {}) {
         <InboxProvider client={client}>
           <RouterProvider router={router} />
         </InboxProvider>
-      </StaffAuthProvider>
+      </DashboardAuthProvider>
     </QueryClientProvider>,
   );
   return {

@@ -1,5 +1,5 @@
 import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
-import { useStaffAuth } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth } from '@beautinique/frontend-auth-ui';
 import { Button } from '@beautinique/frontend-components';
 import { useMutation } from '@tanstack/react-query';
 import { useState, type RefObject } from 'react';
@@ -49,7 +49,7 @@ export function ArchiveSite({
   onArchived,
   focusAfter,
 }: ArchiveSiteProps) {
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const refresh = useAreaRefresh();
   // What was asked about stays till the dialog has left: the page has it no more by then.
   const [asked, setAsked] = useState<ArchivableSite | null>(null);

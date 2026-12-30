@@ -2,7 +2,7 @@ import { Button, Dialog } from '@beautinique/frontend-components';
 import { useEffect, type ReactNode } from 'react';
 import { NavigationType, useBlocker } from 'react-router';
 
-import { STAFF_AUTH_PATHS } from './config.tsx';
+import { AUTH_PATHS } from './config.tsx';
 
 export interface LeaveGuardProps {
   /** The question, such as "Leave without saving your codes?". */
@@ -24,10 +24,7 @@ export function LeaveGuard({ title, stay, children }: LeaveGuardProps) {
     ({ currentLocation, nextLocation, historyAction }) =>
       (currentLocation.pathname !== nextLocation.pathname ||
         currentLocation.search !== nextLocation.search) &&
-      !(
-        historyAction === NavigationType.Replace &&
-        nextLocation.pathname === STAFF_AUTH_PATHS.signIn
-      ),
+      !(historyAction === NavigationType.Replace && nextLocation.pathname === AUTH_PATHS.signIn),
   );
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {

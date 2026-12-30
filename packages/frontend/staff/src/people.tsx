@@ -6,7 +6,7 @@ import {
   NextPageProblem,
   useFocusAfterChange,
 } from '@beautinique/frontend-areas';
-import { useStaffAuth } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import { Badge, Button, FieldRow, Skeleton } from '@beautinique/frontend-components';
 import { Form, SubmitButton, TextFormField, useZodForm } from '@beautinique/frontend-forms';
@@ -187,12 +187,21 @@ const findSchema = strictObject({
     .max(STAFF_FIND_MAX, `Use at most ${String(STAFF_FIND_MAX)} characters.`),
 });
 
-function FindForm({ find, onFind }: { find: string; onFind: (find: string) => void }) {
+export interface FindPeopleProps {
+  /** What the list is found by now; `''` for everyone. */
+  find: string;
+  onFind: (find: string) => void;
+  /** The form's name for a screen reader. @default 'Find a person' */
+  label?: string;
+}
+
+/** The name or the email to find in a list of people: the staff's, or Master's list of the sellers. */
+export function FindPeople({ find, onFind, label = 'Find a person' }: FindPeopleProps) {
   const form = useZodForm(findSchema, { defaultValues: { find } });
   return (
     <Form
       form={form}
-      aria-label="Find a person"
+      aria-label={label}
       onSubmit={(values) => {
         onFind(values.find);
       }}
@@ -283,7 +292,7 @@ const emptyWords = (role: PeopleTabProps['role'], find: string): string => {
 /** The People tab: everyone whose role the person may give, and whoever had one here before. */
 export function PeopleTab({ part, role, roles, action }: PeopleTabProps) {
   const client = useStaffClient();
-  const { clock } = useStaffAuth();
+  const { clock } = useDashboardAuth();
   const [find, setFind] = useState('');
   const [asked, setAsked] = useState<Asked | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -315,7 +324,7 @@ export function PeopleTab({ part, role, roles, action }: PeopleTabProps) {
   return (
     <div className="flex flex-col gap-4">
       <RoleChoices role={role} {...(roles === undefined ? {} : { roles })} />
-      <FindForm find={find} onFind={setFind} />
+      <FindPeople find={find} onFind={setFind} />
       {pages.isFetchNextPageError ? null : (
         <ReadProblem page={pages} route={client.staff.route} what="The staff" />
       )}

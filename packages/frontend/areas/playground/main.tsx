@@ -1,12 +1,12 @@
 import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
 import { AppRoot, NotFoundState, RouteError } from '@beautinique/frontend-app-shell';
 import {
-  STAFF_AUTH_ROUTES,
-  StaffAuthProvider,
-  StaffSession,
+  DASHBOARD_AUTH_ROUTES,
+  DashboardAuthProvider,
+  DashboardSession,
   createSessionEvents,
-  staffAuthRoutes,
-  type StaffAuthClient,
+  dashboardAuthRoutes,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
 import { CalendarIcon, MapPointIcon } from '@beautinique/frontend-icons';
@@ -111,7 +111,7 @@ const changeOf =
 
 // Archived, until a new hub is saved (D-548).
 let archived = false;
-const ROUTES = { ...STAFF_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES, ...DELIVERY_ROUTES };
+const ROUTES = { ...DASHBOARD_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES, ...DELIVERY_ROUTES };
 const fake = fakeApiClient(ROUTES, {
   ...WALK,
   currentSession: () => ({
@@ -178,7 +178,7 @@ const fake = fakeApiClient(ROUTES, {
     return now.hub;
   },
 });
-const client = fake.client as AreasClient & StaffAuthClient;
+const client = fake.client as AreasClient & DashboardAuthClient;
 const toasts = createToastQueue();
 const events = createSessionEvents();
 const queryClient = createQueryClient();
@@ -198,10 +198,10 @@ const router = createBrowserRouter([
       </AppRoot>
     ),
     children: [
-      ...staffAuthRoutes(),
+      ...dashboardAuthRoutes(),
       {
         element: (
-          <StaffSession
+          <DashboardSession
             nav={[
               {
                 id: 'sub-district',
@@ -262,7 +262,7 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <StaffAuthProvider
+        <DashboardAuthProvider
           config={{
             app: 'admin',
             appName: 'Areas',
@@ -276,7 +276,7 @@ if (root) {
           <AreasProvider client={client}>
             <RouterProvider router={router} />
           </AreasProvider>
-        </StaffAuthProvider>
+        </DashboardAuthProvider>
       </QueryClientProvider>
     </StrictMode>,
   );

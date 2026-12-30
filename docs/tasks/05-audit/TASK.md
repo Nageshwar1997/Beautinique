@@ -1,6 +1,6 @@
 # TASK 05: audit (kaun, kya, kab: sirf jodne wala record)
 
-> **Status:** v1.1.17 (2026-12-25). Halat: module poora; ST-1 aur ST-2 ho gaye (PR #134, D-486), ST-3 se ST-5 ho gaye (PR #135, D-487). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 9 / 9 points.
+> **Status:** v1.1.18 (2026-12-29). Halat: module poora; ST-1 aur ST-2 ho gaye (PR #134, D-486), ST-3 se ST-5 ho gaye (PR #135, D-487). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 9 / 9 points.
 
 ## 1. Lakshya
 
@@ -56,7 +56,7 @@ Staff ke har likhne wale kaam, paise ke kaam, personal data dekhne, aur security
 
 1. Audit ka app user sirf `insert` aur `find`; update aur delete ka haq nahi (§10.8 niyam 1, SR-076).
 2. Audit ke cluster me collections, validators aur TTL ka kaam sirf laptop ke release command se, alag credentials se; boot pe sirf fingerprint ki jaanch aur alert (§10.4 niyam 5, D-400, SR-100). Release ke baad ki pehli jaanch (agli 10 s ki dhadkan, `/ready` ya agla boot) `audit.schema.mismatch` ka khula alert band karti hai, chahe wo kisi purane process ne uthaya ho. Boot pe database na mile to bhi yahi dhadkan har baar dobara connect karti hai, restart ki zaroorat nahi.
-3. Audit ka samay: audit log misaal 2 saal, sign-in aur security events 1 saal (D-194).
+3. Audit ka samay: audit log misaal 2 saal, sign-in aur security events 1 saal (D-194). **Baaki:** 2 saal purane `audit_chunks` hatane ka job abhi nahi (collection `never`, aur app user ke paas `remove` nahi); pehla chunk December 2028 me itna purana hoga, job usse pehle.
 4. Entry me "pehle aur baad" ke personal fields chhupe; poora data kabhi nahi.
 
 ## 5. Data model
@@ -116,3 +116,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.1.9           | 2026-12-12 | Release ke baad ki pehli schema jaanch `audit.schema.mismatch` ka khula alert band karti hai (§4 niyam 2, D-400).                                                                                                                                                                                                                                                                                           |
 | v1.1.10 se v1.1.14 | 2026-12-24 | §3: chain ke jobs ka apna Mongo client (70 second ki seema). §4 niyam 2: boot pe database na mile to dhadkan dobara connect karti hai. §3 ST-3: aadhe surrogate pair wale text ka hash waisa jaisa database rakhta hai, aur purani aisi entries ki jaanch. Bhara hua cluster: event ka intezaar bina koshish gine, aur gambhirta 1 ka alert. Jo din kabhi band nahi hua wo bhi gayab; jaanch der se band hone wale din ka intezaar karti hai. §3 ST-3 niyam 2: jo alert notify na le, wo kho nahi jaata: job dobara chalta hai, ya agli dhadkan pe dobara. |
 | v1.1.15 se v1.1.17 | 2026-12-25 | §3 ST-5: toote chunk ka din `lostDays` me ya entries se, baaki khidki padhi jaati hai. §3 ST-5: page ki chunks wali reads bhi request ke samay me. §3 ST-4: der wala din chunks me aate hi uska alert theek. |
+| v1.1.18 | 2026-12-29 | §4 niyam 3: 2 saal purane `audit_chunks` hatane ka job baaki. |
