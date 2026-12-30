@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.55 (2026-12-30). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.56 (2026-12-30). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -86,7 +86,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   2. **Pause:** "Pause uploads" jaisa button, dialog me kya rukega aur users kya dekhenge, phir code. Us flow ki har nayi koshish turant ruk jaati hai (har process pe, bina deploy), aur user ko switch ka sandesh dikhta hai. Aapko gambhirta 1 ka alert (push aur email) bhi milta hai, taaki switch bhool se on na rahe.
   3. **Resume:** "Resume uploads", dialog, code; flow sab ke liye turant chalu, aur pause ka alert Inbox me apne aap "Resolved".
   4. Kisi service ne 5 second me jawab na diya to uske switch pe "Not answering" aur koi button nahi; thodi der baad Refresh.
-  5. Abhi do switch hain. "Uploads": kisi app me nayi photo, document ya video upload shuru nahi hoti; jo files upload ho chuki wo rehti hain. (Upload ki screens apne flows ke saath aayengi; switch unhe pehle din se rokta hai.) "Sign-ups": koi naya account nahi banta (abhi Seller app ka sign-up), beech ka adhoora sign-up bhi rukta hai; sign-in, password reset aur staff ke invites chalte rehte hain. Customer sign-in, checkout aur payouts ke switch apne flow ke saath judenge.
+  5. Abhi do switch hain. "Uploads": kisi app me nayi photo, document ya video upload shuru nahi hoti; jo files upload ho chuki wo rehti hain. (Abhi upload Seller app ke dastavez me hai: button band ho jaata hai aur wajah dikhti hai. Baaki screens apne flows ke saath.) "Sign-ups": koi naya account nahi banta (abhi Seller app ka sign-up), beech ka adhoora sign-up bhi rukta hai; sign-in, password reset aur staff ke invites chalte rehte hain. Customer sign-in, checkout aur payouts ke switch apne flow ke saath judenge.
 - **End all sessions:** Kill switches tab ke neeche alag card. "End all sessions", dialog me "Every other session ends now, in every app. You stay signed in here.", phir code. Staff aur customers sab ke sessions band (sirf aapka ye session bachta hai), sab ko dobara sign in karna padta hai (jo abhi sign-in ke code wale kadam pe ho, use bhi shuru se); toast me kitne band hue. Gambhirta 1 ka alert bhi aata hai. Tab kaam ka jab koi account ya device galat haathon me ho sakta hai.
 - **Dhyaan rahe:**
   - Allowlist, switch aur "End all sessions" ka har badlav aapke naam ke saath audit me jaata hai (Audit page pe dikhta hai).
@@ -261,4 +261,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.49 se v1.1.50 | 2026-12-27 | Staff: invite se account ban jaane pe kya dikhta hai, aur "Refresh" dono tabs ka. Naya hissa "Staff: apne banaye roles" (D-546). |
 | v1.1.51 se v1.1.52 | 2026-12-28 | Staff ke saajhe kadam [COMMON.md](../COMMON.md) me, yahan sirf Master ka farak; State Admin aur Super Admin ke bheje invites (D-547). Inbox: jis kam staff wali jagah ka koi zimmedar nahi uska alert; Staff list badalne ki khabar (D-549). |
 | v1.1.53 se v1.1.54 | 2026-12-29 | Support Desk app me bhi Master ka account (D-550). Kill switch "Sign-ups" aur Staff ka "Sellers" tab (D-551). |
-| v1.1.55 | 2026-12-30 | Settings me naya tab "Catalog" (D-552). |
+| v1.1.55 se v1.1.56 | 2026-12-30 | Settings me naya tab "Catalog" (D-552). "Uploads" ka switch ab Seller app ke dastavez rokta hai. |

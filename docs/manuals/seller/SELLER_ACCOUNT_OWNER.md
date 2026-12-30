@@ -1,10 +1,10 @@
 # MANUAL: Seller Account Owner (Seller app)
 
-> **Status:** v1.0.0 (2026-12-29). Is role ke bane features ko kaise use karein. Abhi app me sirf account, sign-in aur Home bane hain (D-551).
+> **Status:** v1.0.1 (2026-12-30). Is role ke bane features ko kaise use karein. Abhi app me account, sign-in, Home aur bechne ki application bani hai (D-551, D-552).
 
 ## Role
 
-Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff ([PRODUCT.md](../../PRODUCT.md) §3.2). Abhi har seller account sirf apna hi kaam kar sakta hai: sign-in, devices aur recovery codes. Dukaan ka role manzoori ke baad judega.
+Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff ([PRODUCT.md](../../PRODUCT.md) §3.2). Abhi har seller account sirf apna hi kaam kar sakta hai: sign-in, devices, recovery codes aur bechne ki apni application. Dukaan ka role manzoori ke baad judega.
 
 ## Shuru kaise karein
 
@@ -33,9 +33,28 @@ Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff 
 ### Home
 
 - **Kab kaam aata hai:** sign-in ke baad pehla page (`/`, sidebar me "Home").
-- **Kadam:** 1. Upar "Signed in as" ke saath aapka email. 2. "Your session" card me session ki aakhri seema (India ka samay) aur "Security" ki link.
+- **Kadam:** 1. Upar "Signed in as" ke saath aapka email. 2. Bechne ki application kahan tak pahunchi (neeche). 3. "Your session" card me session ki aakhri seema (India ka samay) aur "Security" ki link.
 - **Dhyaan rahe:** session 30 din tak chalta hai, aur 7 din app na kholne pe pehle hi band.
 - **Niyam:** D-551 niyam 6, D-181.
+
+### Bechne ki application
+
+- **Kab kaam aata hai:** Beautinique pe bechne se pehle. Home pe hi shuru hoti hai, aur wahin dikhta hai ki kahan tak pahunchi.
+- **Bahut zaroori:** Beautinique demo hai. **Sirf nakli jaankari aur nakli dastavez** daalein, kisi asli vyapaar ya insaan ke kabhi nahi. GSTIN "Make a dummy GSTIN" se; MSME aur EPR number `DUMMY` se shuru.
+- **Kadam:**
+  1. "Before you start" padhein (kya lete hain, kyun, kab tak), "I have read this notice and agree to it", "Agree and start".
+  2. Paanch hisse, kisi bhi kram me, har ek apne page pe apne "Save" ke saath: "Business" (naam, pata, EPR; PAN card ki copy), "Brand" (naam aur haq; 1 se 3 saboot), "GST" (jis state ke warehouse me maal, us state ka GSTIN aur certificate), "Contacts for customers" (customer care aur grievance officer), "Agreement" (do tick).
+  3. Dastavez: "Choose a file" ya file ko us jagah chhod dein. PDF (10 MB tak), JPEG, PNG ya WebP (5 MB tak). Pura hone tak page khula rakhein. "Try again" se wahi file phir se.
+  4. Paanchon "Done" hone pe Home pe "Review and send", ek baar poora padhein, "Send my application".
+  5. Bhejne ke baad kuch nahi badalta. Badalna ho to Home pe "Take it back": sab bhara hua wapas draft.
+- **Jawab:** isi page pe aata hai. Wapas aayi to sirf galat hissa "Fix this" ke saath, wajah aur note; theek karke "Review and send again". Manzoor pe "You are approved".
+- **Dhyaan rahe:**
+  - Bina chhue draft Home pe likhi tareekh ko dastavez ke saath delete ho jaati hai. Wapas aayi application ke dastavez bhi likhi tareekh ko.
+  - "Load the new values" dikhe to ye hissa doosre tab ya phone pe badla hai: pehle naya dekhein, phir badlein.
+  - GST me kisi state ka tick hatake Save karne se uska certificate delete hota hai.
+  - "Beautinique has no warehouse open yet." dikhe to GST abhi nahi bhara ja sakta; baaki hisse bhar sakte hain.
+  - Dastavez ki link 5 minute chalti hai; phir se "Download" ya "Open" dabayein.
+- **Niyam:** D-552, D-193, SR-034.
 
 ### Data notice
 
@@ -59,3 +78,4 @@ Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff 
 | Version | Date       | Badlav                                                                                       |
 | ------- | ---------- | -------------------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-12-29 | Nayi file, `17` ST-1 ke PR me: sign-up, Home, Data notice aur khoya authenticator (D-551). |
+| v1.0.1  | 2026-12-30 | `17` ST-2: bechne ki application (D-552). |
