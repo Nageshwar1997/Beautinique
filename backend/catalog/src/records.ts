@@ -5,6 +5,7 @@ import {
   SELLER_DOCUMENT_KINDS,
   SELLER_DOCUMENT_TYPES,
   SELLER_FORM_SECTIONS,
+  STORE_STATE_STATUSES,
   type BrandRelation,
   type SellerApplicationStatus,
   type SellerBrand,
@@ -15,6 +16,7 @@ import {
   type SellerFormSection,
   type SellerGst,
   type SellerRejectReason,
+  type StoreStateStatus,
 } from '@beautinique/shared-contracts';
 import type { ObjectId } from 'mongodb';
 
@@ -22,6 +24,7 @@ export const APPLICATIONS = 'applications';
 export const SELLER_DOCUMENTS = 'seller_documents';
 export const SELLERS = 'sellers';
 export const BRANDS = 'brands';
+export const STORE_STATES = 'store_states';
 
 /** What each section of the form holds. */
 export interface SectionValues {
@@ -47,9 +50,27 @@ export interface SellerProblem {
 export interface ApplicationDecision {
   result: 'approved' | 'rejected';
   at: Date;
-  /** The staff account that answered: never shown to the seller (D-552 rule 11). */
+  /** The staff account that answered, and its human: never shown to the seller (D-552 rule 11). */
   by: string;
+  byPerson: string;
   problems: SellerProblem[];
+  /** The application's version with this answer: while it is still that, nothing was changed since. */
+  version: number;
+  /** The version that each section was answered with: one of another now was changed since. */
+  sections: Record<SellerFormSection, number>;
+}
+
+/** An appeal of a rejection (D-553 rule 6): one for each, and it goes with the next answer. */
+export const APPEAL_STATES = ['sent', 'takenBack', 'kept', 'approved'] as const;
+export interface AppealRecord {
+  state: (typeof APPEAL_STATES)[number];
+  /** Why the answer is wrong, in the seller's words. */
+  text: string;
+  sentAt: Date;
+  /** When it was taken back or answered, by whom of the staff, and the note of one whose answer stays. */
+  at: Date | null;
+  by: string | null;
+  note: string | null;
 }
 
 export type ApplicationRecord = {
@@ -66,7 +87,16 @@ export type ApplicationRecord = {
   /** The version of the seller agreement it was sent with. */
   agreement: { version: string; at: Date } | null;
   sentAt: Date | null;
+  /**
+   * When it was first sent, once it was: its person then answers no seller (D-553 rule 11), whatever
+   * becomes of it.
+   */
+  firstSentAt?: Date;
+  /** `brandNameKey` of the brand it was sent with: another application of the brand is found by it. */
+  brandKey?: string;
   decision: ApplicationDecision | null;
+  /** The appeal of the rejection it has, once there was one. */
+  appeal?: AppealRecord;
   createdAt: Date;
   /** The last change by its seller: reading it is none. */
   touchedAt: Date;
@@ -81,6 +111,7 @@ export type DocumentState = (typeof DOCUMENT_STATES)[number];
 export interface DocumentRecord {
   /** Media's asset id: the only thing kept of a file (SR-062). */
   _id: string;
+  /** What it is on: an application, or one more state of a store (`StoreStateRecord`). */
   applicationId: string;
   accountId: string;
   kind: SellerDocumentKind;
@@ -106,6 +137,31 @@ export interface SellerRecord {
   gstins: SellerGst['registrations'];
   agreement: { version: string; at: Date };
   approvedAt: Date;
+  /** The states with a warehouse that its seller knows of: a new one is news once (D-553 rule 10). */
+  statesTold: number[];
+}
+
+/** The GSTIN of one more state of an approved seller, on its way to the store (D-553 rule 10). */
+export interface StoreStateRecord {
+  _id: ObjectId;
+  sellerId: string;
+  accountId: string;
+  stateCode: number;
+  status: StoreStateStatus;
+  /** Counts every change: what is sent, and what is answered, is what was read. */
+  version: number;
+  gstin: string | null;
+  sentAt: Date | null;
+  /** The last answer; its reason and note are of a rejection. */
+  decision: {
+    result: 'approved' | 'rejected';
+    at: Date;
+    by: string;
+    reason: SellerRejectReason | null;
+    note: string | null;
+  } | null;
+  createdAt: Date;
+  touchedAt: Date;
 }
 
 /** A brand on the store, with its one seller. */
@@ -156,7 +212,14 @@ export const applicationsCollection: CollectionSpec = defineCollection({
       toFix: { bsonType: 'array', items: { enum: [...SELLER_FORM_SECTIONS] }, uniqueItems: true },
       agreement: orNull('object'),
       sentAt: orNull('date'),
+      firstSentAt: { bsonType: 'date' },
+      brandKey: { bsonType: 'string' },
       decision: orNull('object'),
+      appeal: {
+        bsonType: 'object',
+        required: ['state', 'text', 'sentAt'],
+        properties: { state: { enum: [...APPEAL_STATES] }, sentAt: { bsonType: 'date' } },
+      },
       createdAt: { bsonType: 'date' },
       touchedAt: { bsonType: 'date' },
       erasedAt: orNull('date'),
@@ -166,6 +229,22 @@ export const applicationsCollection: CollectionSpec = defineCollection({
     { name: 'accountId', key: { accountId: 1 }, unique: true },
     // The daily job's untouched ones, by status.
     { name: 'status_touchedAt', key: { status: 1, touchedAt: 1 } },
+    // The lists of Seller Ops (D-553 rule 5): those that wait, those answered, and the appeals.
+    { name: 'status_sentAt', key: { status: 1, sentAt: 1, _id: 1 } },
+    { name: 'status_decision', key: { status: 1, 'decision.at': -1, _id: -1 } },
+    {
+      name: 'appeal',
+      key: { 'appeal.state': 1, 'appeal.sentAt': 1, _id: 1 },
+      partialFilterExpression: { 'appeal.state': { $exists: true } },
+    },
+    // Another application of the same brand or GSTIN, and the applications of a person.
+    {
+      name: 'brandKey',
+      key: { brandKey: 1 },
+      partialFilterExpression: { brandKey: { $exists: true } },
+    },
+    { name: 'gstin', key: { 'gst.value.registrations.gstin': 1 } },
+    { name: 'personId', key: { personId: 1 } },
   ],
   expiry: {
     job: 'The daily job deletes a draft that nobody touched for `catalog.application.draftDays`; one that was answered keeps only the answer (D-193, D-552 rule 8).',
@@ -264,6 +343,7 @@ export const sellersCollection: CollectionSpec = defineCollection({
       },
       agreement: { bsonType: 'object' },
       approvedAt: { bsonType: 'date' },
+      statesTold: { bsonType: 'array', items: { bsonType: 'int' }, uniqueItems: true },
     },
   },
   indexes: [
@@ -276,6 +356,51 @@ export const sellersCollection: CollectionSpec = defineCollection({
   },
   accountDelete: {
     none: 'A seller closes by its own steps first (D-193 rule 2): the tax records stay their years.',
+  },
+});
+
+export const storeStatesCollection: CollectionSpec = defineCollection({
+  name: STORE_STATES,
+  retention: 'account',
+  schema: {
+    bsonType: 'object',
+    required: [
+      'sellerId',
+      'accountId',
+      'stateCode',
+      'status',
+      'version',
+      'gstin',
+      'sentAt',
+      'decision',
+      'createdAt',
+      'touchedAt',
+    ],
+    properties: {
+      sellerId: id,
+      accountId: id,
+      stateCode: { bsonType: 'int' },
+      status: { enum: [...STORE_STATE_STATUSES] },
+      version: count,
+      gstin: orNull('string'),
+      sentAt: orNull('date'),
+      decision: orNull('object'),
+      createdAt: { bsonType: 'date' },
+      touchedAt: { bsonType: 'date' },
+    },
+  },
+  indexes: [
+    { name: 'sellerId_stateCode', key: { sellerId: 1, stateCode: 1 }, unique: true },
+    // The list of Seller Ops, the oldest first.
+    { name: 'status_sentAt', key: { status: 1, sentAt: 1, _id: 1 } },
+    // The daily job's: the ones that nobody came back to.
+    { name: 'status_touchedAt', key: { status: 1, touchedAt: 1 } },
+  ],
+  expiry: {
+    job: 'The daily job deletes one that is not with Seller Ops and that nobody touched for `catalog.application.draftDays`, with its file; an approved one stays with the store.',
+  },
+  accountDelete: {
+    none: 'Of an approved seller, who closes by its own steps first (D-193 rule 2).',
   },
 });
 

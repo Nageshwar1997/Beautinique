@@ -1,14 +1,12 @@
-import {
-  DASHBOARD_APP_ROUTES,
-  SIGN_UP_ROUTES,
-  createDashboardClient,
-  type DashboardClientParts,
-} from '@beautinique/frontend-auth-ui';
+import type { ApiClient } from '@beautinique/frontend-api-client';
+import { DASHBOARD_APP_ROUTES } from '@beautinique/frontend-auth-ui';
+import { INBOX_ROUTES } from '@beautinique/frontend-inbox';
 import { catalogRoutes, identityRoutes } from '@beautinique/shared-contracts';
 
-import { APP } from './app.ts';
-
-/** The application to sell (D-552): its forms, its documents, and what the seller agrees to. */
+/**
+ * The application to sell (D-552): its forms, its documents, what the seller agrees to, and the
+ * appeal of an answer (D-553 rule 6).
+ */
 export const ONBOARDING_ROUTES = Object.freeze({
   application: catalogRoutes.application,
   applicationOptions: catalogRoutes.applicationOptions,
@@ -19,6 +17,8 @@ export const ONBOARDING_ROUTES = Object.freeze({
   applicationContacts: catalogRoutes.applicationContacts,
   applicationSend: catalogRoutes.applicationSend,
   applicationTakeBack: catalogRoutes.applicationTakeBack,
+  appealSend: catalogRoutes.appealSend,
+  appealTakeBack: catalogRoutes.appealTakeBack,
   documentUpload: catalogRoutes.documentUpload,
   documentAdd: catalogRoutes.documentAdd,
   documentRemove: catalogRoutes.documentRemove,
@@ -28,18 +28,26 @@ export const ONBOARDING_ROUTES = Object.freeze({
   sellerNoticeAgree: identityRoutes.policies.sellerNotice,
 });
 
+/** The store of an approved seller, and one more state of it (D-553 rules 7 and 10). */
+export const STORE_ROUTES = Object.freeze({
+  store: catalogRoutes.store,
+  storeStateUpload: catalogRoutes.storeStateUpload,
+  storeStateDocument: catalogRoutes.storeStateDocument,
+  storeStateSend: catalogRoutes.storeStateSend,
+  storeStateTakeBack: catalogRoutes.storeStateTakeBack,
+});
+
 /**
- * Every route Seller calls: the sign-in and session, the sign-up (D-551), the application to sell
- * (D-552) and the app's own errors (SR-099). Each phase adds the routes of its own pages.
+ * Every route of Seller's pages: the sign-in and session, the application to sell (D-552), the
+ * store, the person's own inbox (D-553 rule 9) and the app's own errors (SR-099). Each phase adds the routes of its own pages. The sign-up's come with
+ * its own page (D-551).
  */
 export const SELLER_ROUTES = Object.freeze({
   ...DASHBOARD_APP_ROUTES,
-  ...SIGN_UP_ROUTES,
   ...ONBOARDING_ROUTES,
+  ...STORE_ROUTES,
+  ...INBOX_ROUTES,
 });
 
-/** Seller's API client. */
-export const createSellerClient = (parts: DashboardClientParts) =>
-  createDashboardClient({ app: APP, routes: SELLER_ROUTES, ...parts });
-
-export type SellerClient = ReturnType<typeof createSellerClient>;
+/** The app's one client with the routes of its pages, which come with them (DS-10.9, D-506). */
+export type SellerClient = ApiClient<typeof SELLER_ROUTES>;

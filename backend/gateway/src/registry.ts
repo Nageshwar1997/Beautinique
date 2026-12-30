@@ -157,8 +157,10 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     service: 'identity',
     ops: true,
     splitPort: 8004,
+    subscribers: ['identity'],
     // After notify and audit, which it calls: the codes' emails, the security events and its
-    // audited actions as events to audit's inbox (D-488).
+    // audited actions as events to audit's inbox (D-488). An approved seller comes to its own, for
+    // the role in the store (D-553).
     open: ({ env, logger, clock, facades, delivery, alert, onDenied, actorOf, keyValue }) =>
       openIdentityService(loadIdentityConfig(env), {
         logger: logger('identity'),

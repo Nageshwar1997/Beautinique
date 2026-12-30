@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.33 (2026-12-29). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.34 (2026-12-30). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -27,7 +27,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin, Master | Staff             | 2026-12-24 (D-529, D-541)        |
 | [Badlav bheja aur jawab nahi aaya](#badlav-bheja-aur-jawab-nahi-aaya)               | Admin, Super Admin, Master | Staff             | 2026-12-25 (D-544)               |
 | [Staff: log, jagah aur invites](#staff-log-jagah-aur-invites) | Master, Super Admin | Master, State Admin, Super Admin | 2026-12-27 (D-545, D-547) |
-| [Inbox aur ghanti](#inbox-aur-ghanti) | Admin, Super Admin | Admin, Super Admin, State Admin | 2026-12-28 (D-549) |
+| [Inbox aur ghanti](#inbox-aur-ghanti) | Admin, Super Admin, Seller | Admin, Super Admin, State Admin, seller | 2026-12-28 (D-549) |
 
 ## Features
 
@@ -108,7 +108,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 - **Kab kaam aata hai:** kisi ko role dena, uski jagah ya aakhri din badalna, ya kaam chhodne pe hatana (`/staff`, sidebar me "Staff"). Tabs "People" aur "Invites". Kaun kise role de sakta hai: Master sab ko, State Admin apne state ke Super Admins ko, Super Admin apne district ke Admins ko; aur in roles ke neeche Master ke banaye roles bhi.
 - **Naya insaan jodna:**
   1. Uska email allowlist me hona chahiye. Allowlist sirf Master badalta hai (Master app, "Access").
-  2. "Invites": naam, email, role, jagah aur "Last day" (pehle se 1 saal, isse zyada nahi). "Send the invite", phir authenticator ka code.
+  2. "Invites": naam, email, role, jagah aur "Last day" (pehle se 1 saal, isse zyada nahi). "Seller Ops Executive" aur "Seller Ops Lead" (sirf Master deta hai) poore desh ke hain: unme jagah nahi maangi jaati, aur card pe "All of India". "Send the invite", phir authenticator ka code.
   3. Code seedha uske email pe jaata hai, 72 ghante chalta hai aur sirf uske role ki app me. Aapko code kabhi nahi dikhta.
   4. Invite ka card: "Waiting" (intezaar), "Email not sent" (email nahi gaya), "Code ended" (samay nikal gaya) ya "Stopped" (bhejne wale ka haq ab nahi, isliye code nahi chalta). "Send again" naya code bhejta hai, purana band ho jaata hai, aur invite aapka ho jaata hai (server ka jawab na aaye to app list dobara padh ke batati hai ki naya code gaya ya nahi); "Cancel" invite hata deta hai.
   5. Usne account bana liya to invite list se hat jaata hai aur wo "People" me dikhta hai. "Refresh" (gol teer) saare tabs dobara padhta hai.
@@ -130,7 +130,8 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 - **Khabar kab aati hai:** kami 30 minute baad bhi ho, tabhi; ek kami pe ek hi baar, aur kami badhe to dobara. Switch "Off" ya "Closing" ho to nahi; switch band karte hi khuli khabar "Resolved", aur "Keep it open" karne pe kami ho to 30 minute baad nayi khabar. Email 9:00 am se 9:00 pm ke beech, raat ki khabar subah; kai jagah ho to sab ek hi email me.
 - **Dhyaan rahe:** bhooli hui kami khud dobara yaad nahi dilati: Inbox me jis row pe "Resolved" nahi, wo abhi bhi kam hai. Master ke banaye roles (sub-roles) ko khabar nahi jaati; unhe kami jagah ke page pe dikhti hai. Master ka Inbox alag hai: system ke alerts, aur push ([MASTER.md](master/MASTER.md)).
 - **Kise jaati hai:** hub ki uske Admin aur district ke Super Admin ko; warehouse ki district ke Super Admin aur State Admin ko. Koi na ho to uski jagah uske upar wale ko; kisi level pe koi na ho to Master ko alert, aur jo baad me zimmedar bane use khabar 5 minute me.
-- **Niyam:** D-022, D-140, D-549.
+- **Seller app me farak:** wahan khabar application ke jawab, appeal ke jawab aur naye state ki hai, staff ki nahi, aur koi "Resolved" nahi: [SELLER_ACCOUNT_OWNER.md](seller/SELLER_ACCOUNT_OWNER.md#inbox). Seller Ops ke Inbox me abhi koi khabar nahi aati; unki ginti sidebar ke "Sellers" pe hai.
+- **Niyam:** D-022, D-140, D-549, D-553.
 
 ## Change log
 
@@ -146,3 +147,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.27            | 2026-12-26 | "Pehli baar account": invite ka code aur setup token ek hi page pe (D-545).                                                                                                                                                                                                                                                                                                                                                        |
 | v1.1.28 se v1.1.30 | 2026-12-28 | Naya saajha feature "Staff: log, jagah aur invites": Master aur Super Admin app me ek jaisa; invite ka "Stopped" (D-547). Naya saajha feature "Inbox aur ghanti": Admin aur Super Admin app me (D-549). Khabar switch band karte hi "Resolved". |
 | v1.1.31 se v1.1.33 | 2026-12-29 | Sign-in, Security, "My devices", session, Help, Credits aur jaagta server ab Support Desk me bhi (D-550), aur Seller me bhi, sign-in aur session ke farak ke saath (D-551). Session ki aakhri seema Seller ke Home pe bhi. |
+| v1.1.34 | 2026-12-30 | Inbox Seller app me bhi; Staff ka invite poore desh ke role ke liye bina jagah (D-553). |

@@ -1,6 +1,6 @@
 # TASK 11: catalog (sellers, products, daam, search aur reviews)
 
-> **Status:** v1.0.6 (2026-12-30). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me, live nahi (release teesre PR ke baad). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 4 / 29 points.
+> **Status:** v1.0.8 (2026-12-30). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me, live nahi (release teesre PR ke baad). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 4 / 29 points.
 
 ## 1. Lakshya
 
@@ -73,10 +73,22 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 5. **Form ki jaanch (`src/checks.ts`):** state logistics ki list se; GSTIN sirf chalu warehouse wale state ka, us state ke GST code se shuru (LGD aur GST code teen states me alag: `src/gst-states.ts`). `GSTIN_CHECK = 'dummy'` (`src/settings.ts`, sirf release se badalta hai): saajhe `dummyGstinSchema` se, aur MSME aur EPR number bhi sirf `DUMMY` se shuru (CL-024). "Related party" na ho to platform ka hissa 0.
 6. **Dastavez (`src/documents.ts`):** media ke teen private maqsad (contracts ke `catalogMediaPurposes`); catalog me sirf `assetId` (SR-062). Raasta: `upload` (signed `PUT`), browser file seedha bhejta hai, phir `add`: media jaanch chuka ho to file judti hai, warna jawab `added: false` aur app dobara poochhta hai. PAN aur har state ke certificate pe nayi file purani ki jagah; brand ke saboot 3 tak. Hatayi, badli ya kaam na aayi file turant media ko mitane ke liye; media us waqt na le to roz ka job leta hai. Signed par kabhi na judi file ka record 2 din baad jaata hai.
 7. **Bhejna aur wapas lena:** "Send" pe sab dobara jaancha jaata hai: notice, agreement ka abhi ka version, har hissa `done`, kam se kam ek chune state me chalu warehouse, brand aur GSTIN ka kisi aur ke paas na hona. Kahin warehouse hi na ho to 409 `CATALOG_NO_WAREHOUSE`. Dobara bheja (jawab kho gaya ho) to wahi halat. "Take it back" se phir `draft`.
-8. **Faisla (`src/sellers.ts`):** permission `catalog.seller.decide` (`national`), abhi kisi role ko nahi, Master ko bhi nahi. Approve ek transaction me `sellers` aur `brands` banata hai; brand ka naam (`src/brand-name.ts`: case, space, nishaan aur ™, ®, © hata ke) aur GSTIN unique index se, to ek saath do approve me ek hi jeet-ta hai (AC-CATALOG-1). Brand owner ki application tab bhi jaati hai jab distributor uska seller ho; approve pe reviewer ko `CATALOG_BRAND_WITH_DISTRIBUTOR`. Apni application koi khud tay nahi karta, apne doosre account se bhi nahi (`personId`, SR-038). Reject: galat hisse, har ek ki tay wajah aur note. Wahi faisla dobara aaye to wahi jawab.
-9. **Event aur audit:** bhejne, wapas lene aur faisle pe `catalog.seller.statusChanged` (application aur account ki id, halat, seller ki id), aur audit me `sent`, `takenBack`, `approved`, `rejected` (naam ya number nahi). Event abhi koi nahi leta; identity aur notify manzoori wale PR me.
+8. **Faisla (`src/sellers.ts`):** permission `catalog.seller.decide` (`national`), Seller Ops ke dono role ko (§3.8), Master ko nahi. Approve ek transaction me `sellers` aur `brands` banata hai; brand ka naam (`src/brand-name.ts`: case, space, nishaan aur ™, ®, © hata ke) aur GSTIN unique index se, to ek saath do approve me ek hi jeet-ta hai (AC-CATALOG-1). Brand owner ki application tab bhi jaati hai jab distributor uska seller ho; approve pe reviewer ko `CATALOG_BRAND_WITH_DISTRIBUTOR`. Apni application koi khud tay nahi karta, apne doosre account se bhi nahi (`personId`, SR-038). Reject: galat hisse, har ek ki tay wajah aur note. Wahi faisla dobara aaye to wahi jawab.
+9. **Event aur audit:** bhejne, wapas lene aur faisle pe `catalog.seller.statusChanged` (application aur account ki id, halat, seller ki id), aur audit me `sent`, `takenBack`, `approved`, `rejected` (naam ya number nahi). Event identity (Account Owner ka role) aur notify (seller ki khabar) lete hain (§3.8 niyam 8).
 10. **Kab tak (`src/retention.ts`):** roz ka job `catalog.applications.daily`, 02:45 IST (media ke 03:00 wale se pehle). Bina chhua draft `catalog.application.draftDays` (90, 7 se 365) baad files ke saath delete. Jis application pe faisla aa chuka tha, uski details usi samay ke baad saaf aur sirf faisla rehta hai. Reject hui ki files `catalog.application.rejectedDocumentDays` (30, 7 se 180) baad; dobara bhejne pe ginti ruk jaati hai. Dono settings Master ki Settings me, tab "Catalog".
 11. **Tests:** unit: brand ka naam, GST ke state codes, collections, config, settings; memory wale MongoDB pe: applications, dastavez, faisle (ek saath do approve bhi), retention, har query index se, aur service gateway ki tarah khuli hui.
+
+### 3.8 Seller Ops ki queue, appeal, seller ka record aur naya state: code ka roop (D-553), ST-2
+
+1. **Haq (contracts `catalog-access.ts`):** `catalog.seller.read` (list aur form; Master bhi), `catalog.document.open`, `catalog.seller.decide` (Executive aur Lead), `catalog.appeal.answer` (sirf Lead), sab `national`; `catalog.store.read` aur `catalog.store_state.add` (`seller`, Account Owner). Kaun sa role kya rakhta hai: [08-identity](../08-identity/TASK.md) §3.22.
+2. **List (`src/review.ts`):** chaar queues (`toCheck` aur `appeals` sabse purani pehle, `sentBack` aur `approved` nayi pehle), cursor wale pages. Draft aur wapas li hui kabhi nahi (404). `counts` me teen ginti. "Late" `catalog.application.lateDays` (3, 1 se 30, Master ki Settings). Nishaan (`marks`): wahi brand ya GSTIN kisi aur application me ya kisi seller ke paas, brand ka distributor pehle se, aur "Related party" platform ke hisse ke saath; ek page ke saare nishaan ek hi baar me poochhe jaate hain.
+3. **Dastavez kholna:** 5 minute ka link, pehle link banta hai, phir audit `catalog.document.opened` (application ya seller, dastavez ka kism), phir jawab: audit na likha jaaye to link bhi nahi.
+4. **Faisla kaun nahi de sakta (`src/answerers.ts`):** apni application pe koi nahi; jis insaan ke kisi bhi account se application kabhi bheji gayi (`firstSentAt`), wo kisi seller ka faisla nahi (niyam 11); apne hi reject ki appeal nahi, doosre account se bhi nahi (`byPerson`). Teeno 403, wajah ke saath, aur audit me. Application padhte waqt `stop` pehle hi bata deta hai, isliye app button nahi dikhati.
+5. **Appeal:** `appealSend` (10 se 500 akshar, link mana) sirf tab jab reject ke baad kuch badla na ho aur files hon; ek reject pe ek. Appeal ke saath form ke saare Save 409 `CATALOG_APPEAL_SENT`. Files ke mitne aur untouched wali ginti ruki rehti hai (`src/retention.ts`), aur jawab ke baad 30 din phir se. "Approve" wahi raasta hai jo seedhi manzoori ka; "Keep the answer" note ke saath.
+6. **Seller ka record (`src/store.ts`):** `GET /store`: business, brands, manzoori ka din aur states. Seller hamesha us grant ka jisne call ko andar aane diya (SR-034): koi id bheji hi nahi jaati.
+7. **Naya state (`src/store.ts`, `src/state-answers.ts`, `src/new-states.ts`):** collection `store_states`, ek seller aur state ka ek record: `toDo`, `submitted`, `rejected`, `approved`. Sirf chalu warehouse wala state jo seller ke paas nahi. Certificate usi `seller_documents` me, wahi media ka raasta. Approve pe GSTIN seller ke record me judta hai (unique index, isliye ek saath do me ek). Roz 09:00 IST ka job `catalog.storeStates.daily`: naye state ki khabar har seller ko ek hi baar (`statesTold`), aur jis adhoore state ko draft jitne din kisi ne nahi chhua wo file ke saath delete.
+8. **Events:** `catalog.seller.statusChanged` me ab galat hisse aur `byAppeal` bhi; naye `catalog.appeal.kept`, `catalog.storeState.answered` aur `catalog.storeState.opened`. Identity pehla leti hai (Account Owner), notify chaaron ([07-notify](../07-notify/TASK.md) §3.8).
+9. **Tests:** `decisions.int.test.ts`, `review.int.test.ts`, `appeals.int.test.ts`, `store.int.test.ts` jaisi asli MongoDB wali files, har query index se (`query-time.int.test.ts`), aur `scope-matrix.int.test.ts` me chhote scope wale naye routes (RT-35).
 
 ## 4. Niyam
 
@@ -91,6 +103,7 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 | `applications`              | Seller ki application: hisse, halat, faisla (§3.7) | `account`    | §3.7 niyam 10        |
 | `seller_documents`          | Application ke dastavez, sirf media ke `assetId` | `account`      | File ke saath        |
 | `sellers`                   | Manzoor seller: business, contacts (block), GSTIN (unique), agreement ka version | `book` | D-193, D-227 |
+| `store_states`              | Manzoor seller ka ek aur state: GSTIN, halat, faisla (§3.8) | `account` | §3.8 niyam 7 |
 | `brands`                    | Brand (naam ki key unique), uska seller aur rishta | `ref`        | Hamesha (`archived`) |
 | `categories`                | Tree, attributes, variant ki seema, HSN ki list | `ref`           | Hamesha              |
 | `products`, `variants`      | Product, variants, barcode (unique)             | `ref`           | Hamesha (`archived`) |
@@ -103,7 +116,7 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 | `synonyms`                  | Search ke synonyms                              | `ref`           | Hamesha              |
 | `reviews`, `review_reports` | Reviews, photos ke refs, reports aur faisle     | `case`          | D-305 ke hisaab      |
 
-ST-1 me upar ki pehli chaar bani hain (`src/records.ts`), baaki apne subtask me. Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2) aur event ki copies (`copy_<cheez>`). Fields aur indexes code ke saath is file me judte hain.
+ST-1 aur ST-2 me upar ki pehli paanch bani hain (`src/records.ts`), baaki apne subtask me. Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2) aur event ki copies (`copy_<cheez>`). Fields aur indexes code ke saath is file me judte hain.
 
 ## 6. API
 
@@ -114,13 +127,20 @@ ST-1 me upar ki pehli chaar bani hain (`src/records.ts`), baaki apne subtask me.
 - `POST /application/documents` (signed upload), `PUT /application/documents/:documentId` (jodna), `DELETE` (hatana), `POST .../link` (5 minute ka link).
 - `POST /application/send` aur `/application/take-back`.
 
-Faisla, permission `catalog.seller.decide`: `POST /applications/:applicationId/approve` aur `/reject`. Seller Ops ki list aur padhne ke routes `18` ST-4 ke saath.
+Faisla, permission `catalog.seller.decide`: `POST /applications/:applicationId/approve` aur `/reject`.
+
+**ST-2 ke routes** (D-553, §3.8):
+
+- Seller app, apni application pe: `POST /application/appeal` aur `/application/appeal/take-back`.
+- Seller app, apne seller pe: `GET /store`; `POST /store/states/:stateCode/document`, `PUT .../document/:documentId`, `POST .../send` aur `.../take-back`.
+- Admin aur Master, padhna: `GET /applications` (queue), `/applications/counts`, `/applications/:applicationId` aur `GET /store-states`.
+- Admin, Seller Ops: `POST /applications/:applicationId/documents/:documentId/link`, `POST /applications/:applicationId/appeal/approve` aur `/appeal/keep` (Lead), `POST /store-states/:requestId/document/link`, `/approve` aur `/reject`.
 
 **Aage ke routes** contracts me ([tasks/README.md](../README.md)): categories, listings aur versions, daam, ingredients, search (public), product page (public cache), Home ka carousel (public) aur uski slides (Master), reviews aur reports. Bhejta hai: `catalog.seller.statusChanged`, `catalog.listing.published`, `catalog.price.changed`, `catalog.taxRate.changed`, `catalog.review.published`, `.hidden`. Leta hai: `commerce.stock.changed`, `commerce.nextBatch.changed`, `commerce.orderLine.delivered`, `commerce.sales.rolledUp`, `finance.seller.duesStage` ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
 
 ## 7. Security
 
-SR-034 (seller ki deewar: application aur dastavez hamesha maangne wale account ke), SR-038 (apni application pe khud faisla nahi; reject aur appeal alag), SR-061 aur SR-062 (dastavez private, sirf `assetId`), SR-065 (log me sirf ginti), SR-040 (user ka content sirf text), SR-041 (listing version), SR-042 (Pro daam), SR-059 aur SR-060 (reviews aur moderation), SR-069 (search ka input). Doosre seller ki application aur dastavez har route pe band: `scope-matrix.int.test.ts` (RT-35).
+SR-034 (seller ki deewar: application aur dastavez hamesha maangne wale account ke), SR-038 (apni application pe khud faisla nahi; reject aur appeal alag; jisne khud application bheji wo kisi seller ka faisla nahi, D-553 niyam 11), SR-061 aur SR-062 (dastavez private, sirf `assetId`), SR-065 (log me sirf ginti), SR-040 (user ka content sirf text), SR-041 (listing version), SR-042 (Pro daam), SR-059 aur SR-060 (reviews aur moderation), SR-069 (search ka input). Doosre seller ki application aur dastavez har route pe band: `scope-matrix.int.test.ts` (RT-35).
 
 ## 8. Dependencies
 
@@ -160,4 +180,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0  | 2026-11-22 | Module 11 ka pehla spec aur 11 subtasks (D-446); code abhi nahi.                                                |
 | v1.0.1  | 2026-12-10 | Home ka carousel (D-496): §3.2 niyam 7, §5 me `home_slides`, §6 me routes, naya ST-12 (charan 5, M); 29 points. |
 | v1.0.2  | 2026-12-23 | §3.2 niyam 1: categories teen level ki, ek line ke parichay ke saath, Customer ke menu ke liye (D-542).         |
-| v1.0.3 se v1.0.6 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. ST-1 ho gaya: PR #261 merge. §3.7: purane form ka code `CONFLICT`. `documentAdd` ki rate class `write` (`17` ST-2 ke PR me). §7: scope ka matrix (RT-35). |
+| v1.0.3 se v1.0.8 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. ST-1 ho gaya: PR #261 merge. §3.7: purane form ka code `CONFLICT`. `documentAdd` ki rate class `write` (`17` ST-2 ke PR me). §7: scope ka matrix (RT-35). ST-2 ka roop aur code: naya §3.8 (D-553), §5 me `store_states`, §6 me naye routes; branch `feat/seller-approval` pe. §3.7 ke niyam 8 aur 9: haq kiske paas, aur event kaun leta hai. |

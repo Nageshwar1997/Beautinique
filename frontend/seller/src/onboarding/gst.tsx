@@ -1,6 +1,7 @@
 import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
-import { Alert, Badge, Button, Skeleton } from '@beautinique/frontend-components';
-import { CheckboxFormField, TextFormField } from '@beautinique/frontend-forms';
+import { Alert, Badge, Skeleton } from '@beautinique/frontend-components';
+import { CheckboxFormField } from '@beautinique/frontend-forms';
+import { documentsOf } from '@beautinique/frontend-sellers';
 import {
   sellerGstSchema,
   type RouteOutput,
@@ -8,7 +9,6 @@ import {
   type SellerGst,
   type catalogRoutes,
 } from '@beautinique/shared-contracts';
-import { dummyGstinSchema, gstinSchema, makeDummyGstin } from '@beautinique/shared-validators';
 import { useQuery } from '@tanstack/react-query';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
 import { array, boolean, number, object, string, type output } from 'zod';
@@ -16,7 +16,8 @@ import { array, boolean, number, object, string, type output } from 'zod';
 import { useSellerClient } from '../seller.tsx';
 import { Unfold } from './business.tsx';
 import { SectionDetails } from './details.tsx';
-import { DocumentField, documentsOf } from './documents.tsx';
+import { DocumentField } from './documents.tsx';
+import { GstinField, gstinProblem } from './gstin.tsx';
 import { SectionForm, type FieldIssue, type PartForm } from './section-form.tsx';
 import { SectionPage } from './section-page.tsx';
 
@@ -41,7 +42,6 @@ export function statesOf(
 
 export function gstForm({ states, gstinCheck }: Options): PartForm<GstTyped, SellerGst> {
   const byCode = new Map(states.map((state) => [state.code, state]));
-  const schema = gstinCheck === 'dummy' ? dummyGstinSchema : gstinSchema;
   const chosenOf = (its: GstTyped) => its.states.filter(({ isChosen }) => isChosen);
   return {
     typed,
@@ -74,14 +74,8 @@ export function gstForm({ states, gstinCheck }: Options): PartForm<GstTyped, Sel
             },
           ];
         }
-        const field = `states.${String(at)}.gstin`;
-        const read = schema.safeParse(gstin);
-        if (!read.success) {
-          return read.error.issues.slice(0, 1).map(({ message }) => ({ field, message }));
-        }
-        return read.data.startsWith(state.gstCode)
-          ? []
-          : [{ field, message: `A GSTIN of this state starts with ${state.gstCode}.` }];
+        const message = gstinProblem(gstin, state.gstCode, gstinCheck);
+        return message === undefined ? [] : [{ field: `states.${String(at)}.gstin`, message }];
       }),
   };
 }
@@ -104,19 +98,19 @@ function StateFields({
   form,
   at,
   state,
-  isDummy,
+  gstinCheck,
   application,
 }: {
   form: UseFormReturn<GstTyped, unknown, SellerGst>;
   at: number;
   state: Options['states'][number];
-  isDummy: boolean;
+  gstinCheck: Options['gstinCheck'];
   application: SellerApplication;
 }) {
   const { control } = form;
   const place = String(at) as `${number}`;
   const isChosen = useWatch({ control, name: `states.${place}.isChosen` });
-  const goes = documentsOf(application, 'gstCertificate', state.code).length > 0;
+  const goes = documentsOf(application.documents, 'gstCertificate', state.code).length > 0;
   return (
     <li className="flex flex-col gap-4 rounded-lg border border-border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -127,35 +121,12 @@ function StateFields({
       </div>
       <Unfold isOpen={isChosen}>
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <TextFormField
-              control={control}
-              name={`states.${place}.gstin`}
-              label={`GSTIN of ${state.name}`}
-              description={`15 letters and digits. It starts with ${state.gstCode}.`}
-              autoComplete="off"
-              spellCheck="false"
-            />
-            {isDummy ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Make a dummy GSTIN of ${state.name}`}
-                  onPress={() => {
-                    form.setValue(`states.${place}.gstin`, makeDummyGstin(state.gstCode), {
-                      shouldDirty: true,
-                      shouldValidate: true,
-                      shouldTouch: true,
-                    });
-                  }}
-                >
-                  Make a dummy GSTIN
-                </Button>
-                <Badge tone="warning">DUMMY</Badge>
-              </div>
-            ) : null}
-          </div>
+          <GstinField
+            form={form}
+            name={`states.${place}.gstin`}
+            state={state}
+            gstinCheck={gstinCheck}
+          />
           <DocumentField
             application={application}
             kind="gstCertificate"
@@ -207,7 +178,7 @@ function GstForm({ application, options }: { application: SellerApplication; opt
                 form={form}
                 at={at}
                 state={state}
-                isDummy={options.gstinCheck === 'dummy'}
+                gstinCheck={options.gstinCheck}
                 application={application}
               />
             ))}

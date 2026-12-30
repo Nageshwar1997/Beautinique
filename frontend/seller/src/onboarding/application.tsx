@@ -1,11 +1,10 @@
 import { useDashboardAuth } from '@beautinique/frontend-auth-ui';
 import { Badge, type BadgeTone } from '@beautinique/frontend-components';
+import { SECTION_TITLES, reasonWords } from '@beautinique/frontend-sellers';
 import { formatDate } from '@beautinique/shared-clock';
 import {
-  SELLER_REJECT_REASON_WORDS,
   SELLER_SECTIONS,
   type SellerApplication,
-  type SellerRejectReason,
   type SellerSection,
   type SellerSectionState,
 } from '@beautinique/shared-contracts';
@@ -21,27 +20,27 @@ export const SECTION: Readonly<
   Record<SellerSection, { title: string; about: string; path: string }>
 > = Object.freeze({
   business: {
-    title: 'Business',
+    title: SECTION_TITLES.business,
     about: 'Its name, address and numbers, and its PAN card.',
     path: '/application/business',
   },
   brand: {
-    title: 'Brand',
+    title: SECTION_TITLES.brand,
     about: 'The brand you sell, and the proof that you may.',
     path: '/application/brand',
   },
   gst: {
-    title: 'GST',
+    title: SECTION_TITLES.gst,
     about: 'A GSTIN and its certificate for each state you sell from.',
     path: '/application/gst',
   },
   contacts: {
-    title: 'Contacts for customers',
+    title: SECTION_TITLES.contacts,
     about: 'Who customers reach. It is shown with every product.',
     path: '/application/contacts',
   },
   agreement: {
-    title: 'Agreement',
+    title: SECTION_TITLES.agreement,
     about: 'The seller agreement, and what you promise with it.',
     path: '/application/agreement',
   },
@@ -68,9 +67,13 @@ export function StateBadge({ state }: { state: SellerSectionState }) {
 /** A day in India, in words: "30 Dec 2026". */
 export const dayOf = (time: string) => formatDate(new Date(time));
 
+/** Its appeal is with Seller Ops, so it stays as it was answered (D-553 rule 6). */
+export const isAppealed = ({ status, rejection }: SellerApplication) =>
+  status === 'rejected' && rejection?.appeal.state === 'sent';
+
 /** It may be changed: before it is sent, and once it came back. */
-export const isOpen = ({ status }: SellerApplication) =>
-  status === 'draft' || status === 'rejected';
+export const isOpen = (application: SellerApplication) =>
+  application.status === 'draft' || (application.status === 'rejected' && !isAppealed(application));
 
 /** The parts that are not done, in the order of the checklist. */
 export const openSections = ({ sections }: SellerApplication): SellerSection[] =>
@@ -89,11 +92,7 @@ export function problemOf(
   if (sections[section] !== 'fix') return undefined;
   const found = rejection?.problems.find((one) => one.section === section);
   if (found === undefined) return undefined;
-  const words = (SELLER_REJECT_REASON_WORDS as Readonly<Record<string, string>>)[found.reason];
-  return {
-    reason: words ?? SELLER_REJECT_REASON_WORDS['other' satisfies SellerRejectReason],
-    note: found.note,
-  };
+  return { reason: reasonWords(found.reason), note: found.note };
 }
 
 /** The application of whoever is signed in, with the notice that comes before it. */

@@ -78,19 +78,44 @@ export const sellerOf = (letter: string, now: Date, personId?: string): Actor =>
     personId,
   );
 
-/** Whoever answers the applications: Seller Ops, for all of India (D-084). */
+/** The same with the role in their approved store (D-553 rule 7). */
+export const ownerOf = (letter: string, now: Date, sellerId: string): Actor => {
+  const seller = sellerOf(letter, now);
+  const inStore = [catalogPermissions.storeRead, catalogPermissions.storeStateAdd].map(
+    ({ name }) => ({
+      role: 'accountOwner',
+      permission: name,
+      scope: { type: 'seller' as const, id: sellerId },
+    }),
+  );
+  return { ...seller, grants: [...seller.grants, ...inStore] };
+};
+
+const inIndia = (role: string, permissions: readonly { name: string }[]) =>
+  permissions.map(({ name }) => ({
+    role,
+    permission: name,
+    scope: { type: 'national' as const },
+  }));
+const { sellerRead, documentOpen, sellerDecide, appealAnswer } = catalogPermissions;
+
+/** Whoever answers the applications: an Executive of Seller Ops, for all of India (D-084, D-553). */
 export const staffOf = (letter: string, now: Date, personId?: string): Actor =>
   actorOf(
     'admin',
     letter,
     now,
-    [
-      {
-        role: 'sellerOps',
-        permission: catalogPermissions.sellerDecide.name,
-        scope: { type: 'national' },
-      },
-    ],
+    inIndia('sellerOpsExecutive', [sellerRead, documentOpen, sellerDecide]),
+    personId,
+  );
+
+/** The Lead, who answers the appeals too. */
+export const leadOf = (letter: string, now: Date, personId?: string): Actor =>
+  actorOf(
+    'admin',
+    letter,
+    now,
+    inIndia('sellerOpsLead', [sellerRead, documentOpen, sellerDecide, appealAnswer]),
     personId,
   );
 
@@ -166,7 +191,7 @@ export interface Bench {
   call(
     routeId: string,
     actor: Actor,
-    input?: { params?: Record<string, string>; body?: unknown },
+    input?: { params?: Record<string, string>; query?: Record<string, string>; body?: unknown },
   ): Promise<Answer>;
   /** The asker's application as they read it. */
   read(actor: Actor): Promise<SellerApplication>;
@@ -184,6 +209,13 @@ export interface Bench {
     actor: Actor,
     parts?: { business?: SellerBusiness; brand?: SellerBrand; gst?: SellerGst },
   ): Promise<SellerApplication>;
+  /** An approved seller of an account named by one letter: their store, and the owner of it. */
+  store(
+    letter: string,
+    parts?: { business?: SellerBusiness; brand?: SellerBrand; gst?: SellerGst },
+  ): Promise<{ sellerId: string; owner: Actor; applicationId: string }>;
+  /** Uploads the certificate of one more state and adds it; gives its id. */
+  certify(owner: Actor, stateCode: number): Promise<string>;
   /** The data of the events of a type in the outbox, in the order they were written. */
   events(type: string): Promise<Record<string, unknown>[]>;
   audits(): Promise<AuditRead[]>;
@@ -351,7 +383,10 @@ export async function openBench(
     facades,
     alert: () => undefined,
     // The events stay in the outbox, for the tests to read.
-    delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('failed') },
+    delivery: {
+      subscribers: new Set(['audit', 'identity', 'notify']),
+      deliver: () => Promise.resolve('failed'),
+    },
     ...(options.gstinCheck === undefined ? {} : { gstinCheck: options.gstinCheck }),
     tickMs: 3_600_000,
     bootDelayMs: 3_600_000,
@@ -365,11 +400,7 @@ export async function openBench(
     logger: { error: () => undefined },
     actorOf: () => undefined,
   });
-  const registrations = catalogRegistrations({
-    kit,
-    applications: service.applications,
-    sellers: service.sellers,
-  });
+  const registrations = catalogRegistrations(kit, service.parts);
   let requests = 0;
 
   const call: Bench['call'] = async (routeId, actor, input = {}) => {
@@ -378,7 +409,7 @@ export async function openBench(
     if (registration === undefined) throw new Error(`No route ${routeId}.`);
     const { status, body } = await registration.run({
       params: input.params ?? {},
-      query: {},
+      query: input.query ?? {},
       body: input.body,
       headers: { 'x-beautinique-client-ip': '198.51.100.4', 'user-agent': 'Mozilla/5.0 (test)' },
       requestId: `req-${name}-${String(requests)}`,
@@ -434,6 +465,12 @@ export async function openBench(
     others.agreed.set(actor.accountId, { version: AGREEMENT, at: clock.now().toISOString() });
     return read(actor);
   };
+  const sent: Bench['sent'] = async (actor, parts) => {
+    const { version } = await fill(actor, parts);
+    const answer = await call('catalog.application.send', actor, { body: { version } });
+    if (answer.code !== undefined) throw new Error(`The send gave ${answer.code}.`);
+    return answer.body as SellerApplication;
+  };
   const events: Bench['events'] = async (type) =>
     (
       await db
@@ -456,11 +493,32 @@ export async function openBench(
     save,
     add,
     fill,
-    async sent(actor, parts) {
-      const { version } = await fill(actor, parts);
-      const answer = await call('catalog.application.send', actor, { body: { version } });
-      if (answer.code !== undefined) throw new Error(`The send gave ${answer.code}.`);
-      return answer.body as SellerApplication;
+    sent,
+    async store(letter, parts) {
+      const { id, version } = await sent(sellerOf(letter, clock.now()), parts);
+      const answer = await call('catalog.seller.approve', staffOf('f', clock.now()), {
+        params: { applicationId: id },
+        body: { version },
+      });
+      if (answer.code !== undefined) throw new Error(`The approval gave ${answer.code}.`);
+      const { sellerId } = answer.body as { sellerId: string };
+      return { sellerId, owner: ownerOf(letter, clock.now(), sellerId), applicationId: id };
+    },
+    async certify(owner, stateCode) {
+      const params = { stateCode: String(stateCode) };
+      const signed = await call('catalog.store_state.upload', owner, {
+        params,
+        body: { type: 'pdf', bytes: 2_000 },
+      });
+      if (signed.code !== undefined) throw new Error(`The upload gave ${signed.code}.`);
+      const { documentId } = signed.body as { documentId: string };
+      const file = files.get(documentId);
+      if (file !== undefined) file.state = 'ready';
+      const added = await call('catalog.store_state.document', owner, {
+        params: { ...params, documentId },
+      });
+      if (added.code !== undefined) throw new Error(`The file gave ${added.code}.`);
+      return documentId;
     },
     events,
     audits: async () => (await events('catalog.audit.recorded')) as unknown as AuditRead[],

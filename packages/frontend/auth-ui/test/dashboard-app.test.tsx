@@ -9,10 +9,10 @@ import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import { systemClock } from '@beautinique/shared-clock';
-import { logsRoutes, type PasswordApp } from '@beautinique/shared-contracts';
+import { identityRoutes, logsRoutes, type PasswordApp } from '@beautinique/shared-contracts';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { createContext, useContext, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,6 +28,7 @@ import {
   createDashboardClient,
   dashboardAppRoutes,
   startDashboardApp,
+  usePagesClient,
   type DashboardAppClient,
   type DashboardAppParts,
   type DashboardClientParts,
@@ -263,14 +264,14 @@ describe('startDashboardApp (D-505, SR-089, SR-099)', () => {
     vi.restoreAllMocks();
   });
 
-  const AppContext = createContext<unknown>('no client');
-  /** What the app's own Provider gives its pages: here, the client it was given. */
-  const Provider = ({ client, children }: { client: DashboardAppClient; children: ReactNode }) => (
-    <AppContext value={client}>{children}</AppContext>
-  );
+  /** The routes of the app's own pages, which come with their chunk (D-506). */
+  const PAGE_ROUTES = Object.freeze({
+    ...DASHBOARD_APP_ROUTES,
+    allowlist: identityRoutes.allowlist.list,
+  });
 
   interface Started {
-    fake: ReturnType<typeof fakeApiClient<typeof DASHBOARD_APP_ROUTES>>;
+    fake: ReturnType<typeof fakeApiClient<typeof PAGE_ROUTES>>;
     client: DashboardAppClient;
     given: { client?: DashboardClientParts; routes?: DashboardAppParts; page?: unknown };
   }
@@ -284,14 +285,14 @@ describe('startDashboardApp (D-505, SR-089, SR-099)', () => {
       root.id = 'root';
       document.body.append(root);
     }
-    const fake = fakeApiClient(DASHBOARD_APP_ROUTES, {
+    const fake = fakeApiClient(PAGE_ROUTES, {
       clientErrors: () => Promise.resolve(undefined),
       ...replies,
     });
     const client = fake.client as DashboardAppClient;
     const given: Started['given'] = {};
     const Home = () => {
-      given.page = useContext(AppContext);
+      given.page = usePagesClient(PAGE_ROUTES);
       return <h1>Welcome</h1>;
     };
     const Broken = () => {
@@ -306,10 +307,14 @@ describe('startDashboardApp (D-505, SR-089, SR-099)', () => {
           pitch: { headline: 'Your sub-district, in one place.', points: [] },
           appVersion: '1.2.3',
           wakeUrl: 'https://bq.example/wake',
-          createClient: (from) => {
-            given.client = from;
-            return client;
-          },
+          ...(options.own === false
+            ? {}
+            : {
+                createClient: (from) => {
+                  given.client = from;
+                  return client;
+                },
+              }),
           routes: (from) => {
             given.routes = from;
             return dashboardAppRoutes({
@@ -323,14 +328,13 @@ describe('startDashboardApp (D-505, SR-089, SR-099)', () => {
               ],
             });
           },
-          ...(options.own === false ? {} : { Provider }),
         }),
       );
     });
     return { fake, client, given };
   }
 
-  it("wakes the server, then shows the app's own page inside its Provider to who is signed in", async () => {
+  it("wakes the server, then shows the app's own page, on its one client, to who is signed in", async () => {
     const { client, given } = start({
       currentSession: () => sessionOf(systemClock, { app: 'admin' }),
     });
@@ -357,13 +361,17 @@ describe('startDashboardApp (D-505, SR-089, SR-099)', () => {
     ).toBeInTheDocument();
   });
 
-  it('an app with nothing of its own needs no Provider', async () => {
-    const { given } = start(
-      { currentSession: () => sessionOf(systemClock, { app: 'admin' }) },
-      { own: false },
+  it("makes the app's client itself, with the sign-in's routes and no page's", async () => {
+    const made = vi.mocked(apiClient.createApiClient);
+    made.mockClear();
+    start({}, { own: false });
+    expect(made).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ app: 'admin', appVersion: '1.2.3', routes: DASHBOARD_APP_ROUTES }),
     );
-    await screen.findByRole('heading', { level: 1, name: 'Welcome' });
-    expect(given.page).toBe('no client');
+    // Nobody is signed in here: the session's route has no server to answer it.
+    await waitFor(() => {
+      expect(new Set(wakes)).toEqual(new Set(['https://bq.example/wake']));
+    });
   });
 
   it("tells the server of a page that broke, once, by its route's template and with no email", async () => {

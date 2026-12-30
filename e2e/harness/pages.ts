@@ -5,6 +5,7 @@
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, type APIResponse, type Page, type Request } from '@playwright/test';
 
+import { clearRateLimits } from './rate-limits.ts';
 import { GATEWAY_ORIGIN } from './setup.ts';
 
 /** The rest of the minute whose count an earlier test used up, and the app's next try after it. */
@@ -80,7 +81,9 @@ export async function expectNoFraming(page: Page, url: string): Promise<void> {
 /**
  * Every problem of the pages, each with its path; an empty list means they passed. `headings` has
  * each path with the `h1` it shows: a spinner, a sign-in or "Not found" in its place fails. The
- * gateway answers the first `/wake`, and that answer is given again to each later load.
+ * gateway answers the first `/wake`, and that answer is given again to each later load. Each page
+ * starts from no counts of the rate limits: Master's twelve pages, six loads of each, are more reads
+ * than an account has in a minute (SR-008), and past them an app has no page to check.
  */
 export async function checkPages(
   page: Page,
@@ -95,6 +98,7 @@ export async function checkPages(
   const clientErrors = clientErrorsOf(page);
   const problems: string[] = [];
   for (const [path, heading] of Object.entries(headings)) {
+    await clearRateLimits();
     if (awake === undefined) {
       await page.goto(path);
       await expect.poll(() => awake?.status(), { timeout: AWAKE_WITHIN_MS }).toBe(204);

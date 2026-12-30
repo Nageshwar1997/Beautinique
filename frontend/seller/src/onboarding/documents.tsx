@@ -5,17 +5,20 @@ import {
   Button,
   Dialog,
   FileUpload,
-  Link,
   formatFileSize,
   type FileUploadItem,
   type FileUploadState,
-  type FileUploadType,
 } from '@beautinique/frontend-components';
+import {
+  DOCUMENT_TYPES,
+  documentItem,
+  documentsOf,
+  isImage,
+  type OpenDocument,
+} from '@beautinique/frontend-sellers';
 import {
   ApiError,
   SELLER_DOCUMENT_MAX,
-  SELLER_DOCUMENT_MAX_BYTES,
-  SELLER_DOCUMENT_TYPES,
   type SellerApplication,
   type SellerDocument,
   type SellerDocumentKind,
@@ -24,26 +27,14 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useSellerClient } from '../seller.tsx';
-import { dayOf, useKeep } from './application.tsx';
+import { useKeep } from './application.tsx';
 import { useHold } from './hold.tsx';
 
 // The documents of an application (D-552 rule 8). A file is kept as soon as it is there, apart from
 // the form's Save, in three steps: the server signs an address, the browser sends the file straight
 // to the private storage (SR-007), and the server checks it and joins it to the application. A step
-// that failed goes on from where it stopped: a file that is sent is not sent twice.
-
-const TYPE: Readonly<Record<SellerDocumentType, Omit<FileUploadType, 'id' | 'maxBytes'>>> =
-  Object.freeze({
-    pdf: { name: 'PDF', mime: 'application/pdf', extensions: ['.pdf'] },
-    jpeg: { name: 'JPEG', mime: 'image/jpeg', extensions: ['.jpg', '.jpeg'] },
-    png: { name: 'PNG', mime: 'image/png', extensions: ['.png'] },
-    webp: { name: 'WebP', mime: 'image/webp', extensions: ['.webp'] },
-  });
-export const DOCUMENT_TYPES: readonly FileUploadType[] = SELLER_DOCUMENT_TYPES.map((id) => ({
-  id,
-  maxBytes: SELLER_DOCUMENT_MAX_BYTES[id],
-  ...TYPE[id],
-}));
+// that failed goes on from where it stopped: a file that is sent is not sent twice. The certificate
+// of a new state goes the same way (D-553 rule 10).
 
 /** An image is made again before it is kept: how long to wait before each time it is asked about. */
 export const CHECK_WAITS_MS: readonly number[] = [1000, 2000, 3000, 5000, 5000, 10_000, 10_000];
@@ -51,18 +42,6 @@ export const CHECK_WAITS_MS: readonly number[] = [1000, 2000, 3000, 5000, 5000, 
 const COUNTDOWN_MAX_S = 10 * 60;
 /** The address ran out, or nothing is there: the whole of it again. */
 const SEND_AGAIN: ReadonlySet<string> = new Set(['MEDIA_UPLOAD_EXPIRED', 'MEDIA_NOT_READY']);
-
-const isImage = (type: SellerDocumentType) => type !== 'pdf';
-/** "PDF, 1.2 MB": a file's own name is never kept. */
-export const documentWords = ({ type, bytes }: Pick<SellerDocument, 'type' | 'bytes'>) =>
-  `${TYPE[type].name}, ${formatFileSize(bytes)}`;
-
-/** The documents of a kind, and of a state for a certificate of GST. */
-export const documentsOf = (
-  { documents }: SellerApplication,
-  kind: SellerDocumentKind,
-  stateCode: number | null = null,
-) => documents.filter((one) => one.kind === kind && one.stateCode === stateCode);
 
 /** Waits, unless it is stopped first. */
 const pause = (ms: number, signal: AbortSignal) =>
@@ -102,6 +81,21 @@ function useSecondsTo(time: number): number {
   return Math.max(0, Math.ceil((time - now) / 1000));
 }
 
+type Stoppable = { signal: AbortSignal };
+
+/** The calls that a field of files makes. */
+export interface FileSteps {
+  /** Asks for an address to send a file to. */
+  sign: (
+    file: { type: SellerDocumentType; bytes: number },
+    options: Stoppable,
+  ) => Promise<{ documentId: string; upload: Parameters<typeof sendFile>[0] }>;
+  /** Joins a sent file; false while it is not ready yet. */
+  add: (documentId: string, options: Stoppable) => Promise<boolean>;
+  /** Reads again what the files are of. */
+  readAgain: () => Promise<unknown>;
+}
+
 interface Sending {
   id: string;
   file: File;
@@ -113,9 +107,7 @@ interface Sending {
 }
 
 /** The files on their way to one field. */
-function useSending(kind: SellerDocumentKind, stateCode: number | null) {
-  const client = useSellerClient();
-  const { keep, readAgain } = useKeep();
+function useSending({ sign, add, readAgain }: FileSteps) {
   const now = useNow();
   const [files, setFiles] = useState<readonly Sending[]>([]);
   /** The words of a server that takes no files now, until it takes one again (DS-6.7). */
@@ -149,10 +141,7 @@ function useSending(kind: SellerDocumentKind, stateCode: number | null) {
     try {
       if (documentId === undefined) {
         change(id, { state: { kind: 'sending' } });
-        const signed = await client.documentUpload(
-          { body: { kind, stateCode, type, bytes: file.size } },
-          { signal },
-        );
+        const signed = await sign({ type, bytes: file.size }, { signal });
         setPaused(undefined);
         await sendFile(signed.upload, file, {
           signal,
@@ -164,12 +153,7 @@ function useSending(kind: SellerDocumentKind, stateCode: number | null) {
       }
       change(id, { state: { kind: 'checking' }, documentId });
       for (const wait of [...CHECK_WAITS_MS, null]) {
-        const { added, application } = await client.documentAdd(
-          { params: { documentId } },
-          { signal },
-        );
-        if (added) {
-          keep(application);
+        if (await add(documentId, { signal })) {
           drop(id);
           return;
         }
@@ -227,136 +211,45 @@ function useSending(kind: SellerDocumentKind, stateCode: number | null) {
   };
 }
 
-/**
- * Opens a document: an image in a tab of its own, a PDF as a download (D-552 rule 8). Its link lives
- * 5 minutes, so it is asked for with the press, and stays as a link for a browser that opened none.
- */
-export function ViewDocument({ document, name }: { document: SellerDocument; name: string }) {
+/** Opens a document of the application. */
+export function useOpenDocument(): OpenDocument {
   const client = useSellerClient();
-  const [state, setState] = useState<{ url?: string; error?: string; isPending?: boolean }>({});
-  const act = isImage(document.type) ? 'View' : 'Download';
-  useEffect(() => {
-    if (state.url === undefined) return;
-    const timer = window.setTimeout(() => {
-      setState({});
-    }, 4.5 * 60_000);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [state.url]);
-  if (state.url !== undefined) {
-    return (
-      <Link
-        href={state.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        variant="standalone"
-        aria-label={`Open ${name} in a new tab`}
-      >
-        Open
-      </Link>
-    );
-  }
-  return (
-    <span className="flex flex-wrap items-center gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        isPending={state.isPending ?? false}
-        aria-label={`${act} ${name}`}
-        onPress={() => {
-          setState({ isPending: true });
-          client.documentLink({ params: { documentId: document.id } }).then(
-            ({ url }) => {
-              window.open(url, '_blank', 'noopener,noreferrer');
-              setState({ url });
-            },
-            (error: unknown) => {
-              setState({ error: toUiError(error, client.documentLink.route).message });
-            },
-          );
-        }}
-      >
-        {act}
-      </Button>
-      {state.error === undefined ? null : (
-        <span role="alert" className="text-sm text-error">
-          {state.error}
-        </span>
-      )}
-    </span>
-  );
+  return ({ id }) => client.documentLink({ params: { documentId: id } });
 }
 
-/** Documents to read only, once the application is sent or approved. */
-export function DocumentList({
-  label,
-  documents,
-}: {
-  label: string;
-  documents: readonly SellerDocument[];
-}) {
-  return (
-    <FileUpload
-      label={label}
-      types={DOCUMENT_TYPES}
-      files={documents.map((one, at) => itemOf(one, label, at, documents.length))}
-      maxFiles={Math.max(1, documents.length)}
-      isReadOnly
-      onChoose={() => undefined}
-      onCancel={() => undefined}
-      onRetry={() => undefined}
-    />
-  );
-}
-
-function itemOf(
-  document: SellerDocument,
-  label: string,
-  at: number,
-  of: number,
-): FileUploadItem & { document: SellerDocument } {
-  const words = documentWords(document);
-  const name = of > 1 ? `${String(at + 1)}. ${words}` : words;
-  return {
-    id: document.id,
-    name,
-    detail: `Added ${dayOf(document.addedAt)}`,
-    isImage: isImage(document.type),
-    state: { kind: 'added' },
-    actions: <ViewDocument document={document} name={`${label}: ${name}`} />,
-    document,
-  };
-}
-
-export interface DocumentFieldProps {
-  application: SellerApplication;
-  kind: SellerDocumentKind;
-  stateCode?: number | null;
+export interface FileFieldProps {
   label: string;
   description?: ReactNode;
+  /** The ones that are there. */
+  documents: readonly SellerDocument[];
+  /** With one alone, a new one takes its place. */
+  max: number;
+  steps: FileSteps;
+  open?: OpenDocument;
+  /** Removes one, after a question; left out where one is only replaced. */
+  remove?: (documentId: string) => Promise<void>;
 }
 
-/** The field of one kind of document: what is there, what is on its way, and a new one. */
-export function DocumentField({
-  application,
-  kind,
-  stateCode = null,
+/** A field of documents: what is there, what is on its way, and a new one. */
+export function FileField({
   label,
   description,
-}: DocumentFieldProps) {
-  const client = useSellerClient();
-  const { keep, readAgain } = useKeep();
-  const sending = useSending(kind, stateCode);
+  documents: there,
+  max,
+  steps,
+  open,
+  remove,
+}: FileFieldProps) {
+  const sending = useSending(steps);
   const seconds = useSecondsTo(sending.waitsUntil);
   const [toRemove, setToRemove] = useState<{ id: string; name: string }>();
   const [isAsking, setAsking] = useState(false);
   const [removal, setRemoval] = useState<{ isPending: boolean; error?: string }>({
     isPending: false,
   });
-  const max = SELLER_DOCUMENT_MAX[kind];
-  const there = documentsOf(application, kind, stateCode);
-  const added = there.map((one, at) => itemOf(one, label, at, there.length));
+  const added = there.map((one, at) =>
+    documentItem(one, { label, at, of: there.length, ...(open === undefined ? {} : { open }) }),
+  );
   const countdown = `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
   const onItsWay = sending.files.map(({ id, file, type, state, canRetry }): FileUploadItem => ({
     id,
@@ -386,11 +279,15 @@ export function DocumentField({
         }}
         onCancel={sending.drop}
         onRetry={sending.retry}
-        onRemove={(id) => {
-          setToRemove({ id, name: added.find((one) => one.id === id)?.name ?? '' });
-          setRemoval({ isPending: false });
-          setAsking(true);
-        }}
+        {...(remove === undefined
+          ? {}
+          : {
+              onRemove: (id: string) => {
+                setToRemove({ id, name: added.find((one) => one.id === id)?.name ?? '' });
+                setRemoval({ isPending: false });
+                setAsking(true);
+              },
+            })}
       />
       <Dialog
         role="alertdialog"
@@ -409,19 +306,17 @@ export function DocumentField({
               variant="destructive"
               isPending={removal.isPending}
               onPress={() => {
-                if (toRemove === undefined) return;
+                if (toRemove === undefined || remove === undefined) return;
                 setRemoval({ isPending: true });
-                client.documentRemove({ params: { documentId: toRemove.id } }).then(
-                  (after) => {
-                    keep(after);
+                remove(toRemove.id).then(
+                  () => {
                     setRemoval({ isPending: false });
                     close();
                   },
                   (error: unknown) => {
-                    const { message } = toUiError(error, client.documentRemove.route);
-                    setRemoval({ isPending: false, error: message });
+                    setRemoval({ isPending: false, error: toUiError(error).message });
                     // It may be gone all the same, by this press or in another tab.
-                    void readAgain();
+                    void steps.readAgain();
                   },
                 );
               }}
@@ -443,5 +338,47 @@ export function DocumentField({
         </div>
       </Dialog>
     </>
+  );
+}
+
+export interface DocumentFieldProps {
+  application: SellerApplication;
+  kind: SellerDocumentKind;
+  stateCode?: number | null;
+  label: string;
+  description?: ReactNode;
+}
+
+/** The field of one kind of document of the application. */
+export function DocumentField({
+  application,
+  kind,
+  stateCode = null,
+  label,
+  description,
+}: DocumentFieldProps) {
+  const client = useSellerClient();
+  const { keep, readAgain } = useKeep();
+  return (
+    <FileField
+      label={label}
+      description={description}
+      documents={documentsOf(application.documents, kind, stateCode)}
+      max={SELLER_DOCUMENT_MAX[kind]}
+      open={useOpenDocument()}
+      steps={{
+        sign: (file, options) =>
+          client.documentUpload({ body: { kind, stateCode, ...file } }, options),
+        add: async (documentId, options) => {
+          const after = await client.documentAdd({ params: { documentId } }, options);
+          if (after.added) keep(after.application);
+          return after.added;
+        },
+        readAgain,
+      }}
+      remove={async (documentId) => {
+        keep(await client.documentRemove({ params: { documentId } }));
+      }}
+    />
   );
 }

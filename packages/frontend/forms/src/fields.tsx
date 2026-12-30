@@ -1,9 +1,11 @@
 import {
   CodeInput,
   PasswordField,
+  TextArea,
   TextField,
   type CodeInputProps,
   type PasswordFieldProps,
+  type TextAreaProps,
   type TextFieldProps,
 } from '@beautinique/frontend-components';
 import { useRef } from 'react';
@@ -50,6 +52,29 @@ export function TextFormField<TValues extends FieldValues, TOutput = TValues>({
 }: TextFormFieldProps<TValues, TOutput>) {
   const field = useField({ control, name });
   return <TextField {...props} {...field} isDisabled={props.isDisabled ?? field.isDisabled} />;
+}
+
+export type TextAreaFormFieldProps<TValues extends FieldValues, TOutput = TValues> = Controlled<
+  TValues,
+  TOutput
+> &
+  Omit<TextAreaProps, BaseProps | 'textAreaRef'>;
+
+/** A text of a few lines of a form, with its count. */
+export function TextAreaFormField<TValues extends FieldValues, TOutput = TValues>({
+  control,
+  name,
+  ...props
+}: TextAreaFormFieldProps<TValues, TOutput>) {
+  const { inputRef, ...field } = useField({ control, name });
+  return (
+    <TextArea
+      {...props}
+      {...field}
+      textAreaRef={inputRef}
+      isDisabled={props.isDisabled ?? field.isDisabled}
+    />
+  );
 }
 
 export type PasswordFormFieldProps<TValues extends FieldValues, TOutput = TValues> = Controlled<

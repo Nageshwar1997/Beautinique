@@ -1,8 +1,9 @@
+import { InboxProvider } from '@beautinique/frontend-inbox';
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { SellerClient } from './client.ts';
 
-// What Seller's own pages need besides the session: its API client.
+// What Seller's own pages need besides the session: its API client, and the inbox's.
 
 const SellerContext = createContext<SellerClient | null>(null);
 
@@ -12,7 +13,11 @@ export interface SellerProviderProps {
 }
 
 export function SellerProvider({ client, children }: SellerProviderProps) {
-  return <SellerContext value={client}>{children}</SellerContext>;
+  return (
+    <SellerContext value={client}>
+      <InboxProvider client={client}>{children}</InboxProvider>
+    </SellerContext>
+  );
 }
 
 /** Seller's client; only inside `SellerProvider`. */

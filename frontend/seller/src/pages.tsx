@@ -4,22 +4,33 @@ import {
   DashboardSession,
   DashboardSignInHelp,
   useDashboardSession,
+  usePagesClient,
   type CurrentSession,
 } from '@beautinique/frontend-auth-ui';
 import { Link } from '@beautinique/frontend-components';
-import { HomeIcon, SecurityIcon } from '@beautinique/frontend-icons';
+import { HomeIcon, MailIcon, SecurityIcon } from '@beautinique/frontend-icons';
+import { INBOX_PATH, INBOX_PERMISSION, OwnInbox, OwnInboxBell } from '@beautinique/frontend-inbox';
 import { formatDate, formatTime } from '@beautinique/shared-clock';
 import type { ReactNode } from 'react';
 
 import { APP_NAME, DATA_NOTICE_PATH, HOST } from './app.ts';
+import { SELLER_ROUTES } from './client.ts';
 import { ApplicationOnHome } from './onboarding/home.tsx';
+import { SellerProvider } from './seller.tsx';
 
 // The pages inside the session: one chunk of their own, which a visit that starts at sign-in loads
 // only after it (DS-10.9, D-505).
 
-/** Seller's nav (DS-5.5): Home and Security now; each phase adds its own pages (D-551 rule 6). */
+/** Seller's nav (DS-5.5): Home, the Inbox (D-553) and Security; each phase adds its own pages. */
 export const NAV: readonly ShellNavItem[] = Object.freeze([
   { id: 'home', label: 'Home', href: '/', icon: <HomeIcon size={20} /> },
+  {
+    id: 'inbox',
+    label: 'Inbox',
+    href: INBOX_PATH,
+    icon: <MailIcon size={20} />,
+    permission: INBOX_PERMISSION,
+  },
   {
     id: 'security',
     label: 'Security',
@@ -28,9 +39,25 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
   },
 ]);
 
-/** The session's layout: the dashboard shell, its nav and the account menu. */
+/** The session's layout: the dashboard shell, its nav, the Inbox's bell and the account menu. */
 export function SessionLayout() {
-  return <DashboardSession nav={NAV} helpHref="/help" creditsHref="/credits" />;
+  return (
+    <DashboardSession
+      nav={NAV}
+      helpHref="/help"
+      creditsHref="/credits"
+      actions={<OwnInboxBell />}
+    />
+  );
+}
+
+/** The session: its layout, with the app's client for these pages, whose routes come with them. */
+export function SellerSession() {
+  return (
+    <SellerProvider client={usePagesClient(SELLER_ROUTES)}>
+      <SessionLayout />
+    </SellerProvider>
+  );
 }
 
 /** When the session ends whatever the user does (D-181), in India's time. */
@@ -78,6 +105,13 @@ export function Home() {
   );
 }
 
+/** What Seller Ops answered, and the news of the store (D-553 rules 8 and 9). */
+export function Inbox() {
+  return (
+    <OwnInbox about="The answers of Seller Ops and the news of your store, the newest first. A row you open is read." />
+  );
+}
+
 /** Seller's Help page (D-505): what each part is for, and who helps with signing in. */
 export function SellerHelp() {
   return (
@@ -85,8 +119,16 @@ export function SellerHelp() {
       <HelpTopic title="Home">
         Your application to sell, in five parts that you do in any order: your business, your brand,
         your GST, the contacts for customers and the agreement. Once all are done you review it and
-        send it, and the answer comes here. You can take it back until then. Below it is when your
-        session ends.
+        send it, and the answer comes here. You can take it back until then. If it is sent back, put
+        right what it says and send it again; or, if you find the answer wrong, &quot;Appeal&quot;
+        it once: the Lead of Seller Ops, who did not give it, looks at it. Once you are approved,
+        Home shows your store and its states. Where we open a warehouse, you can add the state with
+        its GSTIN and certificate whenever you like.
+      </HelpTopic>
+      <HelpTopic title="Inbox">
+        The answers of Seller Ops to your application, your appeal and your states, and the states
+        that you can add. The bell at the top counts what you have not read. An answer comes by
+        email too, by day.
       </HelpTopic>
       <HelpTopic title="Security">
         &quot;My devices&quot; shows where you are signed in, in every app, and signs out one of

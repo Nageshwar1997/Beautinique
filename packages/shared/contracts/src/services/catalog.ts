@@ -1,6 +1,7 @@
-// The catalog's side of the contracts (docs/tasks/11-catalog/TASK.md §3.1, D-552): a seller's
-// application with its five sections and its documents, the staff's answer to it, and the news of a
-// seller's status. Listings, prices and search join with their own work.
+// The catalog's side of the contracts (docs/tasks/11-catalog/TASK.md §3.1 and §3.8, D-552, D-553): a
+// seller's application with its five sections and its documents, the staff's lists and answers, an
+// appeal, the GSTIN of one more state of an approved seller, and the news of each. Listings, prices
+// and search join with their own work.
 import {
   array,
   boolean,
@@ -19,12 +20,21 @@ import {
 import { defineErrors } from '../error-codes.ts';
 import { defineEvent } from '../event.ts';
 import { defineRoute } from '../route.ts';
+import { LGD_CODE } from './areas.ts';
 import { catalogPermissions } from './catalog-access.ts';
 import { LINK_LIKE, PERSON_NAME } from './identity.ts';
 import { defineMediaPurpose, type MediaFileType } from './media.ts';
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
-const { applicationManage, sellerDecide } = catalogPermissions;
+const {
+  applicationManage,
+  sellerRead,
+  documentOpen,
+  sellerDecide,
+  appealAnswer,
+  storeRead,
+  storeStateAdd,
+} = catalogPermissions;
 
 /** The life of an application (D-552 rule 3): `rejected` may be put right and sent again. */
 export const SELLER_APPLICATION_STATUSES = ['draft', 'submitted', 'approved', 'rejected'] as const;
@@ -57,6 +67,37 @@ export const SELLER_DOCUMENT_MAX: Readonly<Record<SellerDocumentKind, number>> =
 /** The most states a seller gives a GSTIN for: every state and union territory of India. */
 export const SELLER_GST_STATES_MAX = 40;
 export const SELLER_NOTE_MAX = 300;
+/** What a seller says of an answer that they think is wrong (D-553 rule 6). */
+export const SELLER_APPEAL_MAX = 500;
+
+/**
+ * An appeal of the answer to an application (D-553 rule 6): `open` can be sent, `sent` waits for its
+ * answer, `kept` was answered and the answer stays, and `closed` is past: taken back, the application
+ * was changed, or its files went.
+ */
+export const SELLER_APPEAL_STATES = ['open', 'sent', 'kept', 'closed'] as const;
+export type SellerAppealState = (typeof SELLER_APPEAL_STATES)[number];
+
+/**
+ * The GSTIN of one more state of an approved seller (D-553 rule 10): `toDo` has nothing sent,
+ * `rejected` is put right and sent again, `approved` is on the store.
+ */
+export const STORE_STATE_STATUSES = ['toDo', 'submitted', 'rejected', 'approved'] as const;
+export type StoreStateStatus = (typeof STORE_STATE_STATUSES)[number];
+
+/** The lists of Seller Ops (D-553 rule 5), in the order of their tabs. */
+export const SELLER_QUEUES = ['toCheck', 'appeals', 'sentBack', 'approved'] as const;
+export type SellerQueue = (typeof SELLER_QUEUES)[number];
+export const SELLER_QUEUE_PAGE = 20;
+
+/** What Seller Ops looks at first on a row (D-553 rule 5). */
+export const SELLER_MARKS = [
+  'sameBrand',
+  'sameGstin',
+  'brandHasDistributor',
+  'relatedParty',
+] as const;
+export type SellerMark = (typeof SELLER_MARKS)[number];
 
 /** Why a section is sent back (D-552 rule 11): one of the section's own list, with a short note. */
 export const SELLER_REJECT_REASONS = Object.freeze({
@@ -124,6 +165,18 @@ export const catalogErrors = defineErrors('catalog', {
   DOCUMENT_REFUSED: 422,
   /** The application is not with Seller Ops any more: taken back, or answered by someone else. */
   APPLICATION_NOT_SENT: 409,
+  /** This answer cannot be appealed, or not any more (D-553 rule 6). */
+  APPEAL_CLOSED: 409,
+  /** The appeal is with the Lead: it is taken back before anything changes. */
+  APPEAL_SENT: 409,
+  /** The appeal does not wait for an answer any more: taken back, or answered by someone else. */
+  APPEAL_NOT_SENT: 409,
+  /** Another one took this state's GSTIN in, or it is on the store already. */
+  STORE_STATE_CLOSED: 409,
+  /** The state's GSTIN is with Seller Ops: it is taken back before anything changes. */
+  STORE_STATE_SENT: 409,
+  /** The state's GSTIN is not with Seller Ops any more: taken back, or answered by someone else. */
+  STORE_STATE_NOT_SENT: 409,
 });
 
 /** Which GSTINs the forms take (D-552 rule 9): `dummy` ones only, or `real` ones. */
@@ -346,6 +399,16 @@ const problem = strictObject({
   note: string().nullable(),
 });
 
+/** An appeal as its seller sees it: never who answered it. */
+export const sellerAppealSchema = strictObject({
+  state: enumOf(SELLER_APPEAL_STATES),
+  text: string().nullable(),
+  sentAt: time('sentAt').nullable(),
+  /** The Lead's note, once the answer stays. */
+  note: string().nullable(),
+});
+export type SellerAppeal = output<typeof sellerAppealSchema>;
+
 /** An application as its seller sees it: never who answered it, only "Seller Ops". */
 export const sellerApplicationSchema = strictObject({
   id: objectId('id'),
@@ -365,8 +428,12 @@ export const sellerApplicationSchema = strictObject({
     agreed: strictObject({ version: string(), at: time('at') }).nullable(),
   }),
   sentAt: time('sentAt').nullable(),
-  /** The last answer while it stands: what to put right, and when it was said. */
-  rejection: strictObject({ at: time('at'), problems: array(problem) }).nullable(),
+  /** The last answer while it stands: what to put right, when it was said, and its appeal. */
+  rejection: strictObject({
+    at: time('at'),
+    problems: array(problem),
+    appeal: sellerAppealSchema,
+  }).nullable(),
   /** When an untouched draft goes, with its files; null while it stays. */
   deletedOn: time('deletedOn').nullable(),
   /** When the files of a rejected application go, unless it is sent again. */
@@ -416,10 +483,148 @@ export const sellerDecisionSchema = strictObject({
   sellerId: objectId('sellerId').nullable(),
 });
 
+/** One application on a list of Seller Ops (D-553 rule 5). */
+export const sellerQueueItemSchema = strictObject({
+  applicationId: objectId('applicationId'),
+  business: string(),
+  brand: string(),
+  relation: enumOf(BRAND_RELATIONS),
+  /** When it was sent, or appealed, or answered: what its list is in the order of. */
+  at: time('at'),
+  /** Whole days since then, while it waits for an answer; null once it is answered. */
+  days: int().min(0).nullable(),
+  /** It waits longer than Master's setting says. */
+  late: boolean(),
+  marks: array(enumOf(SELLER_MARKS)),
+});
+export type SellerQueueItem = output<typeof sellerQueueItemSchema>;
+
+/** A page of a list; `next` is the cursor of the page after it. */
+export const sellerQueueSchema = strictObject({
+  items: array(sellerQueueItemSchema),
+  next: string().nullable(),
+});
+/** How many wait for an answer: the numbers on the tabs and in the menu. */
+export const sellerQueueCountsSchema = strictObject({
+  toCheck: int().min(0),
+  appeals: int().min(0),
+  states: int().min(0),
+});
+
+/**
+ * Why the one who reads cannot answer (D-553 rules 3 and 11): the appeal is of their own rejection, or
+ * they have a seller themself, whose application was sent or approved.
+ */
+export const SELLER_ANSWER_STOPS = ['ownRejection', 'relatedToSeller'] as const;
+export type SellerAnswerStop = (typeof SELLER_ANSWER_STOPS)[number];
+
+/** An application as Seller Ops and Master read it: what was sent, and never a document itself. */
+export const sellerReviewSchema = strictObject({
+  applicationId: objectId('applicationId'),
+  status: enumOf(SELLER_APPLICATION_STATUSES),
+  version: version('version'),
+  sentAt: time('sentAt').nullable(),
+  days: int().min(0).nullable(),
+  late: boolean(),
+  marks: array(enumOf(SELLER_MARKS)),
+  /** The four sections; nothing of the person or their email, as the business is what is checked. */
+  business: sellerBusinessSchema.nullable(),
+  brand: sellerBrandSchema.nullable(),
+  gst: sellerGstSchema.nullable(),
+  contacts: sellerContactsSchema.nullable(),
+  /** The names of the states that the forms name, by their code. */
+  states: array(strictObject({ code: stateCode, name: string() })),
+  documents: array(sellerDocumentSchema),
+  agreement: strictObject({ version: string(), at: time('at') }).nullable(),
+  /** The last answer, with the sections it named: "Seller Ops" and never a name. */
+  decision: strictObject({
+    result: enumOf(['approved', 'rejected']),
+    at: time('at'),
+    problems: array(problem),
+  }).nullable(),
+  /** The appeal of a rejection, while there is one. */
+  appeal: strictObject({
+    text: string(),
+    sentAt: time('sentAt'),
+    note: string().nullable(),
+  }).nullable(),
+  /** Whether it waits for an answer now, and what of. */
+  waitsFor: enumOf(['answer', 'appeal']).nullable(),
+  /** Why this reader cannot give that answer; null when they can, by their role. */
+  stop: enumOf(SELLER_ANSWER_STOPS).nullable(),
+});
+export type SellerReview = output<typeof sellerReviewSchema>;
+
+const stateRejection = strictObject({
+  at: time('at'),
+  reason: string(),
+  note: string().nullable(),
+});
+
+/** One state of an approved seller's store, or one it can add (D-553 rule 10). */
+export const storeStateSchema = strictObject({
+  stateCode,
+  name: string(),
+  /** The first two digits of a GSTIN of the state. */
+  gstCode: string().regex(/^\d{2}$/),
+  status: enumOf(STORE_STATE_STATUSES),
+  /** Counts every change of it: what is sent is what was read; 0 before the first. */
+  version: version('version'),
+  gstin: string().nullable(),
+  /** The certificate; one sent with the application stays there. */
+  document: sellerDocumentSchema.nullable(),
+  /** Why it was sent back, while that stands. */
+  rejection: stateRejection.nullable(),
+});
+export type StoreState = output<typeof storeStateSchema>;
+
+/** An approved seller's own record, for its own people (D-553 rule 7). */
+export const sellerStoreSchema = strictObject({
+  sellerId: objectId('sellerId'),
+  business: string(),
+  brands: array(strictObject({ name: string(), relation: enumOf(BRAND_RELATIONS) })),
+  approvedAt: time('approvedAt'),
+  /** The states that are on the store, and those with an open warehouse that can be added. */
+  states: array(storeStateSchema),
+  gstinCheck: enumOf(GSTIN_CHECKS),
+});
+export type SellerStore = output<typeof sellerStoreSchema>;
+
+/** One state's GSTIN that waits for Seller Ops, or that was answered. */
+export const storeStateReviewSchema = strictObject({
+  requestId: objectId('requestId'),
+  sellerId: objectId('sellerId'),
+  business: string(),
+  brands: array(string()),
+  relatedParty: boolean(),
+  platformEquityPercent: int().min(0),
+  stateCode,
+  stateName: string(),
+  gstin: string(),
+  document: sellerDocumentSchema.nullable(),
+  sentAt: time('sentAt'),
+  days: int().min(0),
+  late: boolean(),
+  version: version('version'),
+  stop: enumOf(SELLER_ANSWER_STOPS).nullable(),
+});
+export type StoreStateReview = output<typeof storeStateReviewSchema>;
+export const storeStateReviewsSchema = strictObject({
+  items: array(storeStateReviewSchema),
+  next: string().nullable(),
+});
+
+/** The answer to a state's GSTIN, for who gave it. */
+export const storeStateDecisionSchema = strictObject({
+  requestId: objectId('requestId'),
+  status: enumOf(STORE_STATE_STATUSES),
+  version: version('version'),
+});
+
 /**
  * A seller's status changed (docs/tasks/11-catalog/TASK.md §3.1 rule 4): identity gives an approved
- * one its role from it, and notify tells the person, both with the screens of Seller Ops. One
- * aggregate an application, its version counting up.
+ * one its role from it, and notify tells the person (D-553 rules 7 and 8). One aggregate an
+ * application, its version counting up.
  */
 export const sellerStatusChangedEvent = defineEvent({
   type: 'catalog.seller.statusChanged',
@@ -432,6 +637,43 @@ export const sellerStatusChangedEvent = defineEvent({
     status: enumOf(SELLER_APPLICATION_STATUSES, 'status is a status of an application.'),
     /** The seller, once there is one. */
     sellerId: objectId('sellerId').nullable(),
+    /** The sections to put right, of one that was sent back. */
+    sections: array(enumOf(SELLER_FORM_SECTIONS), 'sections is a list.'),
+    /** The answer was to an appeal of an answer before it. */
+    byAppeal: boolean('byAppeal is true or false.'),
+  },
+});
+
+/** An appeal was answered and the answer stays (D-553 rule 6): notify tells the person. */
+export const sellerAppealKeptEvent = defineEvent({
+  type: 'catalog.appeal.kept',
+  version: 1,
+  description: 'An appeal of a seller was answered, and the answer to the application stays.',
+  data: { applicationId: objectId('applicationId'), accountId: objectId('accountId') },
+});
+
+/** The GSTIN of one more state was answered (D-553 rule 10): notify tells the person. */
+export const storeStateAnsweredEvent = defineEvent({
+  type: 'catalog.storeState.answered',
+  version: 1,
+  description: 'The GSTIN of one more state of an approved seller was approved or sent back.',
+  data: {
+    sellerId: objectId('sellerId'),
+    accountId: objectId('accountId'),
+    stateName: string('stateName is text.').min(1).max(80),
+    approved: boolean('approved is true or false.'),
+  },
+});
+
+/** A warehouse opened in a state that an approved seller has not (D-553 rule 10): one news in the app. */
+export const storeStateOpenedEvent = defineEvent({
+  type: 'catalog.storeState.opened',
+  version: 1,
+  description: 'A state with a new warehouse can be added to the store of an approved seller.',
+  data: {
+    sellerId: objectId('sellerId'),
+    accountId: objectId('accountId'),
+    stateName: string('stateName is text.').min(1).max(80),
   },
 });
 
@@ -446,10 +688,31 @@ const documentOf = {
 };
 const formVersion = { version: version('version') };
 const applicationParams = { applicationId: objectId('applicationId') };
+const stateParams = {
+  stateCode: string('stateCode is text.').regex(LGD_CODE, 'stateCode is an LGD code.'),
+};
+const requestParams = { requestId: objectId('requestId') };
+const pageCursor = {
+  cursor: string('cursor is text.')
+    .regex(/^\d{1,15}\.[a-f0-9]{24}$/, 'cursor is the next of the page before.')
+    .optional(),
+};
+const gstinField = string('gstin is text.')
+  .trim()
+  .toUpperCase()
+  .regex(/^[0-9A-Z]{15}$/, 'gstin is 15 letters and digits.');
+const documentLink = strictObject({ url: string(), expiresAt: time('expiresAt') });
+
+const noteField = string('note is text.')
+  .trim()
+  .min(1, 'note is not empty.')
+  .max(SELLER_NOTE_MAX, `note is ${String(SELLER_NOTE_MAX)} characters or less.`)
+  .regex(PERSON_NAME.letters, 'note is one line of plain text.');
 
 const formErrors = {
   CATALOG_APPLICATION_SENT: catalogErrors.CATALOG_APPLICATION_SENT,
   CATALOG_APPLICATION_APPROVED: catalogErrors.CATALOG_APPLICATION_APPROVED,
+  CATALOG_APPEAL_SENT: catalogErrors.CATALOG_APPEAL_SENT,
 };
 const uploadErrors = {
   ...formErrors,
@@ -600,7 +863,7 @@ export const catalogRoutes = Object.freeze({
     permission: applicationManage,
     rateLimit: 'read',
     params: { documentId },
-    response: strictObject({ url: string(), expiresAt: time('expiresAt') }),
+    response: documentLink,
   }),
   applicationSend: defineRoute({
     id: 'catalog.application.send',
@@ -619,6 +882,7 @@ export const catalogRoutes = Object.freeze({
       CATALOG_NO_WAREHOUSE: catalogErrors.CATALOG_NO_WAREHOUSE,
       CATALOG_BRAND_TAKEN: catalogErrors.CATALOG_BRAND_TAKEN,
       CATALOG_GSTIN_TAKEN: catalogErrors.CATALOG_GSTIN_TAKEN,
+      CATALOG_APPEAL_SENT: catalogErrors.CATALOG_APPEAL_SENT,
     },
   }),
   applicationTakeBack: defineRoute({
@@ -631,6 +895,164 @@ export const catalogRoutes = Object.freeze({
     rateLimit: 'write',
     response: sellerApplicationSchema,
     errors: { CATALOG_APPLICATION_APPROVED: catalogErrors.CATALOG_APPLICATION_APPROVED },
+  }),
+  appealSend: defineRoute({
+    id: 'catalog.appeal.send',
+    method: 'POST',
+    path: '/api/v1/catalog/application/appeal',
+    summary:
+      'Appeals the answer to an application, which goes as it was answered: once for each answer, while its files are there.',
+    apps: ['seller'],
+    permission: applicationManage,
+    rateLimit: 'write',
+    body: {
+      ...formVersion,
+      text: string('text is text.')
+        .trim()
+        .min(10, 'text is 10 characters or more.')
+        .max(SELLER_APPEAL_MAX, `text is ${String(SELLER_APPEAL_MAX)} characters or less.`)
+        .refine((text) => !LINK_LIKE.test(text), 'text has no link.'),
+    },
+    response: sellerApplicationSchema,
+    errors: { CATALOG_APPEAL_CLOSED: catalogErrors.CATALOG_APPEAL_CLOSED },
+  }),
+  appealTakeBack: defineRoute({
+    id: 'catalog.appeal.take_back',
+    method: 'POST',
+    path: '/api/v1/catalog/application/appeal/take-back',
+    summary: 'Takes an appeal back, as long as it is not answered: the form opens again.',
+    apps: ['seller'],
+    permission: applicationManage,
+    rateLimit: 'write',
+    response: sellerApplicationSchema,
+    errors: { CATALOG_APPEAL_NOT_SENT: catalogErrors.CATALOG_APPEAL_NOT_SENT },
+  }),
+  store: defineRoute({
+    id: 'catalog.store.mine',
+    method: 'GET',
+    path: '/api/v1/catalog/store',
+    summary: "The asker's own approved seller: its brands, its states, and those it can add.",
+    apps: ['seller'],
+    permission: storeRead,
+    rateLimit: 'read',
+    response: sellerStoreSchema,
+  }),
+  storeStateUpload: defineRoute({
+    id: 'catalog.store_state.upload',
+    method: 'POST',
+    path: '/api/v1/catalog/store/states/:stateCode/document',
+    summary: 'A signed upload for the GST certificate of one more state.',
+    apps: ['seller'],
+    permission: storeStateAdd,
+    rateLimit: 'upload',
+    params: stateParams,
+    body: {
+      type: enumOf(SELLER_DOCUMENT_TYPES, 'type is pdf, jpeg, png or webp.'),
+      bytes: int('bytes is a whole number.').min(1, 'bytes is 1 or more.'),
+    },
+    response: sellerDocumentUploadSchema,
+    status: 201,
+    errors: {
+      CATALOG_STORE_STATE_CLOSED: catalogErrors.CATALOG_STORE_STATE_CLOSED,
+      CATALOG_STORE_STATE_SENT: catalogErrors.CATALOG_STORE_STATE_SENT,
+      MEDIA_TYPE_NOT_ALLOWED: 422,
+      MEDIA_TOO_LARGE: 413,
+      MEDIA_DAY_LIMIT: 429,
+      MEDIA_UPLOADS_PAUSED: 503,
+    },
+  }),
+  storeStateDocument: defineRoute({
+    id: 'catalog.store_state.document',
+    method: 'PUT',
+    path: '/api/v1/catalog/store/states/:stateCode/document/:documentId',
+    summary:
+      'Checks an uploaded certificate and adds it to the state, in place of the one before it; not `added` yet means that it is asked again in a moment.',
+    apps: ['seller'],
+    permission: storeStateAdd,
+    rateLimit: 'write',
+    params: { ...stateParams, documentId },
+    response: strictObject({ added: boolean(), state: storeStateSchema }),
+    errors: {
+      CATALOG_STORE_STATE_CLOSED: catalogErrors.CATALOG_STORE_STATE_CLOSED,
+      CATALOG_STORE_STATE_SENT: catalogErrors.CATALOG_STORE_STATE_SENT,
+      CATALOG_DOCUMENT_REFUSED: catalogErrors.CATALOG_DOCUMENT_REFUSED,
+      MEDIA_NOT_READY: 409,
+      MEDIA_UPLOAD_EXPIRED: 409,
+    },
+  }),
+  storeStateSend: defineRoute({
+    id: 'catalog.store_state.send',
+    method: 'POST',
+    path: '/api/v1/catalog/store/states/:stateCode/send',
+    summary: 'Sends the GSTIN of one more state, with its certificate, to Seller Ops.',
+    apps: ['seller'],
+    permission: storeStateAdd,
+    rateLimit: 'write',
+    params: stateParams,
+    body: { ...formVersion, gstin: gstinField },
+    response: storeStateSchema,
+    errors: {
+      CATALOG_STORE_STATE_CLOSED: catalogErrors.CATALOG_STORE_STATE_CLOSED,
+      CATALOG_STORE_STATE_SENT: catalogErrors.CATALOG_STORE_STATE_SENT,
+      CATALOG_GSTIN_TAKEN: catalogErrors.CATALOG_GSTIN_TAKEN,
+    },
+  }),
+  storeStateTakeBack: defineRoute({
+    id: 'catalog.store_state.take_back',
+    method: 'POST',
+    path: '/api/v1/catalog/store/states/:stateCode/take-back',
+    summary: 'Takes the GSTIN of one more state back, as long as it is not answered.',
+    apps: ['seller'],
+    permission: storeStateAdd,
+    rateLimit: 'write',
+    params: stateParams,
+    response: storeStateSchema,
+    errors: { CATALOG_STORE_STATE_NOT_SENT: catalogErrors.CATALOG_STORE_STATE_NOT_SENT },
+  }),
+  sellerQueue: defineRoute({
+    id: 'catalog.seller.queue',
+    method: 'GET',
+    path: '/api/v1/catalog/applications',
+    summary:
+      'The applications of one list of Seller Ops, a page at a time: those that wait the oldest first, the answered ones the newest first.',
+    apps: ['admin', 'master'],
+    permission: sellerRead,
+    rateLimit: 'read',
+    query: { queue: enumOf(SELLER_QUEUES, 'queue is a list of Seller Ops.'), ...pageCursor },
+    response: sellerQueueSchema,
+  }),
+  sellerCounts: defineRoute({
+    id: 'catalog.seller.counts',
+    method: 'GET',
+    path: '/api/v1/catalog/applications/counts',
+    summary: 'How many applications, appeals and new states wait for an answer.',
+    apps: ['admin', 'master'],
+    permission: sellerRead,
+    rateLimit: 'read',
+    response: sellerQueueCountsSchema,
+  }),
+  sellerReview: defineRoute({
+    id: 'catalog.seller.review',
+    method: 'GET',
+    path: '/api/v1/catalog/applications/:applicationId',
+    summary:
+      'One application as it was sent: its sections, and the names and types of its documents.',
+    apps: ['admin', 'master'],
+    permission: sellerRead,
+    rateLimit: 'read',
+    params: applicationParams,
+    response: sellerReviewSchema,
+  }),
+  sellerDocumentOpen: defineRoute({
+    id: 'catalog.seller.document',
+    method: 'POST',
+    path: '/api/v1/catalog/applications/:applicationId/documents/:documentId/link',
+    summary: 'A link to a document of an application, good for 5 minutes; each one is audited.',
+    apps: ['admin'],
+    permission: documentOpen,
+    rateLimit: 'read',
+    params: { ...applicationParams, documentId },
+    response: documentLink,
   }),
   sellerApprove: defineRoute({
     id: 'catalog.seller.approve',
@@ -666,12 +1088,7 @@ export const catalogRoutes = Object.freeze({
           {
             section: enumOf(SELLER_FORM_SECTIONS, 'section is a section with a form.'),
             reason: string('reason is text.').max(40, 'reason is 40 characters or less.'),
-            note: string('note is text.')
-              .trim()
-              .min(1, 'note is not empty.')
-              .max(SELLER_NOTE_MAX, `note is ${String(SELLER_NOTE_MAX)} characters or less.`)
-              .regex(PERSON_NAME.letters, 'note is one line of plain text.')
-              .nullable(),
+            note: noteField.nullable(),
           },
           'A problem is { section, reason, note }.',
         )
@@ -691,6 +1108,93 @@ export const catalogRoutes = Object.freeze({
     },
     response: sellerDecisionSchema,
     errors: { CATALOG_APPLICATION_NOT_SENT: catalogErrors.CATALOG_APPLICATION_NOT_SENT },
+  }),
+  appealApprove: defineRoute({
+    id: 'catalog.appeal.approve',
+    method: 'POST',
+    path: '/api/v1/catalog/applications/:applicationId/appeal/approve',
+    summary: 'Answers an appeal with an approval: the seller and the brand are made, once.',
+    apps: ['admin'],
+    permission: appealAnswer,
+    rateLimit: 'write',
+    params: applicationParams,
+    body: formVersion,
+    response: sellerDecisionSchema,
+    errors: {
+      CATALOG_APPEAL_NOT_SENT: catalogErrors.CATALOG_APPEAL_NOT_SENT,
+      CATALOG_BRAND_TAKEN: catalogErrors.CATALOG_BRAND_TAKEN,
+      CATALOG_BRAND_WITH_DISTRIBUTOR: catalogErrors.CATALOG_BRAND_WITH_DISTRIBUTOR,
+      CATALOG_GSTIN_TAKEN: catalogErrors.CATALOG_GSTIN_TAKEN,
+    },
+  }),
+  appealKeep: defineRoute({
+    id: 'catalog.appeal.keep',
+    method: 'POST',
+    path: '/api/v1/catalog/applications/:applicationId/appeal/keep',
+    summary: 'Answers an appeal: the answer to the application stays, with a note why.',
+    apps: ['admin'],
+    permission: appealAnswer,
+    rateLimit: 'write',
+    params: applicationParams,
+    body: { ...formVersion, note: noteField },
+    response: sellerDecisionSchema,
+    errors: { CATALOG_APPEAL_NOT_SENT: catalogErrors.CATALOG_APPEAL_NOT_SENT },
+  }),
+  storeStateQueue: defineRoute({
+    id: 'catalog.store_state.queue',
+    method: 'GET',
+    path: '/api/v1/catalog/store-states',
+    summary: 'The new states of approved sellers that wait for an answer, the oldest first.',
+    apps: ['admin', 'master'],
+    permission: sellerRead,
+    rateLimit: 'read',
+    query: pageCursor,
+    response: storeStateReviewsSchema,
+  }),
+  storeStateDocumentOpen: defineRoute({
+    id: 'catalog.store_state.open_document',
+    method: 'POST',
+    path: '/api/v1/catalog/store-states/:requestId/document/link',
+    summary:
+      'A link to the GST certificate of a new state, good for 5 minutes; each one is audited.',
+    apps: ['admin'],
+    permission: documentOpen,
+    rateLimit: 'read',
+    params: requestParams,
+    response: documentLink,
+  }),
+  storeStateApprove: defineRoute({
+    id: 'catalog.store_state.approve',
+    method: 'POST',
+    path: '/api/v1/catalog/store-states/:requestId/approve',
+    summary: 'Approves the GSTIN of a new state: the state is on the seller’s record.',
+    apps: ['admin'],
+    permission: sellerDecide,
+    rateLimit: 'write',
+    params: requestParams,
+    body: formVersion,
+    response: storeStateDecisionSchema,
+    errors: {
+      CATALOG_STORE_STATE_NOT_SENT: catalogErrors.CATALOG_STORE_STATE_NOT_SENT,
+      CATALOG_GSTIN_TAKEN: catalogErrors.CATALOG_GSTIN_TAKEN,
+    },
+  }),
+  storeStateReject: defineRoute({
+    id: 'catalog.store_state.reject',
+    method: 'POST',
+    path: '/api/v1/catalog/store-states/:requestId/reject',
+    summary: 'Sends the GSTIN of a new state back with a reason, to be put right.',
+    apps: ['admin'],
+    permission: sellerDecide,
+    rateLimit: 'write',
+    params: requestParams,
+    body: {
+      ...formVersion,
+      reason: enumOf(SELLER_REJECT_REASONS.gst, 'reason is one of the list.'),
+      note: noteField.nullable(),
+    },
+    response: storeStateDecisionSchema,
+    errors: { CATALOG_STORE_STATE_NOT_SENT: catalogErrors.CATALOG_STORE_STATE_NOT_SENT },
   }),
 });
 

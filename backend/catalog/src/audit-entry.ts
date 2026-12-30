@@ -1,4 +1,4 @@
-// The audit entry of a change of an application (D-486 rule 4): an event in catalog's outbox, in the
+// The audit entry of a change of an application or a seller, and of a document opened (D-486 rule 4): an event in catalog's outbox, in the
 // transaction of the change, that audit keeps. The role and the scope are the grant's that let the
 // change in; the browser is cut to its first 512 characters.
 import type { Outbox } from '@beautinique/backend-events';
@@ -28,10 +28,14 @@ const BROWSER_MAX = 512;
 
 export interface AuditEntry {
   ask: Ask;
-  applicationId: string;
+  /** What was changed or opened: an application, or an approved seller. */
+  target: { type: 'seller_application' | 'seller'; id: string };
   before: Readonly<Record<string, unknown>>;
   after: Readonly<Record<string, unknown>>;
 }
+
+export const applicationTarget = (id: string) => ({ type: 'seller_application' as const, id });
+export const sellerTarget = (id: string) => ({ type: 'seller' as const, id });
 
 /** Appends a change's audit entry to the outbox, in its transaction. */
 export async function appendAudit(
@@ -39,10 +43,9 @@ export async function appendAudit(
   db: Db,
   session: ClientSession,
   action: AuditActionOf,
-  { ask, applicationId, before, after }: AuditEntry,
+  { ask, target, before, after }: AuditEntry,
 ): Promise<void> {
   const { actor, grant, requestId } = ask;
-  const target = { type: 'seller_application', id: applicationId };
   await outbox.append(db, session, catalogAuditActions.event, {
     aggregate: { ...target, version: 0 },
     actor: { type: 'account', id: actor.accountId },

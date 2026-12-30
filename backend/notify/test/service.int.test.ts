@@ -14,7 +14,14 @@ import {
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock, istDay } from '@beautinique/shared-clock';
-import { staffShortChangedEvent, waitlistOpenedEvent } from '@beautinique/shared-contracts';
+import {
+  sellerAppealKeptEvent,
+  sellerStatusChangedEvent,
+  staffShortChangedEvent,
+  storeStateAnsweredEvent,
+  storeStateOpenedEvent,
+  waitlistOpenedEvent,
+} from '@beautinique/shared-contracts';
 import { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import type { Db, Document, MongoClient } from 'mongodb';
@@ -927,6 +934,102 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect((await records())[0]?.status).toBe('sent');
     expect(fake.sent.map((email) => [email.to, email.subject])).toEqual([
       ['ravi.kumar@example.com', 'We now deliver to 411001'],
+    ]);
+  });
+
+  test('D-553 rule 8: each answer to a seller is in their inbox once, and by day in an email; a state to add is in the inbox alone', async () => {
+    const { service, db, fake, records } = await open();
+    const outbox = createOutbox({
+      service: 'catalog',
+      subscriptions: {
+        'catalog.seller.statusChanged': ['notify'],
+        'catalog.appeal.kept': ['notify'],
+        'catalog.storeState.answered': ['notify'],
+        'catalog.storeState.opened': ['notify'],
+      },
+      clock,
+    });
+    const applicationId = 'b'.repeat(24);
+    const sellerId = 'c'.repeat(24);
+    let version = 0;
+    const by = () => {
+      version += 1;
+      return {
+        aggregate: { type: 'seller_application', id: applicationId, version },
+        actor: { type: 'account' as const, id: 'd'.repeat(24) },
+        correlationId: 'req-1',
+        causationId: 'req-1',
+      };
+    };
+    const status = { applicationId, accountId: ACCOUNT_ID, sellerId: null, byAppeal: false };
+    const ofState = { sellerId, accountId: ACCOUNT_ID, stateName: 'Kerala' };
+    await withTransaction(
+      admin,
+      async (session) => {
+        for (const data of [
+          { ...status, status: 'submitted' as const, sections: [] },
+          { ...status, status: 'draft' as const, sections: [] },
+          { ...status, status: 'rejected' as const, sections: ['brand' as const, 'gst' as const] },
+          { ...status, status: 'approved' as const, sections: [], sellerId, byAppeal: true },
+        ]) {
+          await outbox.append(db, session, sellerStatusChangedEvent, { ...by(), data });
+        }
+        await outbox.append(db, session, sellerAppealKeptEvent, {
+          ...by(),
+          data: { applicationId, accountId: ACCOUNT_ID },
+        });
+        await outbox.append(db, session, storeStateAnsweredEvent, {
+          ...by(),
+          data: { ...ofState, approved: true },
+        });
+        await outbox.append(db, session, storeStateAnsweredEvent, {
+          ...by(),
+          data: { ...ofState, approved: false },
+        });
+        await outbox.append(db, session, storeStateOpenedEvent, { ...by(), data: ofState });
+      },
+      { clock },
+    );
+    const inbox = service.inboxes?.[0];
+    const events = await db
+      .collection<OutboxRecord>(OUTBOX_COLLECTION)
+      .find({ type: /^catalog\./ })
+      .sort({ _id: 1 })
+      .toArray();
+    expect(events).toHaveLength(8);
+    for (const { payload } of events) {
+      const request = { subscriber: 'notify', payload, attempt: 1, maxAttempts: 5 };
+      // At-least-once: the same event again adds nothing.
+      expect(await inbox?.receive(request)).toBe('delivered');
+      expect(await inbox?.receive({ ...request, attempt: 2 })).toBe('delivered');
+    }
+    const day = istDay(clock.now());
+    const items = await db
+      .collection<InboxItem>(INBOX)
+      .find({ box: 'account' })
+      .sort({ _id: 1 })
+      .toArray();
+    expect(items.map(({ template, params, notice }) => [template, params, notice?.due])).toEqual([
+      ['sellerSentBack@1', { day, sections: 'brand,gst' }, true],
+      ['sellerApproved@1', { day, by: 'appeal' }, true],
+      ['sellerAppealKept@1', { day }, true],
+      ['storeStateAnswered@1', { day, state: 'Kerala', answer: 'approved' }, true],
+      ['storeStateAnswered@1', { day, state: 'Kerala', answer: 'sentBack' }, true],
+      ['storeStateOpened@1', { state: 'Kerala' }, undefined],
+    ]);
+    expect(new Set(items.map(({ app, accountId }) => `${app ?? ''} ${accountId ?? ''}`))).toEqual(
+      new Set([`seller ${ACCOUNT_ID}`]),
+    );
+
+    for (const item of items) await service.runNotice(item._id.toHexString());
+    expect(await records()).toHaveLength(5);
+    for (const record of await records()) await service.runEmailJob(record._id.toHexString());
+    expect(fake.sent.map((email) => email.subject).sort()).toEqual([
+      'Kerala is on your store',
+      'Your GSTIN of Kerala needs a change',
+      'Your appeal was accepted, and your application is approved',
+      'Your appeal was read, and the answer stays',
+      'Your application needs a change',
     ]);
   });
 

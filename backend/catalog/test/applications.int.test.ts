@@ -59,7 +59,7 @@ describe.skipIf(!runs)('a seller’s own application (D-552 rules 2 to 4, 6 to 1
   describe('its start', () => {
     it('waits for the notice, and then happens once', async () => {
       expect(await bench.call('catalog.application.mine', SELLER)).toMatchObject({
-        body: { notice: { version: 'v1.0.0', agreed: false }, application: null },
+        body: { notice: { version: 'v1.0.1', agreed: false }, application: null },
       });
       expect(await bench.call('catalog.application.start', SELLER)).toMatchObject({
         status: 409,
@@ -266,6 +266,8 @@ describe.skipIf(!runs)('a seller’s own application (D-552 rules 2 to 4, 6 to 1
           accountId: SELLER.accountId,
           status: 'submitted',
           sellerId: null,
+          sections: [],
+          byAppeal: false,
         },
       ]);
       expect(await bench.audits()).toMatchObject([

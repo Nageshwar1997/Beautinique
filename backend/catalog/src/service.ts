@@ -32,27 +32,40 @@ import type { Clock } from '@beautinique/shared-clock';
 import { catalogAuditActions, type GstinCheck } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
-import { createApplications, type Applications } from './applications.ts';
+import { createApplications } from './applications.ts';
 import { catalogCollections } from './collections.ts';
 import type { CatalogKeys } from './config.ts';
 import { createDocuments } from './documents.ts';
 import type { CatalogLogger } from './logger.ts';
+import { createNewStates, type NewStates } from './new-states.ts';
 import { createRetention, type Retention } from './retention.ts';
-import { catalogRegistrations } from './routes.ts';
-import { createSellers, type Sellers } from './sellers.ts';
-import { CATALOG_SETTINGS, DRAFT_DAYS, GSTIN_CHECK, REJECTED_DOCUMENT_DAYS } from './settings.ts';
+import { createOpenDocument, createReview } from './review.ts';
+import { catalogRegistrations, type CatalogParts } from './routes.ts';
+import { createSellers } from './sellers.ts';
+import {
+  CATALOG_SETTINGS,
+  DRAFT_DAYS,
+  GSTIN_CHECK,
+  LATE_DAYS,
+  REJECTED_DOCUMENT_DAYS,
+} from './settings.ts';
+import { createStateAnswers } from './state-answers.ts';
+import { createStore } from './store.ts';
 
 /** The pool of the catalog cluster's client (docs/ARCHITECTURE.md §9 rule 3). */
 export const CATALOG_POOL_SIZE = 3;
 
 /**
- * Catalog's events and their subscribers: its audited actions go to audit. A seller's status has
- * none yet: identity's role of an approved seller and the news to the person come with the screens
- * of Seller Ops (D-552 rule 2).
+ * Catalog's events and their subscribers: its audited actions go to audit; a seller's status to
+ * identity, for the role in the approved store, and to notify, for the news to the person; and the
+ * other news of a seller to notify (D-553 rules 7 and 8).
  */
 export const CATALOG_SUBSCRIPTIONS = Object.freeze({
   'catalog.audit.recorded': ['audit'],
-  'catalog.seller.statusChanged': [],
+  'catalog.seller.statusChanged': ['identity', 'notify'],
+  'catalog.appeal.kept': ['notify'],
+  'catalog.storeState.answered': ['notify'],
+  'catalog.storeState.opened': ['notify'],
 });
 
 export interface CatalogServiceOptions {
@@ -67,7 +80,7 @@ export interface CatalogServiceOptions {
   onDenied?: (call: DeniedCall) => Promise<void>;
   /** The other services' calls: identity's consents, logistics' states and media's files. */
   facades: FacadeResolver;
-  /** How the dispatcher reaches audit's inbox. */
+  /** How the dispatcher reaches the inboxes of audit, identity and notify. */
   delivery: DeliveryTransport;
   /** The ops alerts of its ticker. */
   alert: Alert;
@@ -81,20 +94,21 @@ export interface CatalogServiceOptions {
 }
 
 export interface CatalogService extends ServiceModule {
-  /** The applications' calls, for the tests. */
-  readonly applications: Applications;
-  readonly sellers: Sellers;
-  /** The daily job's work, for the tests. */
+  /** What its routes answer from, for the tests. */
+  readonly parts: CatalogParts;
+  /** The daily jobs' work, for the tests. */
   readonly retention: Retention;
+  readonly newStates: NewStates;
   /** Its settings, which Master changes (D-522). */
   readonly settings: Settings;
 }
 
 /**
- * The catalog service (TASK 11, D-552): a seller's application, with its documents in media, and
- * Seller Ops' answer to it, which makes the seller and their brand. At start the release step makes
- * its schema with the release user; its daily job deletes what nobody came back for. Its events go
- * out through its outbox.
+ * The catalog service (TASK 11, D-552, D-553): a seller's application, with its documents in media,
+ * Seller Ops' lists and answers, which make the seller and their brand, the appeal of one, and the
+ * GSTIN of one more state of an approved seller. At start the release step makes its schema with the
+ * release user; its daily jobs delete what nobody came back for, and tell of a new state. Its events
+ * go out through its outbox.
  */
 export function createCatalogService(options: CatalogServiceOptions): CatalogService {
   const { client, releaseClient, dbName, clock, logger, alert } = options;
@@ -124,9 +138,21 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
     draft: settings.get(DRAFT_DAYS),
     rejectedDocuments: settings.get(REJECTED_DOCUMENT_DAYS),
   });
+  const lateDays = () => settings.get(LATE_DAYS);
+  const gstinCheck = options.gstinCheck ?? GSTIN_CHECK.defaultValue;
   const media = options.facades(mediaFacade);
+  const logistics = options.facades(logisticsFacade);
   const documents = createDocuments({ db, clock, media });
-  const sellers = createSellers({ client, db, clock, outbox });
+  const sellers = createSellers({
+    client,
+    db,
+    clock,
+    outbox,
+    openStates: async (requestId) =>
+      (await logistics.states({}, { actor: undefined, requestId })).flatMap((state) =>
+        state.warehouse ? [state.code] : [],
+      ),
+  });
   const applications = createApplications({
     client,
     db,
@@ -135,13 +161,47 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
     documents,
     sellers,
     identity: options.facades(identityFacade),
-    logistics: options.facades(logisticsFacade),
+    logistics,
     media,
     days,
-    gstinCheck: options.gstinCheck ?? GSTIN_CHECK.defaultValue,
+    gstinCheck,
     logger,
   });
+  const store = createStore({
+    client,
+    db,
+    clock,
+    outbox,
+    documents,
+    logistics,
+    media,
+    gstinCheck,
+    logger,
+  });
+  const openDocument = createOpenDocument({ client, db, clock, outbox, media });
+  const review = createReview({ db, clock, documents, logistics, lateDays, openDocument });
+  const stateAnswers = createStateAnswers({
+    client,
+    db,
+    clock,
+    outbox,
+    logistics,
+    lateDays,
+    openDocument,
+  });
+  const parts: CatalogParts = { applications, sellers, store, review, stateAnswers };
   const retention = createRetention({ client, db, clock, documents, days, logger });
+  const newStates = createNewStates({
+    client,
+    db,
+    clock,
+    outbox,
+    documents,
+    logistics,
+    staysDays: () => days().draft,
+    logger,
+  });
+  const jobs = [...retention.jobs, ...newStates.jobs];
   const kit = createServerKit({
     clock,
     logger,
@@ -153,7 +213,7 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
 
   return {
     service: 'catalog',
-    router: kit.router('catalog', catalogRegistrations({ kit, applications, sellers })),
+    router: kit.router('catalog', catalogRegistrations(kit, parts)),
     facades: [
       // Its part of the owner's ops page, which only the gateway asks for (D-508).
       bindFacade(
@@ -162,7 +222,7 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
           service: 'catalog',
           db,
           clock,
-          timers: retention.jobs,
+          timers: jobs,
           ticker: () => ticker,
           outbox: true,
         }),
@@ -185,9 +245,9 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
       outboxAgeSeconds: await outboxAgeSeconds(db, clock.now()),
       dbPoolWaitMs: poolWait.take(),
     }),
-    applications,
-    sellers,
+    parts,
     retention,
+    newStates,
     settings,
     async start() {
       try {
@@ -210,7 +270,7 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
         clock,
         owner: instance,
         service: 'catalog',
-        handlers: retention.jobs,
+        handlers: jobs,
         logger,
         alert,
         ...(options.tickMs === undefined ? {} : { tickMs: options.tickMs }),

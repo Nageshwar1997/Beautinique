@@ -9,6 +9,7 @@ import {
   type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
+import { INBOX_PERMISSION, INBOX_ROUTES } from '@beautinique/frontend-inbox';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import { DATA_NOTICE_VERSIONS } from '@beautinique/shared-contracts';
@@ -18,9 +19,9 @@ import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-rout
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, DATA_NOTICE_PATH, HOST } from '../src/app.ts';
-import { ONBOARDING_ROUTES, SELLER_ROUTES, createSellerClient } from '../src/client.ts';
+import { ONBOARDING_ROUTES, STORE_ROUTES, SELLER_ROUTES } from '../src/client.ts';
 import { DataNotice, SECTIONS } from '../src/data-notice.tsx';
-import { Home, HomeView, NAV, SellerHelp, SessionLayout } from '../src/pages.tsx';
+import { Home, HomeView, NAV, SellerHelp, SellerSession } from '../src/pages.tsx';
 import { SELLER_PITCH } from '../src/pitch.tsx';
 import { sellerRoutes } from '../src/routes.tsx';
 import { useSellerClient } from '../src/seller.tsx';
@@ -73,28 +74,22 @@ describe('Seller (17-app-seller ST-1, D-551)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['seller', 'Seller', 'beautinique-seller.vercel.app']);
   });
 
-  it("calls the sign-in, session, sign-up and application routes and logs' client errors, all open to Seller", () => {
+  it("calls the sign-in, session, application, store and own inbox routes and logs' client errors, all open to Seller", () => {
     expect(SELLER_ROUTES).toEqual({
       ...DASHBOARD_APP_ROUTES,
-      ...SIGN_UP_ROUTES,
       ...ONBOARDING_ROUTES,
+      ...STORE_ROUTES,
+      ...INBOX_ROUTES,
     });
-    for (const route of Object.values(SELLER_ROUTES)) {
+    for (const route of Object.values({ ...SELLER_ROUTES, ...SIGN_UP_ROUTES })) {
       expect(route.apps, route.id).toContain('seller');
     }
-    const sessionEvents = createSessionEvents();
-    const client = createSellerClient({
-      appVersion: '1.0.0',
-      sessionEvents,
-      shellEvents: createShellEvents(),
-    });
-    expect(Object.keys(client).sort()).toEqual(Object.keys(SELLER_ROUTES).sort());
-    sessionEvents.close();
   });
 
-  it('the nav has Home and Security, for everyone who is signed in (D-551 rule 6)', () => {
+  it('the nav has Home, the Inbox and Security (D-551 rule 6, D-553 rule 9)', () => {
     expect(NAV.map((item) => [item.label, item.href, item.permission])).toEqual([
       ['Home', '/', undefined],
+      ['Inbox', '/inbox', INBOX_PERMISSION],
       ['Security', AUTH_PATHS.security, undefined],
     ]);
   });
@@ -162,6 +157,8 @@ describe('Seller (17-app-seller ST-1, D-551)', () => {
       ['/application/contacts', 'Contacts for customers'],
       ['/application/agreement', 'Agreement'],
       ['/application/review', 'Your application'],
+      ['/states/:stateCode', 'One more state'],
+      ['/inbox', 'Inbox'],
       [AUTH_PATHS.security, 'Security'],
       ['/help', 'Help'],
       ['/credits', 'Credits'],
@@ -173,7 +170,7 @@ describe('Seller (17-app-seller ST-1, D-551)', () => {
   it('the pages load as chunks of their own, with a spinner on the first load', async () => {
     const all = routes();
     const { outside, session, pages } = partsOf(all);
-    expect(await lazyOf(session)).toBe(SessionLayout);
+    expect(await lazyOf(session)).toBe(SellerSession);
     expect(await lazyOf(pages.find((page) => page.index))).toBe(Home);
     expect(await lazyOf(pages.find((page) => page.path === 'help'))).toBe(SellerHelp);
     const signUp = outside.find((page) => page.path === AUTH_PATHS.signUp);

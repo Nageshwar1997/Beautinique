@@ -91,10 +91,13 @@ test('a seller signs up: the two ticks, the email code, the authenticator and th
   await signIn(page, APP, codes);
   await expect(page).toHaveTitle(`Home · ${APP_NAMES[APP] ?? ''}`);
   await expect(page.getByRole('main')).toContainText(`Signed in as ${email}.`);
-  // Home and Security alone (D-551 rule 6); Help and Credits are in the account menu.
+  // Home, the Inbox and Security (D-551 rule 6, D-553 rule 9), and the bell of the inbox; Help and
+  // Credits are in the account menu.
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('link')).toHaveText(['Home', 'Security']);
+  await expect(nav.getByRole('link')).toHaveText(['Home', 'Inbox', 'Security']);
+  await expect(page.getByRole('button', { name: /^Inbox/ })).toBeVisible();
   for (const [path, heading] of [
+    ['/inbox', 'Inbox'],
     ['/account/security', 'Security'],
     ['/help', 'Help'],
     ['/credits', 'Credits'],

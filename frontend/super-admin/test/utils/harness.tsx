@@ -28,11 +28,10 @@ import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 import { APP, APP_NAME, HOST } from '../../src/app.ts';
 import { SUPER_ADMIN_ROUTES, type SuperAdminClient } from '../../src/client.ts';
 import { DistrictPage } from '../../src/district.tsx';
-import { ChooseDistrict, ChooseState, Inbox, SessionLayout } from '../../src/pages.tsx';
+import { ChooseDistrict, ChooseState, Inbox, SuperAdminSession } from '../../src/pages.tsx';
 import { Staff } from '../../src/staff.tsx';
 import { StatePage } from '../../src/state.tsx';
 import { SubDistrictPage } from '../../src/sub-district.tsx';
-import { SuperAdminProvider } from '../../src/super-admin.tsx';
 
 // Super Admin's pages on a client whose routes answer from the test, inside the real shell. The
 // shared pages of the areas are tested in `frontend-areas`; the E2E runs the built app.
@@ -289,7 +288,7 @@ export function openSuperAdmin(options: OpenOptions = {}) {
         children: [
           ...dashboardAuthRoutes(),
           {
-            element: <SessionLayout />,
+            element: <SuperAdminSession />,
             children: [
               {
                 errorElement: <RouteError />,
@@ -335,9 +334,7 @@ export function openSuperAdmin(options: OpenOptions = {}) {
           toasts,
         }}
       >
-        <SuperAdminProvider client={client}>
-          <RouterProvider router={router} />
-        </SuperAdminProvider>
+        <RouterProvider router={router} />
       </DashboardAuthProvider>
     </QueryClientProvider>,
   );

@@ -20,6 +20,8 @@ export const RETENTION_JOB = Object.freeze({
   kind: 'catalog.applications.daily',
   at: Object.freeze({ hour: 2, minute: 45 }),
 });
+/** An appeal that waits keeps the application and its files as they are (D-553 rule 6). */
+const NOT_APPEALED = Object.freeze({ 'appeal.state': { $ne: 'sent' as const } });
 /** An upload that was signed and not added by then never will be: media let its file go. */
 export const SIGNED_DAYS = 2;
 
@@ -101,6 +103,7 @@ export function createRetention(options: {
         decision: { $ne: null },
         erasedAt: null,
         touchedAt: { $lt: before(draft) },
+        ...NOT_APPEALED,
       },
       async (id, still, session) => {
         const record = await applications.findOne(still, { session });
@@ -128,7 +131,14 @@ export function createRetention(options: {
 
     const answeredBefore = before(rejectedDocuments);
     const filesTaken = await each(
-      { status: 'rejected', erasedAt: null, 'decision.at': { $lt: answeredBefore } },
+      {
+        status: 'rejected',
+        erasedAt: null,
+        'decision.at': { $lt: answeredBefore },
+        ...NOT_APPEALED,
+        // After an appeal its days begin again: there is no such time without one.
+        'appeal.at': { $not: { $gte: answeredBefore } },
+      },
       async (id, still, session) => {
         // A file added since the answer has its own days.
         const old = { applicationId: id.toHexString(), addedAt: { $lt: answeredBefore } };

@@ -14,9 +14,11 @@ export {
 export {
   CodeFormField,
   PasswordFormField,
+  TextAreaFormField,
   TextFormField,
   type CodeFormFieldProps,
   type PasswordFormFieldProps,
+  type TextAreaFormFieldProps,
   type TextFormFieldProps,
 } from './fields.tsx';
 export {

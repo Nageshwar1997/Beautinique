@@ -17,6 +17,7 @@ import {
   RadioGroupFormField,
   SelectFormField,
   SubmitButton,
+  TextAreaFormField,
   useZodForm,
 } from '../src/index.ts';
 
@@ -203,4 +204,40 @@ describe('the form controls', () => {
     });
     // It walks every control with the keyboard and the mouse: a few seconds under a busy run.
   }, 15_000);
+});
+
+describe('TextAreaFormField', () => {
+  const Note = ({ onSubmit }: { onSubmit: (note: string) => void }) => {
+    const form = useZodForm(
+      strictObject({ note: string().min(1, 'Write a note').max(20, 'Write 20 or fewer') }),
+      { defaultValues: { note: '' } },
+    );
+    return (
+      <Form
+        form={form}
+        aria-label="Note"
+        onSubmit={({ note }) => {
+          onSubmit(note);
+        }}
+      >
+        <TextAreaFormField control={form.control} name="note" label="Your note" maxLength={20} />
+        <SubmitButton>Send</SubmitButton>
+      </Form>
+    );
+  };
+
+  it('says what is wrong with it, has the focus then, and sends more than one line', async () => {
+    const onSubmit = vi.fn();
+    const { user, getByRole, findByText } = renderUi(<Note onSubmit={onSubmit} />);
+    const field = getByRole('textbox', { name: 'Your note' });
+    await user.click(getByRole('button', { name: 'Send' }));
+    expect(await findByText('Write a note')).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription(/Write a note/);
+    await user.type(field, 'One{Enter}two');
+    await user.click(getByRole('button', { name: 'Send' }));
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith('One\ntwo');
+    });
+  });
 });

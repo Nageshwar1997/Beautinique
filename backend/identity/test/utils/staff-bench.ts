@@ -25,13 +25,20 @@ import { afterAll, beforeAll, beforeEach } from 'vitest';
 import type { AccountRecord } from '../../src/accounts.ts';
 import {
   GRANTS,
+  NATIONAL_GRANTS,
   ROLES,
+  SELLER_GRANTS,
   SUB_ROLE_GRANTS,
+  type GivenRole,
   type GrantRecord,
-  type PlaceRole,
 } from '../../src/grant-records.ts';
 import { MASTER_ROLE } from '../../src/grants.ts';
-import { INVITES, SUB_ROLE_INVITES, type InviteRecord } from '../../src/invite-records.ts';
+import {
+  INVITES,
+  NATIONAL_INVITES,
+  SUB_ROLE_INVITES,
+  type InviteRecord,
+} from '../../src/invite-records.ts';
 import { createIdentityService, type IdentityService } from '../../src/service.ts';
 import { SESSIONS } from '../../src/sessions.ts';
 import { holdTtls, MONGO_URI } from './containers.ts';
@@ -281,8 +288,13 @@ export function staffBench(name: string) {
   };
   const messageOf = (answer: Answer) => (answer.json['error'] as { message: string }).message;
 
-  /** An account of the staff, on the allowlist, with a role in each of the places. */
-  async function member(email: string, role: PlaceRole, places: number[], lastDay = '2027-06-30') {
+  /** An account of the staff, on the allowlist, with a role in each of the places; `null` is all of India. */
+  async function member(
+    email: string,
+    role: GivenRole,
+    places: (number | null)[],
+    lastDay = '2027-06-30',
+  ) {
     await service.allowlist.add({ emailNorm: email, kind: 'exact', note: null }, context);
     const account = await service.accounts.create({
       family: 'staff',
@@ -330,7 +342,7 @@ export function staffBench(name: string) {
   const give = async (
     as: Actor,
     account: AccountRecord,
-    placeCode: number,
+    placeCode: number | null,
     lastDay = '2027-06-30',
   ) =>
     call('POST', `/staff/${account._id.toHexString()}/grants`, {
@@ -431,8 +443,11 @@ export function staffBench(name: string) {
       'allowlist',
       GRANTS,
       SUB_ROLE_GRANTS,
+      NATIONAL_GRANTS,
+      SELLER_GRANTS,
       INVITES,
       SUB_ROLE_INVITES,
+      NATIONAL_INVITES,
       SESSIONS,
       OUTBOX_COLLECTION,
     ]) {

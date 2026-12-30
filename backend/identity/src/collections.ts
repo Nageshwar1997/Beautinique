@@ -1,5 +1,7 @@
 import {
+  deadLettersCollection,
   outboxCollection,
+  processedEventsCollection,
   settingsCollection,
   timersCollection,
 } from '@beautinique/backend-events';
@@ -16,8 +18,18 @@ import { codeCountsCollection, codesCollection } from './codes.ts';
 import { consentsCollection } from './consents.ts';
 import { credentialsCollection } from './credentials.ts';
 import { devicesCollection } from './devices.ts';
-import { grantsCollection, rolesCollection, subRoleGrantsCollection } from './grant-records.ts';
-import { invitesCollection, subRoleInvitesCollection } from './invite-records.ts';
+import {
+  grantsCollection,
+  nationalGrantsCollection,
+  rolesCollection,
+  sellerGrantsCollection,
+  subRoleGrantsCollection,
+} from './grant-records.ts';
+import {
+  invitesCollection,
+  nationalInvitesCollection,
+  subRoleInvitesCollection,
+} from './invite-records.ts';
 import { signInFailuresCollection, signInLocksCollection } from './lockout.ts';
 import { policyVersionsCollection } from './policies.ts';
 import { sessionsCollection } from './sessions.ts';
@@ -30,8 +42,9 @@ import { signUpsCollection } from './sign-up.ts';
  * codes and their counts, the sign-in locks, the sign-in's tickets, the sign-ups under way with the
  * consents they end in (D-551), the versions of the policies (D-552), the devices, the sessions, the authenticators, the setup tokens, the
  * staff's invites (D-545), the roles and the grants, the sub-roles' own grants and invites (D-546),
- * its settings (D-522), and the platform collections of the audit events' outbox, the daily job's
- * timers, the leases and the release step (docs/ARCHITECTURE.md §10.2).
+ * those for all of India, the roles of the sellers' people in their stores (D-553), its settings
+ * (D-522), and the platform collections of the audit events' outbox, its inbox of the others'
+ * events, the daily job's timers, the leases and the release step (docs/ARCHITECTURE.md §10.2).
  */
 export const identityCollections = defineCollections('identity', [
   accountsCollection,
@@ -51,11 +64,16 @@ export const identityCollections = defineCollections('identity', [
   setupTokensCollection,
   invitesCollection,
   subRoleInvitesCollection,
+  nationalInvitesCollection,
   rolesCollection,
   grantsCollection,
   subRoleGrantsCollection,
+  nationalGrantsCollection,
+  sellerGrantsCollection,
   settingsCollection,
   outboxCollection,
+  processedEventsCollection,
+  deadLettersCollection,
   timersCollection,
   leasesCollection,
   migrationsCollection,

@@ -1,6 +1,7 @@
 import { dashboardAppRoutes, type DashboardAppParts } from '@beautinique/frontend-auth-ui';
 import {
   auditPermissions,
+  catalogPermissions,
   gatewayPermissions,
   identityPermissions,
   logisticsPermissions,
@@ -25,13 +26,15 @@ const staff = () => import('./staff.tsx');
 const locations = () => import('./locations.tsx');
 // And the Areas page, with its states' switches and the staff list (D-529).
 const areas = () => import('./areas.tsx');
+// And the sellers' applications (D-553).
+const applications = () => import('./applications.tsx');
 
 /** Every page of Master: sign-in, setup and reset outside the session, the rest inside it. */
 export function masterRoutes(parts: DashboardAppParts): RouteObject[] {
   return dashboardAppRoutes({
     ...parts,
     appName: APP_NAME,
-    layout: async () => (await pages()).SessionLayout,
+    layout: async () => (await pages()).MasterSession,
     help: async () => (await pages()).MasterHelp,
     pages: [
       {
@@ -63,6 +66,16 @@ export function masterRoutes(parts: DashboardAppParts): RouteObject[] {
         path: 'staff',
         handle: { title: 'Staff', permission: identityPermissions.staffRead.name },
         lazy: async () => ({ Component: (await staff()).Staff }),
+      },
+      {
+        path: 'sellers',
+        handle: { title: 'Sellers', permission: catalogPermissions.sellerRead.name },
+        lazy: async () => ({ Component: (await applications()).Applications }),
+      },
+      {
+        path: 'sellers/:applicationId',
+        handle: { title: 'Application', permission: catalogPermissions.sellerRead.name },
+        lazy: async () => ({ Component: (await applications()).Application }),
       },
       {
         path: 'locations',

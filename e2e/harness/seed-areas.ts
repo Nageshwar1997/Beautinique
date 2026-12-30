@@ -247,6 +247,48 @@ export async function seedPuneWithWarehouse(): Promise<void> {
   }
 }
 
+/** Goa with a warehouse too, beside Pune's: one more state for a seller to sell from (D-553). */
+export async function openWarehouseInGoa(): Promise<void> {
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    const db = client.db(dbName);
+    await removeGoa(db);
+    const at = new Date();
+    const stamp = { retired: false, importId: new ObjectId(), updatedAt: at, formerNames: [] };
+    const insert = (name: string, record: { _id: number }) =>
+      db.collection<{ _id: number }>(name).insertOne({ ...record, ...stamp });
+    await insert('states', GOA.state);
+    await insert('districts', GOA.district);
+    await db.collection('warehouses').insertOne({
+      stateCode: GOA.state._id,
+      districtCode: GOA.district._id,
+      name: 'Goa warehouse',
+      addressLines: ['Plot 2, Mapusa'],
+      pincode: GOA_PINCODE,
+      phone: '08322250000',
+      roster: [{ role: 'warehouseManager', email: 'e2e+gwm@example.com' }],
+      archived: false,
+      createdAt: at,
+      updatedAt: at,
+      updatedBy: SUPER_ADMIN,
+    });
+  } finally {
+    await client.close();
+  }
+}
+
+/** Goa and its warehouse out again: Master's next import has only `LOCATION_FILE`'s. */
+export async function removeWarehouseInGoa(): Promise<void> {
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    await removeGoa(client.db(dbName));
+  } finally {
+    await client.close();
+  }
+}
+
 /** Every switch off again: the next run starts as this one did. */
 export async function closeAllAreas(): Promise<void> {
   const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
@@ -274,6 +316,7 @@ async function removeGoa(db: Db): Promise<void> {
   await remove('states', GOA.state._id);
   await remove('districts', GOA.district._id);
   await remove('sub_districts', GOA.subDistrict._id);
+  await db.collection('warehouses').deleteMany({ stateCode: GOA.state._id });
   await remove('pincodes', GOA_PINCODE);
   await remove('pincodes', BORDER_PINCODE);
 }

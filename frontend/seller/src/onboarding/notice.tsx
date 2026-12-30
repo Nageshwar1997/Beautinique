@@ -16,7 +16,7 @@ export const BUSINESS_NOTICE: readonly { title: string; body: ReactNode }[] = [
   },
   {
     title: 'Who sees it',
-    body: 'You, and the staff of Seller Ops who check applications. Every time they open a document, it is in our audit trail.',
+    body: 'You, and the staff of Seller Ops who check applications. Every time they open a document, it is in our audit trail. The owner of Beautinique can read what you fill in, and sees which documents are there without opening them.',
   },
   {
     title: 'For how long',

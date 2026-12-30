@@ -59,7 +59,11 @@ const APPLICATION = {
   ],
   agreement: { current: 'v1.0.0', agreed: { version: 'v1.0.0', at: AT } },
   sentAt: AT,
-  rejection: { at: AT, problems: [{ section: 'business', reason: 'nameMismatch', note: null }] },
+  rejection: {
+    at: AT,
+    problems: [{ section: 'business', reason: 'nameMismatch', note: null }],
+    appeal: { state: 'kept', text: 'The name is right.', sentAt: AT, note: 'It is not.' },
+  },
   deletedOn: AT,
   documentsDeletedOn: AT,
 };
@@ -205,7 +209,11 @@ describe('what the service gives is checked, field by field', () => {
         documents: [{ ...APPLICATION.documents[0], addedAt: later }],
         agreement: { current: 'v1.0.0', agreed: { version: 'v1.0.0', at: later } },
         sentAt: later,
-        rejection: { at: later, problems: [] },
+        rejection: {
+          at: later,
+          problems: [],
+          appeal: { state: 'sent', text: 'x', sentAt: later, note: null },
+        },
         deletedOn: later,
         documentsDeletedOn: later,
       }),
@@ -217,6 +225,7 @@ describe('what the service gives is checked, field by field', () => {
       'application.agreement.agreed.at: at is an ISO date and time in UTC.',
       'application.sentAt: sentAt is an ISO date and time in UTC.',
       'application.rejection.at: at is an ISO date and time in UTC.',
+      'application.rejection.appeal.sentAt: sentAt is an ISO date and time in UTC.',
       'application.deletedOn: deletedOn is an ISO date and time in UTC.',
       'application.documentsDeletedOn: documentsDeletedOn is an ISO date and time in UTC.',
     ]);
@@ -274,6 +283,8 @@ describe('what the service gives is checked, field by field', () => {
       'data.accountId: accountId is an id.',
       'data.status: status is a status of an application.',
       'data.sellerId: sellerId is an id.',
+      'data.sections: sections is a list.',
+      'data.byAppeal: byAppeal is true or false.',
     ]);
     expect(sellerStatusChangedEvent.description).toBe(
       'An application of a seller was sent, taken back, approved or sent back to be put right.',
@@ -371,7 +382,28 @@ describe('each route', () => {
   });
 
   it('says how it can refuse', () => {
-    const form = { CATALOG_APPLICATION_SENT: 409, CATALOG_APPLICATION_APPROVED: 409 };
+    const form = {
+      CATALOG_APPLICATION_SENT: 409,
+      CATALOG_APPLICATION_APPROVED: 409,
+      CATALOG_APPEAL_SENT: 409,
+    };
+    const upload = {
+      MEDIA_TYPE_NOT_ALLOWED: 422,
+      MEDIA_TOO_LARGE: 413,
+      MEDIA_DAY_LIMIT: 429,
+      MEDIA_UPLOADS_PAUSED: 503,
+    };
+    const uploaded = {
+      CATALOG_DOCUMENT_REFUSED: 422,
+      MEDIA_NOT_READY: 409,
+      MEDIA_UPLOAD_EXPIRED: 409,
+    };
+    const oneSeller = {
+      CATALOG_BRAND_TAKEN: 409,
+      CATALOG_BRAND_WITH_DISTRIBUTOR: 409,
+      CATALOG_GSTIN_TAKEN: 409,
+    };
+    const state = { CATALOG_STORE_STATE_CLOSED: 409, CATALOG_STORE_STATE_SENT: 409 };
     expect(Object.fromEntries(CATALOG_ROUTES.map((route) => [route.id, route.errors]))).toEqual({
       'catalog.application.mine': {},
       'catalog.application.options': {},
@@ -383,36 +415,47 @@ describe('each route', () => {
       'catalog.document.upload': {
         ...form,
         CATALOG_DOCUMENTS_FULL: 409,
-        MEDIA_TYPE_NOT_ALLOWED: 422,
-        MEDIA_TOO_LARGE: 413,
-        MEDIA_DAY_LIMIT: 429,
-        MEDIA_UPLOADS_PAUSED: 503,
+        ...upload,
       },
       'catalog.document.add': {
         ...form,
         CATALOG_DOCUMENTS_FULL: 409,
-        CATALOG_DOCUMENT_REFUSED: 422,
-        MEDIA_NOT_READY: 409,
-        MEDIA_UPLOAD_EXPIRED: 409,
+        ...uploaded,
       },
       'catalog.document.remove': form,
       'catalog.document.link': {},
       'catalog.application.send': {
         CATALOG_NOTICE_REQUIRED: 409,
         CATALOG_APPLICATION_APPROVED: 409,
+        CATALOG_APPEAL_SENT: 409,
         CATALOG_APPLICATION_INCOMPLETE: 409,
         CATALOG_NO_WAREHOUSE: 409,
         CATALOG_BRAND_TAKEN: 409,
         CATALOG_GSTIN_TAKEN: 409,
       },
       'catalog.application.take_back': { CATALOG_APPLICATION_APPROVED: 409 },
-      'catalog.seller.approve': {
-        CATALOG_APPLICATION_NOT_SENT: 409,
-        CATALOG_BRAND_TAKEN: 409,
-        CATALOG_BRAND_WITH_DISTRIBUTOR: 409,
+      'catalog.appeal.send': { CATALOG_APPEAL_CLOSED: 409 },
+      'catalog.appeal.take_back': { CATALOG_APPEAL_NOT_SENT: 409 },
+      'catalog.store.mine': {},
+      'catalog.store_state.upload': { ...state, ...upload },
+      'catalog.store_state.document': { ...state, ...uploaded },
+      'catalog.store_state.send': { ...state, CATALOG_GSTIN_TAKEN: 409 },
+      'catalog.store_state.take_back': { CATALOG_STORE_STATE_NOT_SENT: 409 },
+      'catalog.seller.queue': {},
+      'catalog.seller.counts': {},
+      'catalog.seller.review': {},
+      'catalog.seller.document': {},
+      'catalog.seller.approve': { CATALOG_APPLICATION_NOT_SENT: 409, ...oneSeller },
+      'catalog.seller.reject': { CATALOG_APPLICATION_NOT_SENT: 409 },
+      'catalog.appeal.approve': { CATALOG_APPEAL_NOT_SENT: 409, ...oneSeller },
+      'catalog.appeal.keep': { CATALOG_APPEAL_NOT_SENT: 409 },
+      'catalog.store_state.queue': {},
+      'catalog.store_state.open_document': {},
+      'catalog.store_state.approve': {
+        CATALOG_STORE_STATE_NOT_SENT: 409,
         CATALOG_GSTIN_TAKEN: 409,
       },
-      'catalog.seller.reject': { CATALOG_APPLICATION_NOT_SENT: 409 },
+      'catalog.store_state.reject': { CATALOG_STORE_STATE_NOT_SENT: 409 },
     });
   });
 

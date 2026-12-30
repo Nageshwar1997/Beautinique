@@ -12,10 +12,58 @@ const applicationManage = definePermission({
   subRoleAllowed: false,
 });
 
-/** Approving or rejecting a seller (D-084 rule 1): one team for all of India. No role has it yet (D-552 rule 2). */
+/**
+ * Reading the sellers' applications (D-553 rules 3 to 5): Seller Ops for all of India, and Master,
+ * who sees what each form says and never opens a document.
+ */
+const sellerRead = definePermission({
+  name: 'catalog.seller.read',
+  scope: 'national',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/** Opening a document of an application: Seller Ops alone, and audited each time (D-552 rule 8). */
+const documentOpen = definePermission({
+  name: 'catalog.document.open',
+  scope: 'national',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/** Approving or rejecting a seller, and the GSTIN of one more state (D-084 rule 1, D-553 rule 3): one team for all of India. */
 const sellerDecide = definePermission({
   name: 'catalog.seller.decide',
   scope: 'national',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/** Answering an appeal (D-084 rule 3, D-553 rule 6): the Lead's, and never of their own rejection. */
+const appealAnswer = definePermission({
+  name: 'catalog.appeal.answer',
+  scope: 'national',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/** An approved seller's own record, for its own people (SR-034, D-553 rule 7). */
+const storeRead = definePermission({
+  name: 'catalog.store.read',
+  scope: 'seller',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/** Sending the GSTIN of one more state for the store (D-553 rule 10): the Account Owner's. */
+const storeStateAdd = definePermission({
+  name: 'catalog.store_state.add',
+  scope: 'seller',
   authenticator: true,
   stepUp: false,
   subRoleAllowed: false,
@@ -32,7 +80,12 @@ const settingsChange = definePermission({
 
 export const catalogPermissions = Object.freeze({
   applicationManage,
+  sellerRead,
+  documentOpen,
   sellerDecide,
+  appealAnswer,
+  storeRead,
+  storeStateAdd,
   settingsChange,
 });
 
@@ -53,6 +106,38 @@ export const catalogAuditActions = defineAuditActions('catalog', {
   'application.rejected': {
     description: 'An application was sent back, with the sections to put right.',
     shown: ['status', 'sections'],
+  },
+  'document.opened': {
+    description: 'A document of a seller was opened by Seller Ops.',
+    shown: ['kind', 'documentId'],
+  },
+  'appeal.sent': {
+    description: 'A seller appealed the answer to their application.',
+    shown: ['appeal'],
+  },
+  'appeal.takenBack': {
+    description: 'A seller took their appeal back before it was answered.',
+    shown: ['appeal'],
+  },
+  'appeal.answered': {
+    description: 'An appeal was answered: the seller is made, or the answer stays.',
+    shown: ['appeal', 'status', 'sellerId'],
+  },
+  'storeState.sent': {
+    description: 'A seller sent the GSTIN of one more state to Seller Ops.',
+    shown: ['state', 'status'],
+  },
+  'storeState.takenBack': {
+    description: 'A seller took the GSTIN of one more state back before it was answered.',
+    shown: ['state', 'status'],
+  },
+  'storeState.approved': {
+    description: 'The GSTIN of one more state was approved: the state is on the store.',
+    shown: ['state', 'status'],
+  },
+  'storeState.rejected': {
+    description: 'The GSTIN of one more state was sent back, with a reason.',
+    shown: ['state', 'status', 'reason'],
   },
   'setting.changed': {
     description: 'A setting of catalog was changed from Master, with the reason.',

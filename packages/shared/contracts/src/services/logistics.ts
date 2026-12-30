@@ -20,8 +20,8 @@ import {
 import { defineAuditActions } from '../audit.ts';
 import { defineEvent } from '../event.ts';
 import { defineErrors } from '../error-codes.ts';
-import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
+import { AREA_LEVELS, LGD_CODE } from './areas.ts';
 import {
   areaDeliveryChangeSchema,
   deliverySettingsSchema,
@@ -33,6 +33,7 @@ import {
   indiaDeliveryChangeSchema,
   publicDeliverySchema,
 } from './delivery-settings.ts';
+import { logisticsPermissions } from './logistics-access.ts';
 
 /** The file's shape: a new shape is a new number, and the service takes only its own. */
 export const LOCATION_FILE_FORMAT = 1;
@@ -57,8 +58,6 @@ export const LOCATION_ROWS_MAX = Object.freeze({
   pincodes: 50_000,
 });
 
-/** A place's LGD code in an address: 1 to 999999, as it is written, with no 0 before it. */
-export const LGD_CODE = /^[1-9]\d{0,5}$/;
 /** An India Post pincode: six digits, the first not 0. */
 export const PINCODE = /^[1-9]\d{5}$/;
 
@@ -288,10 +287,6 @@ const dryRunErrorSchema = strictObject(
   },
   'An error is { kind, key, message }.',
 );
-
-/** The levels with a switch: Master's state, Super Admin's district, Admin's sub-district and its hub. */
-export const AREA_LEVELS = ['state', 'district', 'subDistrict'] as const;
-export type AreaLevel = (typeof AREA_LEVELS)[number];
 
 /** A place in use that the file does not have, or has in another district or state. */
 const placeInUseSchema = strictObject(
@@ -1218,194 +1213,6 @@ export const logisticsErrors = defineErrors('logistics', {
   LEGAL_ITEMS_FULL: 409,
 });
 
-/** Reading the location master and its imports: the owner's now; area roles come with ST-5 of identity. */
-const locationRead = definePermission({
-  name: 'logistics.location.read',
-  scope: 'global',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: true,
-});
-
-/** Starting an import, sending its parts and its dry run (D-528): Master's, never a sub-role's. */
-const locationImport = definePermission({
-  name: 'logistics.location.import',
-  scope: 'global',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: false,
-});
-
-/** Applying a dry run (D-528 rule 3): with a fresh code, as in D-185's list. */
-const locationApply = definePermission({
-  name: 'logistics.location.apply',
-  scope: 'global',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/** Reading the areas, their switches, hubs and warehouses, and the staff list (D-529). */
-const areaRead = definePermission({
-  name: 'logistics.area.read',
-  scope: 'subDistrict',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: true,
-});
-
-/** A state's switch (D-015): Master's, with a fresh code (D-185). */
-const stateSwitch = definePermission({
-  name: 'logistics.state.switch',
-  scope: 'state',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/** A district's switch (D-015): its Super Admin's, and a role above. */
-const districtSwitch = definePermission({
-  name: 'logistics.district.switch',
-  scope: 'district',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/** A sub-district's switch, which is its hub's too (D-529 rule 1): its Admin's, and a role above. */
-const subDistrictSwitch = definePermission({
-  name: 'logistics.sub_district.switch',
-  scope: 'subDistrict',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/** A district's main warehouse and its roster (D-529 rules 2 and 3): Super Admin now, Logistics Head too in phase 6. */
-const warehouseManage = definePermission({
-  name: 'logistics.warehouse.manage',
-  scope: 'district',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: true,
-});
-
-/** A sub-district's hub and its roster (D-529 rules 2 and 3): Admin now, Logistics Head too in phase 6. */
-const hubManage = definePermission({
-  name: 'logistics.hub.manage',
-  scope: 'subDistrict',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: true,
-});
-
-/** The one staff list (D-022): only Master changes it, with a fresh code (D-529 rule 4). */
-const staffPlanChange = definePermission({
-  name: 'logistics.staff_plan.change',
-  scope: 'global',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/**
- * An area's delivery settings (D-538 rule 5): Master's now, the Logistics Head's too in phase 6;
- * with the reason and a fresh code (D-185).
- */
-const deliverySettingsChange = definePermission({
-  name: 'logistics.delivery_settings.change',
-  scope: 'subDistrict',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/**
- * "Looks right" on a pincode in the data of the Admin's sub-district (D-531 rule 5), and "Look
- * again", which takes it back (D-536): each kept in the audit trail, with no code.
- */
-const pincodeLook = definePermission({
-  name: 'logistics.pincode.look',
-  scope: 'subDistrict',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: true,
-});
-
-/**
- * A pincode's primary in a state, among its data's sub-districts there, or an unmapped one on the
- * Admin's own sub-district (D-531 rule 5, D-534 rule 3): with the reason and a fresh code (D-185).
- */
-const pincodePrimary = definePermission({
-  name: 'logistics.pincode.primary',
-  scope: 'subDistrict',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/**
- * A primary outside the pincode's data (D-531 rule 5, D-534 rule 4): a Super Admin in their
- * district, Master in any state; with the reason and a fresh code.
- */
-const pincodeOverride = definePermission({
-  name: 'logistics.pincode.override',
-  scope: 'district',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/** A person's own waitlist (D-541 rule 1): the pincodes they want delivery to. */
-const waitlistManage = definePermission({
-  name: 'logistics.waitlist.manage',
-  scope: 'self',
-  authenticator: false,
-  stepUp: false,
-  subRoleAllowed: false,
-});
-
-/** How many wait, and where: Master's look at what to open next (D-541 rule 4). */
-const waitlistRead = definePermission({
-  name: 'logistics.waitlist.read',
-  scope: 'global',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: true,
-});
-
-/**
- * A state's page and its legal checklist (D-541 rules 7 and 8): its State Admin's, and a role above.
- * The app shows "State" to who holds it, since only a state-wide scope reaches it.
- */
-const legalManage = definePermission({
-  name: 'logistics.legal.manage',
-  scope: 'state',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: true,
-});
-
-export const logisticsPermissions = Object.freeze({
-  locationRead,
-  locationImport,
-  locationApply,
-  areaRead,
-  stateSwitch,
-  districtSwitch,
-  subDistrictSwitch,
-  warehouseManage,
-  hubManage,
-  staffPlanChange,
-  deliverySettingsChange,
-  pincodeLook,
-  pincodePrimary,
-  pincodeOverride,
-  waitlistManage,
-  waitlistRead,
-  legalManage,
-});
-
 /** The actions of logistics that audit keeps (D-486 rule 4, D-528 rule 3, D-529). */
 export const logisticsAuditActions = defineAuditActions('logistics', {
   'location.imported': {
@@ -1609,7 +1416,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/location',
     summary: 'The location master now: its last import and its counts (D-528).',
     apps: ['master'],
-    permission: locationRead,
+    permission: logisticsPermissions.locationRead,
     rateLimit: 'read',
     response: locationSummarySchema,
   }),
@@ -1619,7 +1426,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/location-imports',
     summary: `The last ${String(LOCATION_IMPORTS_LISTED)} imports of the location master, the newest first.`,
     apps: ['master'],
-    permission: locationRead,
+    permission: logisticsPermissions.locationRead,
     rateLimit: 'read',
     response: strictObject(
       { items: array(locationImportSchema, 'items is a list.') },
@@ -1632,7 +1439,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/location-imports/:importId',
     summary: 'One import: its status, its parts, its dry run and its apply.',
     apps: ['master'],
-    permission: locationRead,
+    permission: logisticsPermissions.locationRead,
     rateLimit: 'read',
     params: importParams,
     response: locationImportSchema,
@@ -1643,7 +1450,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/location-imports',
     summary: 'Starts an import of a file of `npm run location:prepare`; an open one is cancelled.',
     apps: ['master'],
-    permission: locationImport,
+    permission: logisticsPermissions.locationImport,
     rateLimit: 'write',
     body: {
       format: literal(LOCATION_FILE_FORMAT, `format is ${String(LOCATION_FILE_FORMAT)}.`),
@@ -1664,7 +1471,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/location-imports/:importId/parts/:part',
     summary: 'One part of an import, by its number from 1; the same part again changes nothing.',
     apps: ['master'],
-    permission: locationImport,
+    permission: logisticsPermissions.locationImport,
     rateLimit: 'write',
     params: {
       importId,
@@ -1685,7 +1492,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/location-imports/:importId/check',
     summary: 'Starts the dry run of an import whose parts are all in, as a job.',
     apps: ['master'],
-    permission: locationImport,
+    permission: logisticsPermissions.locationImport,
     rateLimit: 'write',
     params: importParams,
     response: locationImportSchema,
@@ -1702,7 +1509,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/location-imports/:importId/apply',
     summary: 'Applies a dry run without errors of the last 24 hours, as a job, with a fresh code.',
     apps: ['master'],
-    permission: locationApply,
+    permission: logisticsPermissions.locationApply,
     rateLimit: 'write',
     params: importParams,
     body: { digest: digestSchema },
@@ -1722,7 +1529,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       'Every state with its switch, whether it is live, and its districts that are on (D-529).',
     apps: ['admin', 'super-admin', 'master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     response: strictObject(
       { items: array(stateAreaSchema, 'items is a list.') },
@@ -1735,7 +1542,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/states/:stateCode',
     summary: 'A state and its districts, each with its switch, warehouse and sub-districts on.',
     apps: ['admin', 'super-admin', 'master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     params: stateParams,
     response: strictObject(
@@ -1750,7 +1557,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       "Turns a state's switch on (one of its districts on) or off, which closes it first (D-541 rule 5), with the reason and a fresh code.",
     apps: ['master'],
-    permission: stateSwitch,
+    permission: logisticsPermissions.stateSwitch,
     rateLimit: 'write',
     params: stateParams,
     body: switchBody,
@@ -1764,7 +1571,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       'A district, its state, its main warehouse and its sub-districts, each with its switch and hub.',
     apps: ['admin', 'super-admin', 'master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     params: districtParams,
     response: strictObject(
@@ -1784,7 +1591,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       "Turns a district's switch on (its warehouse and staff, and a sub-district on) or off, which closes it first (D-541 rule 5), with the reason and a fresh code.",
     apps: ['super-admin', 'master'],
-    permission: districtSwitch,
+    permission: logisticsPermissions.districtSwitch,
     rateLimit: 'write',
     params: districtParams,
     body: switchBody,
@@ -1797,7 +1604,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/districts/:districtCode/warehouse',
     summary: "Makes or changes a district's main warehouse and its roster (D-529 rules 2 and 3).",
     apps: ['super-admin'],
-    permission: warehouseManage,
+    permission: logisticsPermissions.warehouseManage,
     rateLimit: 'write',
     params: districtParams,
     body: warehouseBody,
@@ -1810,7 +1617,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/districts/:districtCode/warehouse/archive',
     summary: "Archives a district's warehouse; not while the district's switch is on or closing.",
     apps: ['super-admin'],
-    permission: warehouseManage,
+    permission: logisticsPermissions.warehouseManage,
     rateLimit: 'write',
     params: districtParams,
     body: archiveBody,
@@ -1824,7 +1631,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode',
     summary: 'A sub-district with its switch and its hub, the hub with its roster and shortfall.',
     apps: ['admin', 'super-admin', 'master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     params: subDistrictParams,
     response: strictObject(
@@ -1844,7 +1651,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       "Turns a sub-district's switch, its hub's too, on (its hub and staff) or off, which closes it first (D-541 rule 5), with the reason and a fresh code.",
     apps: ['admin', 'super-admin', 'master'],
-    permission: subDistrictSwitch,
+    permission: logisticsPermissions.subDistrictSwitch,
     rateLimit: 'write',
     params: subDistrictParams,
     body: switchBody,
@@ -1857,7 +1664,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/hub',
     summary: "Makes or changes a sub-district's hub and its roster (D-529 rules 2 and 3).",
     apps: ['admin'],
-    permission: hubManage,
+    permission: logisticsPermissions.hubManage,
     rateLimit: 'write',
     params: subDistrictParams,
     body: hubBody,
@@ -1870,7 +1677,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/hub/archive',
     summary: "Archives a sub-district's hub; not while the sub-district's switch is on or closing.",
     apps: ['admin'],
-    permission: hubManage,
+    permission: logisticsPermissions.hubManage,
     rateLimit: 'write',
     params: subDistrictParams,
     body: archiveBody,
@@ -1884,7 +1691,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/staff-plan',
     summary: 'The one staff list, and what each live hub and warehouse has of each role (D-022).',
     apps: ['master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     response: staffPlanPageSchema,
   }),
@@ -1894,7 +1701,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/staff-plan',
     summary: 'Changes the one staff list, with the reason and a fresh code (D-022, D-529 rule 4).',
     apps: ['master'],
-    permission: staffPlanChange,
+    permission: logisticsPermissions.staffPlanChange,
     rateLimit: 'write',
     // Every app in use gives it (D-544 rule 11), so a save that says nothing of it is refused.
     body: { plan: staffPlanSchema, reason: reasonField, seen: isoTime('seen').nullable() },
@@ -1907,7 +1714,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       "India's delivery settings, in force wherever no area has its own, and the areas that have (D-538).",
     apps: ['master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     response: deliverySettingsSchema,
   }),
@@ -1917,7 +1724,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/india/delivery',
     summary: "Changes one of India's delivery settings, with the reason and a fresh code.",
     apps: ['master'],
-    permission: deliverySettingsChange,
+    permission: logisticsPermissions.deliverySettingsChange,
     rateLimit: 'write',
     body: { ...areaDeliveryBody, change: indiaDeliveryChangeSchema },
     response: deliverySettingsSchema,
@@ -1929,7 +1736,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/states/:stateCode/delivery',
     summary: "A state's delivery settings, each with the area it comes from.",
     apps: ['master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     params: stateParams,
     response: deliverySettingsSchema,
@@ -1941,7 +1748,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       'Sets one delivery setting of a state, or takes its own value away, with the reason and a fresh code.',
     apps: ['master'],
-    permission: deliverySettingsChange,
+    permission: logisticsPermissions.deliverySettingsChange,
     rateLimit: 'write',
     params: stateParams,
     body: areaDeliveryBody,
@@ -1954,7 +1761,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/districts/:districtCode/delivery',
     summary: "A district's delivery settings, each with the area it comes from.",
     apps: ['super-admin', 'master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     params: districtParams,
     response: deliverySettingsSchema,
@@ -1966,7 +1773,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       'Sets one delivery setting of a district, or takes its own value away, with the reason and a fresh code.',
     apps: ['master'],
-    permission: deliverySettingsChange,
+    permission: logisticsPermissions.deliverySettingsChange,
     rateLimit: 'write',
     params: districtParams,
     body: areaDeliveryBody,
@@ -1979,7 +1786,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/delivery',
     summary: "A sub-district's delivery settings, each with the area it comes from.",
     apps: ['admin', 'super-admin', 'master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     params: subDistrictParams,
     response: deliverySettingsSchema,
@@ -1991,7 +1798,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       'Sets one delivery setting of a sub-district, or takes its own value away, with the reason and a fresh code.',
     apps: ['master'],
-    permission: deliverySettingsChange,
+    permission: logisticsPermissions.deliverySettingsChange,
     rateLimit: 'write',
     params: subDistrictParams,
     body: areaDeliveryBody,
@@ -2005,7 +1812,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       "The asker's sub-districts: the ones its narrower scopes reach, or `wide` to choose from the states (D-534).",
     apps: ['admin', 'super-admin', 'master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     response: myAreasSchema,
   }),
@@ -2016,7 +1823,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       'A sub-district\'s pincodes in its state: those of its data and those it serves, each with its primary and "Needs a look".',
     apps: ['admin', 'super-admin', 'master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     params: subDistrictParams,
     response: strictObject(
@@ -2030,7 +1837,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/unmapped-pincodes',
     summary: "The pincodes with no sub-district in the sub-district's state (D-531 rule 4).",
     apps: ['admin', 'super-admin', 'master'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     params: subDistrictParams,
     response: strictObject(
@@ -2044,7 +1851,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/pincodes/:pincode/look',
     summary: `Marks a pincode's primary in a state right: "Needs a look" goes off, kept in the audit trail.`,
     apps: ['admin', 'super-admin', 'master'],
-    permission: pincodeLook,
+    permission: logisticsPermissions.pincodeLook,
     rateLimit: 'write',
     params: pincodeParams,
     body: { stateCode: lgdCode('stateCode') },
@@ -2061,7 +1868,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/pincodes/:pincode/look-again',
     summary: `Takes "Looks right" back on a pincode in a state (D-536): "Needs a look" is on again, kept in the audit trail.`,
     apps: ['admin', 'super-admin', 'master'],
-    permission: pincodeLook,
+    permission: logisticsPermissions.pincodeLook,
     rateLimit: 'write',
     params: pincodeParams,
     body: { stateCode: lgdCode('stateCode') },
@@ -2080,7 +1887,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       "Sets a pincode's primary in a state to one of its data's sub-districts there, or maps an unmapped one, with the reason and a fresh code.",
     apps: ['admin', 'super-admin', 'master'],
-    permission: pincodePrimary,
+    permission: logisticsPermissions.pincodePrimary,
     rateLimit: 'write',
     params: pincodeParams,
     body: primaryBody,
@@ -2095,7 +1902,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       "Sets a pincode's primary in a state to any of that state's sub-districts, outside its data too (D-534 rule 4), with the reason and a fresh code.",
     apps: ['admin', 'super-admin', 'master'],
-    permission: pincodeOverride,
+    permission: logisticsPermissions.pincodeOverride,
     rateLimit: 'write',
     params: pincodeParams,
     body: primaryBody,
@@ -2110,7 +1917,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       "Where the location master has a pincode: its states and its data's sub-districts, for the address of a hub or a warehouse (D-537 rule 5).",
     apps: ['admin', 'super-admin'],
-    permission: areaRead,
+    permission: logisticsPermissions.areaRead,
     rateLimit: 'read',
     params: pincodeParams,
     response: pincodePlacesSchema,
@@ -2121,7 +1928,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/waitlist',
     summary: "The asker's own waitlist: the pincodes they want delivery to (D-541 rule 1).",
     apps: ['customer'],
-    permission: waitlistManage,
+    permission: logisticsPermissions.waitlistManage,
     rateLimit: 'read',
     response: myWaitlistSchema,
   }),
@@ -2131,7 +1938,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/waitlist/:pincode',
     summary: `Waits for a pincode that is not served, in one of its states: one entry a pincode, ${String(WAITLIST_PINCODES_MAX)} an account. The same pincode again changes only its state.`,
     apps: ['customer'],
-    permission: waitlistManage,
+    permission: logisticsPermissions.waitlistManage,
     rateLimit: 'write',
     params: pincodeParams,
     body: { stateCode: lgdCode('stateCode') },
@@ -2149,7 +1956,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/waitlist/:pincode',
     summary: 'Stops waiting for a pincode; one not waited for changes nothing.',
     apps: ['customer'],
-    permission: waitlistManage,
+    permission: logisticsPermissions.waitlistManage,
     rateLimit: 'write',
     params: pincodeParams,
     response: noBody,
@@ -2162,7 +1969,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       'How many wait, district by district, with what each lacks to open, the most waited first; counts only (D-541 rule 4).',
     apps: ['master'],
-    permission: waitlistRead,
+    permission: logisticsPermissions.waitlistRead,
     rateLimit: 'read',
     response: waitlistSummarySchema,
   }),
@@ -2172,7 +1979,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/districts/:districtCode/waitlist',
     summary: "A district's waitlist: its sub-districts and their pincodes, with how many wait.",
     apps: ['master'],
-    permission: waitlistRead,
+    permission: logisticsPermissions.waitlistRead,
     rateLimit: 'read',
     params: districtParams,
     response: waitlistDistrictSchema,
@@ -2184,7 +1991,7 @@ export const logisticsRoutes = Object.freeze({
     summary:
       "A state's legal checklist: its own items and those of its districts with a warehouse (D-541 rule 8).",
     apps: ['super-admin'],
-    permission: legalManage,
+    permission: logisticsPermissions.legalManage,
     rateLimit: 'read',
     params: stateParams,
     response: legalChecklistSchema,
@@ -2195,7 +2002,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/states/:stateCode/legal',
     summary: "Adds an item to a state's checklist, for the state or a district with a warehouse.",
     apps: ['super-admin'],
-    permission: legalManage,
+    permission: logisticsPermissions.legalManage,
     rateLimit: 'write',
     params: stateParams,
     body: { districtCode: lgdCode('districtCode').nullable(), name: legalName },
@@ -2209,7 +2016,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/states/:stateCode/legal/:itemId',
     summary: "Fills in an item of a state's checklist, kept in the audit trail.",
     apps: ['super-admin'],
-    permission: legalManage,
+    permission: logisticsPermissions.legalManage,
     rateLimit: 'write',
     params: { ...stateParams, itemId: legalItemId },
     body: { ...legalFieldsSchema.shape, validUntil: legalDay, seen },
@@ -2221,7 +2028,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/states/:stateCode/legal/:itemId',
     summary: "Takes an item that was added off a state's checklist; the fixed ones stay.",
     apps: ['super-admin'],
-    permission: legalManage,
+    permission: logisticsPermissions.legalManage,
     rateLimit: 'write',
     params: { ...stateParams, itemId: legalItemId },
     response: legalChecklistSchema,

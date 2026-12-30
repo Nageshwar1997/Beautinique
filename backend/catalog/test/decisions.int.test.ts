@@ -84,6 +84,8 @@ describe.skipIf(!runs)('the answer to an application (D-084, D-552 rules 4, 5 an
           gstins: gst.registrations,
           agreement: { version: AGREEMENT, at: NOW },
           approvedAt: NOW,
+          // Those with an open warehouse now: none of them is news to this seller later.
+          statesTold: [MAHARASHTRA, ANDHRA],
         },
       ]);
       expect(await bench.db.collection('brands').find({}).toArray()).toMatchObject([
@@ -94,10 +96,12 @@ describe.skipIf(!runs)('the answer to an application (D-084, D-552 rules 4, 5 an
         accountId: ONE.accountId,
         status: 'approved',
         sellerId,
+        sections: [],
+        byAppeal: false,
       });
       expect((await bench.audits()).at(-1)).toMatchObject({
         action: 'catalog.application.approved',
-        actor: { accountId: STAFF.accountId, role: 'sellerOps' },
+        actor: { accountId: STAFF.accountId, role: 'sellerOpsExecutive' },
         scope: { type: 'national' },
         changes: [
           { field: 'sellerId', before: null, after: sellerId },
@@ -145,6 +149,29 @@ describe.skipIf(!runs)('the answer to an application (D-084, D-552 rules 4, 5 an
       expect(await reject(sent, undefined, self)).toMatchObject({ status: 403 });
       const none = { ...sent, id: 'f'.repeat(24) };
       expect(await approve(none)).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    });
+
+    it('D-553 rule 11: who applied to sell, from any account, answers no other seller either', async () => {
+      const sent = await bench.sent(ONE);
+      const seller = staffOf('f', NOW, TWO.personId);
+      const no = {
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'You applied to sell on Beautinique, so you cannot answer for a seller.',
+      };
+      await bench.sent(TWO, { brand: { name: 'Nila', relation: 'owner' } });
+      expect(await approve(sent, seller)).toMatchObject(no);
+      expect(await reject(sent, undefined, seller)).toMatchObject(no);
+      // Taken back again, it was sent once.
+      await bench.call('catalog.application.take_back', TWO);
+      expect(await approve(sent, seller)).toMatchObject(no);
+      expect(await approve(sent)).toMatchObject({ status: 200 });
+    });
+
+    it('one with a draft that was never sent answers as anybody of Seller Ops', async () => {
+      const sent = await bench.sent(ONE);
+      await bench.fill(TWO, { brand: { name: 'Nila', relation: 'owner' } });
+      expect(await approve(sent, staffOf('f', NOW, TWO.personId))).toMatchObject({ status: 200 });
     });
 
     it('AC-CATALOG-1: of two sellers of one brand, approved at one moment, one gets in', async () => {
@@ -238,6 +265,11 @@ describe.skipIf(!runs)('the answer to an application (D-084, D-552 rules 4, 5 an
         documentsDeletedOn: new Date(NOW.getTime() + 31 * DAY).toISOString(),
       });
       expect(JSON.stringify(theirs)).not.toContain(STAFF.accountId);
+      expect((await bench.events('catalog.seller.statusChanged')).at(-1)).toMatchObject({
+        status: 'rejected',
+        sections: ['brand', 'contacts'],
+        byAppeal: false,
+      });
       expect((await bench.audits()).at(-1)).toMatchObject({
         action: 'catalog.application.rejected',
         changes: [

@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.37 (2026-12-30). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.38 (2026-12-30). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -270,7 +270,7 @@
 ### 2.3 ADMIN app
 
 1. **AC-ADMIN-1** (SR-041, D-084): **Given** listing ki jaanch, **When** staff manzoor kare aur beech me naya version aa chuka ho, **Then** "This changed" aur sirf jaancha hua version manzoor.
-2. **AC-ADMIN-2** (D-084): **Given** seller ya listing reject, **When** appeal aaye, **Then** reject karne wala account appeal pe faisla nahi kar sakta.
+2. **AC-ADMIN-2** (D-084, D-553): **Given** seller ya listing reject, **When** appeal aaye, **Then** reject karne wala account appeal pe faisla nahi kar sakta, us insaan ka doosra account bhi nahi; aur jis insaan ne khud bechne ki application bheji wo kisi seller ka faisla nahi kar sakta (403 wajah ke saath, audit me).
 3. **AC-ADMIN-3** (D-136, D-251, SR-060): **Given** moderation ki queue, **When** khule, **Then** nagnata aur personal data wali reports sabse upar, har cheez ki ghadi dikhe, "Next item" aur ginti.
 4. **AC-ADMIN-4** (D-201, SR-039, DS-10.5): **Given** customer ki jaankari wali list, **When** dikhe, **Then** chhupi; "Show details" pe wajah, phir dikhe aur audit me.
 5. **AC-ADMIN-5** (D-015, D-152, SR-043): **Given** hub ka switch, synonyms ya HSN table, **When** badle, **Then** sirf haq wala badle, audit me purani aur nayi value aur wajah, aur asar bina deploy.
@@ -388,4 +388,4 @@ Kul 238 criteria (R1).
 | v1.0.34            | 2026-12-26 | AC-IDENTITY-10: invite doosre role ki app me nahi. AC-MASTER-6: kaun kise appoint kare (D-545).                                                              |
 | v1.0.35 | 2026-12-27 | AC-MASTER-6: mana permission API se seedhe bhi mana, aur sub-role ka badlav turant (D-546). |
 | v1.0.36 | 2026-12-28 | AC-IDENTITY-10: bhejne wale ka haq ja chuka ho to invite nahi chalta (D-547). |
-| v1.0.37 | 2026-12-30 | AC-OPERATIONS-2: Seller ke `connect-src` me private files ke bucket ka path (D-552). |
+| v1.0.37 se v1.0.38 | 2026-12-30 | AC-OPERATIONS-2: Seller ke `connect-src` me private files ke bucket ka path (D-552). AC-ADMIN-2: doosra account bhi nahi, aur khud application bhejne wala kisi seller ka faisla nahi (D-553). |

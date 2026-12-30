@@ -11,6 +11,7 @@ import {
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
+  APPOINTED_ROLES,
   AREA_ROLES,
   CONTRACT_ROUTES,
   identityRoutes,
@@ -462,8 +463,10 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
     kit.route(routes.staff.list, (ctx) => staff.list(ctx.query, readerOf(ctx))),
     kit.route(routes.staff.roles, async ({ grants }) => {
       const given = new Set(grants.flatMap((grant) => rolesGivenBy(grant.role)));
-      const roles = AREA_ROLES.filter((role) => given.has(role));
-      return { roles, subRoles: await subRoles.under(roles) };
+      return {
+        roles: APPOINTED_ROLES.filter((role) => given.has(role)),
+        subRoles: await subRoles.under(AREA_ROLES.filter((role) => given.has(role))),
+      };
     }),
     kit.route(routes.staff.ofState, (ctx) =>
       staffWatch.ofState(ctx.params.stateCode, {

@@ -29,7 +29,7 @@ import { defineErrors } from '../error-codes.ts';
 import { defineKillSwitch } from '../kill-switch.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
-import { AREA_LEVELS, LGD_CODE, type AreaLevel } from './logistics.ts';
+import { AREA_LEVELS, LGD_CODE, type AreaLevel } from './areas.ts';
 
 /** How an allowlist entry matches: the email only, or the email and its `+` aliases (D-405). */
 export const ALLOWLIST_KINDS = ['exact', 'aliases'] as const;
@@ -70,7 +70,7 @@ export const DATA_NOTICE_VERSIONS: Readonly<Record<(typeof SIGN_UP_APPS)[number]
  * The version of the notice that a seller agrees to before their business's details and documents
  * are taken (D-255, D-552 rule 7): the notice's text in the app and this change together.
  */
-export const SELLER_NOTICE_VERSION = 'v1.0.0';
+export const SELLER_NOTICE_VERSION = 'v1.0.1';
 
 /**
  * The texts that are kept in versions, as data (D-150, D-552 rule 6): the seller agreement is the
@@ -92,8 +92,23 @@ export const AREA_ROLE_LEVELS: Readonly<Record<AreaRole, AreaLevel>> = Object.fr
   admin: 'subDistrict',
 });
 
+/**
+ * The roles of one team for all of India (D-553 rule 1), the highest first: a role of none of the
+ * areas, so it is given with no place. Support Desk's join with their module.
+ */
+export const NATIONAL_ROLES = ['sellerOpsLead', 'sellerOpsExecutive'] as const;
+export type NationalRole = (typeof NATIONAL_ROLES)[number];
+const NATIONAL: ReadonlySet<string> = new Set(NATIONAL_ROLES);
+/** Whether it is a role for all of India; an account that has no role yet (`null`) has none. */
+export const isNationalRole = (role: string | null): role is NationalRole =>
+  NATIONAL.has(String(role));
+
+/** The roles that an invite gives: Master's own is the laptop's (D-488). */
+export const APPOINTED_ROLES = [...AREA_ROLES, ...NATIONAL_ROLES] as const;
+export type AppointedRole = (typeof APPOINTED_ROLES)[number];
+
 /** The staff's roles now; each later one joins with its module (D-017). */
-export const STAFF_ACCOUNT_ROLES = ['master', ...AREA_ROLES] as const;
+export const STAFF_ACCOUNT_ROLES = ['master', ...APPOINTED_ROLES] as const;
 export type StaffAccountRole = (typeof STAFF_ACCOUNT_ROLES)[number];
 /** The apps a role opens (D-545 rule 5), its own first: an invite's code works in that one. */
 export const STAFF_ROLE_APPS: Readonly<
@@ -103,6 +118,8 @@ export const STAFF_ROLE_APPS: Readonly<
   stateAdmin: ['super-admin'],
   superAdmin: ['super-admin'],
   admin: ['admin'],
+  sellerOpsLead: ['admin'],
+  sellerOpsExecutive: ['admin'],
 });
 
 /**
@@ -117,9 +134,12 @@ export type SubRoleId = output<ReturnType<typeof subRoleId>>;
 /** Whether it is a sub-role's; an account that has no role yet (`null`) has none. */
 export const isSubRoleId = (role: string | null): role is SubRoleId =>
   SUB_ROLE_ID.test(String(role));
-/** The role of an area itself, or the one that a sub-role is under. */
-export const baseRoleOf = (role: AreaRole | SubRoleId): AreaRole =>
-  isSubRoleId(role) ? (role.slice(0, -SUB_ROLE_DIGITS) as AreaRole) : role;
+/** The role itself, or the one of an area that a sub-role is under. */
+export function baseRoleOf(role: AreaRole | SubRoleId): AreaRole;
+export function baseRoleOf(role: AppointedRole | SubRoleId): AppointedRole;
+export function baseRoleOf(role: AppointedRole | SubRoleId): AppointedRole {
+  return isSubRoleId(role) ? (role.slice(0, -SUB_ROLE_DIGITS) as AreaRole) : role;
+}
 /** Text that a mail app would make a link of: no email and no alert carries one (SR-099). */
 export const LINK_LIKE = /:\/\/|www\./i;
 /** A sub-role's name, as the staff lists show it. */
@@ -333,7 +353,7 @@ const staffRead = definePermission({
 });
 
 /**
- * Giving, changing and taking away a role of an area, and its invites (SR-037, D-545 rule 2):
+ * Giving, changing and taking away a role, and its invites (SR-037, D-545 rule 2, D-553 rule 2):
  * Master's for each of them, a State Admin's and a Super Admin's for the next one below, inside
  * their own area. With a fresh code (D-185), and never a sub-role's.
  */
@@ -473,7 +493,8 @@ export const identityAuditActions = defineAuditActions('identity', {
     shown: ['role', 'place', 'lastDay'],
   },
   'grant.given': {
-    description: 'A staff account was given its role in one more place.',
+    description:
+      'An account was given its role: in a place, for all of India, or in the store of its approved seller.',
     shown: ['role', 'place', 'lastDay'],
   },
   'grant.changed': {
@@ -613,7 +634,7 @@ const staffPlaceSchema = strictObject({
 /** A role that a staff account has now, in one place, and its last day (in IST). */
 export const staffGrantSchema = strictObject({
   id: string().regex(OBJECT_ID),
-  /** `null` for Master's, which is of no one place. */
+  /** `null` for a role of no one place: Master's, and one for all of India (D-553 rule 1). */
   place: staffPlaceSchema.nullable(),
   since: iso.datetime(),
   lastDay: iso.date(),
@@ -678,10 +699,11 @@ export const staffInviteSchema = strictObject({
   name: string(),
   email: string(),
   /** `null` for an invite to a sub-role. */
-  role: enumOf(AREA_ROLES).nullable(),
+  role: enumOf(APPOINTED_ROLES).nullable(),
   /** The sub-role it is to (D-546). A server of before the sub-roles leaves it out. */
   subRole: subRoleOfSchema.nullable().optional(),
-  place: staffPlaceSchema,
+  /** `null` for a role for all of India (D-553 rule 1). */
+  place: staffPlaceSchema.nullable(),
   /** The role's last day, once it is accepted. */
   lastDay: iso.date(),
   /** `null` while its email has not gone: it is sent again. */
@@ -696,18 +718,18 @@ export const staffInviteSchema = strictObject({
   stopped: boolean().optional(),
 });
 export const staffInvitesSchema = strictObject({
-  /** Those to a role of an area: an app of before the sub-roles reads these alone. */
+  /** Those to a role of the system: an app of before the sub-roles reads these alone. */
   invites: array(staffInviteSchema),
   /** Those to a sub-role (D-546). A server of before the sub-roles leaves them out. */
   subRoleInvites: array(staffInviteSchema).optional(),
 });
 
 /**
- * The roles that the signed-in account may give (SR-037): of an area, and the sub-roles under them
- * (D-546), by their names. What the Staff page's filter and its forms offer.
+ * The roles that the signed-in account may give (SR-037): of an area or for all of India (D-553), and
+ * the sub-roles under those of an area (D-546), by their names. What the Staff page's filter and its forms offer.
  */
 export const givenRolesSchema = strictObject({
-  roles: array(enumOf(AREA_ROLES)),
+  roles: array(enumOf(APPOINTED_ROLES)),
   subRoles: array(strictObject({ id: subRoleId(), name: string(), base: enumOf(AREA_ROLES) })),
 });
 
@@ -807,7 +829,9 @@ const pageFields = {
 };
 const placeCodeField = int('placeCode is an LGD code, a whole number.')
   .min(1, 'placeCode is an LGD code of 1 or more.')
-  .max(999_999, 'placeCode is an LGD code of at most 6 digits.');
+  .max(999_999, 'placeCode is an LGD code of at most 6 digits.')
+  // A role for all of India has no place (D-553 rule 1); the service asks for one of an area.
+  .nullable();
 const areaCodeParam = (key: string) =>
   string(`${key} is text.`).regex(LGD_CODE, `${key} is an LGD code.`);
 const lastDayField = iso.date('lastDay is a day, YYYY-MM-DD.');
@@ -1234,7 +1258,8 @@ export const identityRoutes = Object.freeze({
       id: 'identity.staff.roles',
       method: 'GET',
       path: '/api/v1/identity/staff/roles',
-      summary: 'The roles that the signed-in account may give: of an area, and the sub-roles.',
+      summary:
+        'The roles that the signed-in account may give: of an area or for all of India, and the sub-roles.',
       apps: ['super-admin', 'master'],
       permission: staffRead,
       rateLimit: 'read',
@@ -1267,7 +1292,8 @@ export const identityRoutes = Object.freeze({
       id: 'identity.staff.give_role',
       method: 'POST',
       path: '/api/v1/identity/staff/:accountId/grants',
-      summary: 'Gives a staff account its role in one more place, until a day.',
+      summary:
+        'Gives a staff account its role in one more place, or one for all of India again, until a day.',
       apps: ['super-admin', 'master'],
       permission: staffAppoint,
       rateLimit: 'write',
@@ -1325,7 +1351,7 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/invites',
       summary:
-        'Invites a person of the allowlist to a role in a place: a one-time code goes to their email.',
+        'Invites a person of the allowlist to a role, in a place or for all of India: a one-time code goes to their email.',
       apps: ['super-admin', 'master'],
       permission: staffAppoint,
       rateLimit: 'write',
@@ -1333,8 +1359,8 @@ export const identityRoutes = Object.freeze({
         name: nameField,
         email: emailField,
         role: union(
-          [enumOf(AREA_ROLES), subRoleId('role is a role of an area, or a sub-role.')],
-          'role is a role of an area, or a sub-role.',
+          [enumOf(APPOINTED_ROLES), subRoleId('role is a role that an invite gives.')],
+          'role is a role that an invite gives.',
         ),
         placeCode: placeCodeField,
         lastDay: lastDayField,

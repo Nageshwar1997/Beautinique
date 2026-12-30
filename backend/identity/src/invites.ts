@@ -10,13 +10,13 @@ import {
 } from '@beautinique/backend-server-kit';
 import { istDay, type Clock } from '@beautinique/shared-clock';
 import {
-  AREA_ROLE_LEVELS,
   baseRoleOf,
   INVITE_HOURS,
+  isNationalRole,
   isSubRoleId,
   STAFF_ROLE_APPS,
   type App,
-  type AreaRole,
+  type AppointedRole,
 } from '@beautinique/shared-contracts';
 import {
   ObjectId,
@@ -43,9 +43,22 @@ import {
   staffExists,
   subRoleNotFound,
 } from './errors.ts';
-import type { GrantRecord, PlaceRole } from './grant-records.ts';
-import { appointingGrant, endOf, givingGrant, type AreaOf, type Grants } from './grants.ts';
-import { INVITE_ATTEMPTS, INVITES, SUB_ROLE_INVITES, type InviteRecord } from './invite-records.ts';
+import type { GivenRole, GrantRecord } from './grant-records.ts';
+import {
+  appointingGrant,
+  endOf,
+  givingGrant,
+  scopeOf,
+  type AreaOf,
+  type Grants,
+} from './grants.ts';
+import {
+  INVITE_ATTEMPTS,
+  INVITES,
+  NATIONAL_INVITES,
+  SUB_ROLE_INVITES,
+  type InviteRecord,
+} from './invite-records.ts';
 import { emailOrRefuse, notAllowlisted } from './reset.ts';
 import type { KnownPlace, OwnStaff, PlaceView, StaffPlaces } from './staff-places.ts';
 import {
@@ -62,7 +75,7 @@ import type { SubRoleOf, SubRoles } from './sub-roles.ts';
 /** A code is 32 random bytes, like a setup token's: 43 base64url characters. */
 const CODE_BYTES = 32;
 const HOUR_MS = 3_600_000;
-/** The most invites a list shows, of each of its two parts. */
+/** The most invites a list shows, of each kind of role. */
 export const INVITES_MAX = 500;
 
 export interface InviteView {
@@ -70,9 +83,10 @@ export interface InviteView {
   name: string;
   email: string;
   /** `null` for an invite to a sub-role. */
-  role: AreaRole | null;
+  role: AppointedRole | null;
   subRole: SubRoleOf | null;
-  place: PlaceView;
+  /** `null` for a role for all of India. */
+  place: PlaceView | null;
   lastDay: string;
   sentAt: string | null;
   expiresAt: string;
@@ -84,8 +98,9 @@ export interface InviteView {
 export interface NewInvite {
   name: string;
   email: string;
-  role: PlaceRole;
-  placeCode: number;
+  role: GivenRole;
+  /** `null` for a role for all of India. */
+  placeCode: number | null;
   lastDay: string;
 }
 
@@ -100,7 +115,7 @@ export interface AcceptInvite {
 
 export interface Invites {
   /**
-   * The invites that wait, the newest first: those to a role of an area, and those to a sub-role.
+   * The invites that wait, the newest first: those to a role of the system, and those to a sub-role.
    * A State Admin and a Super Admin see those of their own staff (D-547 rule 1).
    */
   list(reader: StaffReader): Promise<{ invites: InviteView[]; subRoleInvites: InviteView[] }>;
@@ -139,13 +154,17 @@ export interface InvitesDeps {
 }
 
 /** The app of an invite's role: its code works in that one only (SR-025). */
-const appOf = (role: PlaceRole) => STAFF_ROLE_APPS[baseRoleOf(role)][0];
-/** That app's name: a State Admin and a Super Admin share theirs. */
-const appNameOf = (role: PlaceRole) => (baseRoleOf(role) === 'admin' ? 'Admin' : 'Super Admin');
+const appOf = (role: GivenRole) => STAFF_ROLE_APPS[baseRoleOf(role)][0];
+/** That app's name: a State Admin and a Super Admin share theirs, and Seller Ops the Admins'. */
+const appNameOf = (role: GivenRole) => (appOf(role) === 'admin' ? 'Admin' : 'Super Admin');
 
-function checkApp(role: PlaceRole, app: App): void {
+function checkApp(role: GivenRole, app: App): void {
   if (app !== appOf(role)) throw inviteOtherApp(appNameOf(role));
 }
+
+/** The code of an invite's place; `null` for all of India. */
+const codeOf = ({ scope }: InviteRecord): number | null =>
+  scope.type === 'national' ? null : Number(scope.id);
 
 const inPlace = (invite: InviteRecord): InPlace => ({
   scope: invite.scope,
@@ -157,14 +176,15 @@ export function createInvites(deps: InvitesDeps): Invites {
   const { places, subRoles, outbox, notify } = deps;
   const ofAreas = db.collection<InviteRecord>(INVITES);
   const ofSubRoles = db.collection<InviteRecord>(SUB_ROLE_INVITES);
-  const nameOf = (role: PlaceRole) => (isSubRoleId(role) ? SUB_ROLE_INVITES : INVITES);
-  const storeOf = (role: PlaceRole) => (isSubRoleId(role) ? ofSubRoles : ofAreas);
-  const inEither = async (filter: Filter<InviteRecord>): Promise<InviteRecord | null> => {
-    const [one, other] = await Promise.all([
-      ofAreas.findOne(filter, timeOf()),
-      ofSubRoles.findOne(filter, timeOf()),
-    ]);
-    return one ?? other;
+  const national = db.collection<InviteRecord>(NATIONAL_INVITES);
+  const nameOf = (role: GivenRole) =>
+    isSubRoleId(role) ? SUB_ROLE_INVITES : isNationalRole(role) ? NATIONAL_INVITES : INVITES;
+  const storeOf = (role: GivenRole) => db.collection<InviteRecord>(nameOf(role));
+  const inAny = async (filter: Filter<InviteRecord>): Promise<InviteRecord | null> => {
+    const found = await Promise.all(
+      [ofAreas, ofSubRoles, national].map((from) => from.findOne(filter, timeOf())),
+    );
+    return found.find((invite) => invite !== null) ?? null;
   };
 
   const ended = (invite: InviteRecord, now: Date): boolean =>
@@ -182,7 +202,7 @@ export function createInvites(deps: InvitesDeps): Invites {
   const viewOf = (
     invite: InviteRecord,
     subRole: SubRoleOf | null,
-    place: PlaceView,
+    place: PlaceView | null,
     stopped = false,
   ): InviteView => ({
     id: invite._id.toHexString(),
@@ -260,12 +280,12 @@ export function createInvites(deps: InvitesDeps): Invites {
   };
 
   async function byId(inviteId: string): Promise<InviteRecord> {
-    const invite = await inEither({ _id: ObjectId.createFromHexString(inviteId) });
+    const invite = await inAny({ _id: ObjectId.createFromHexString(inviteId) });
     if (invite === null) throw notFound();
     return invite;
   }
 
-  const subRoleOf = async (role: PlaceRole) => (await subRoles.among([role]))(role);
+  const subRoleOf = async (role: GivenRole) => (await subRoles.among([role]))(role);
   // The newest of a part, or of what the reader sees of it.
   const newest = async (from: Collection<InviteRecord>, own: OwnStaff | undefined) => {
     const ids = own === undefined ? {} : { 'scope.id': { $in: own.scopes.map(({ id }) => id) } };
@@ -291,9 +311,9 @@ export function createInvites(deps: InvitesDeps): Invites {
       const its = await grants.ofAccounts([account._id.toHexString()]);
       return (await seesOneOf(its)) ? staffExists() : staffElsewhere();
     }
-    // Each of the two takes an email once by its index; this looks in the other too. Two made at
-    // the same moment, one in each, are both there to be cancelled: the first accepted has the email.
-    const invite = await inEither({ emailNorm });
+    // Each of the three takes an email once by its index; this looks in the others too. Two made at
+    // the same moment, in two of them, are both there to be cancelled: the first accepted has the email.
+    const invite = await inAny({ emailNorm });
     if (invite === null) return undefined;
     return (await seesOneOf([invite])) ? inviteExists() : staffElsewhere();
   }
@@ -306,19 +326,23 @@ export function createInvites(deps: InvitesDeps): Invites {
   async function areaForSender({ invitedBy, role, scope }: InviteRecord, call: CallContext) {
     const anywhere: AreaOf = {};
     const held = await grantsNow([invitedBy]);
-    return givingGrant(held, { role, area: anywhere }) === undefined
-      ? { held, area: await places.areaOf(scope, call) }
-      : { held, area: anywhere };
+    return scope.type === 'national' || givingGrant(held, { role, area: anywhere }) !== undefined
+      ? { held, area: anywhere }
+      : { held, area: await places.areaOf(scope, call) };
   }
 
   return Object.freeze({
     async list({ grants: its, call }: StaffReader) {
       const own = await places.ownStaff(its, call);
-      const [toAreas, toSubRoles] = await Promise.all([
+      const [toAreas, toSubRoles, toIndia] = await Promise.all([
         newest(ofAreas, own),
         newest(ofSubRoles, own),
+        newest(national, own),
       ]);
-      const all = [...toAreas, ...toSubRoles];
+      const toRoles = [...toAreas, ...toIndia].sort((a, b) =>
+        b._id.toHexString().localeCompare(a._id.toHexString()),
+      );
+      const all = [...toRoles, ...toSubRoles];
       const [placeOf, itsSubRole, held] = await Promise.all([
         places.known(
           all.map((invite) => invite.scope),
@@ -338,14 +362,14 @@ export function createInvites(deps: InvitesDeps): Invites {
         const place = placeOf(invite.scope);
         return viewOf(invite, itsSubRole(invite.role), place.view, isStopped(invite, place));
       };
-      return { invites: toAreas.map(view), subRoleInvites: toSubRoles.map(view) };
+      return { invites: toRoles.map(view), subRoleInvites: toSubRoles.map(view) };
     },
 
     async create({ name, email, role, placeCode, lastDay }: NewInvite, by: Appointer) {
       const { emailNorm } = emailOrRefuse(email);
       const now = clock.now();
       checkLastDay(lastDay, now);
-      const place = await places.forRole(baseRoleOf(role), placeCode, by.call);
+      const place = await places.forRole(role, placeCode, by.call);
       const lets = appointingGrant(by.reach(place.area), role);
       const context = by.contextWith(lets);
       const subRole = await subRoleOf(role);
@@ -358,7 +382,7 @@ export function createInvites(deps: InvitesDeps): Invites {
         emailNorm,
         name,
         role,
-        scope: { type: AREA_ROLE_LEVELS[baseRoleOf(role)], id: String(placeCode) },
+        scope: scopeOf(role, placeCode),
         lastDay,
         invitedBy: by.accountId,
         createdAt: now,
@@ -383,7 +407,7 @@ export function createInvites(deps: InvitesDeps): Invites {
     async sendAgain(inviteId: string, by: Appointer) {
       const before = await byId(inviteId);
       const now = clock.now();
-      const place = await places.forRole(baseRoleOf(before.role), Number(before.scope.id), by.call);
+      const place = await places.forRole(before.role, codeOf(before), by.call);
       const lets = appointingGrant(by.reach(place.area), before.role);
       const context = by.contextWith(lets);
       if (before.lastDay < istDay(now)) {
@@ -432,7 +456,7 @@ export function createInvites(deps: InvitesDeps): Invites {
     },
 
     async start(codeHash: string, app: App, call: CallContext) {
-      const invite = await inEither(live(codeHash, clock.now()));
+      const invite = await inAny(live(codeHash, clock.now()));
       if (invite === null) throw setupInvalid();
       checkApp(invite.role, app);
       if (!(await allowlist.isAllowed(invite.emailNorm))) throw notAllowlisted();
@@ -452,7 +476,7 @@ export function createInvites(deps: InvitesDeps): Invites {
     },
 
     async accept({ codeHash, password, code, app, context }: AcceptInvite) {
-      const invite = await inEither(live(codeHash, clock.now()));
+      const invite = await inAny(live(codeHash, clock.now()));
       if (invite === null || invite.pendingSecret === null) throw setupInvalid();
       const { emailNorm, name, role, pendingSecret } = invite;
       const waiting = storeOf(role);
@@ -501,7 +525,7 @@ export function createInvites(deps: InvitesDeps): Invites {
             {
               accountId,
               role,
-              code: Number(invite.scope.id),
+              code: codeOf(invite),
               validUntil: endOf(invite.lastDay),
               grantedBy: invite.invitedBy,
             },

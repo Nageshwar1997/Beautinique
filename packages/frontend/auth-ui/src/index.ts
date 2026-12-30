@@ -22,6 +22,7 @@ export {
   AUTH_PATHS,
   DashboardAuthProvider,
   useDashboardAuth,
+  usePagesClient,
   type AuthPitch,
   type AuthPitchPoint,
   type SignInHandoff,

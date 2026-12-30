@@ -45,6 +45,8 @@ export interface ShellNavItem extends NavNode<ShellNavItem> {
   under?: readonly string[];
   /** An icon from `@beautinique/frontend-icons`, 20 px; the folded sidebar shows it alone. */
   icon?: ReactNode;
+  /** After the label, such as how many wait: a `Badge`, whose words are in the link's name. */
+  badge?: ReactNode;
 }
 
 export interface ShellAccount {
@@ -160,17 +162,29 @@ function NavLink({ item, href, current, folded, onNavigate }: NavLinkProps) {
       href={href}
       variant="quiet"
       {...(current ? { 'aria-current': 'page' as const } : {})}
-      {...(folded ? { 'aria-label': item.label } : {})}
       {...(onNavigate ? { onPress: onNavigate } : {})}
       className={cn(
         'flex min-h-11 items-center gap-3 rounded-md px-3 py-2 font-medium text-foreground no-underline transition-colors duration-fast data-hovered:bg-neutral-subtle data-hovered:no-underline aria-[current=page]:bg-brand-subtle aria-[current=page]:text-brand-subtle-foreground',
-        folded && 'justify-center px-0',
+        folded && 'relative justify-center px-0',
       )}
     >
       <span aria-hidden="true" className="inline-flex size-5 shrink-0 items-center justify-center">
         {item.icon ?? <span className="text-xs font-semibold">{initials(item.label)}</span>}
       </span>
-      {folded ? null : <span className="truncate">{item.label}</span>}
+      <span className={folded ? 'sr-only' : 'truncate'}>{item.label}</span>
+      {item.badge === undefined ? null : (
+        <>
+          {/* The space keeps the words apart in the link's name: "Sellers 3 to answer". */}{' '}
+          <span
+            className={cn(
+              'inline-flex shrink-0 empty:hidden',
+              folded ? 'pointer-events-none absolute inset-e-0 top-0' : 'ms-auto',
+            )}
+          >
+            {item.badge}
+          </span>
+        </>
+      )}
     </Link>
   );
   if (!folded) return link;

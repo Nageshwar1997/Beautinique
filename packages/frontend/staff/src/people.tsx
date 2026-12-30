@@ -14,6 +14,7 @@ import { PlusIcon, SearchIcon } from '@beautinique/frontend-icons';
 import { formatDate, istDay } from '@beautinique/shared-clock';
 import {
   identityPermissions,
+  isNationalRole,
   isSubRoleId,
   STAFF_FIND_MAX,
   type StaffAccountRole,
@@ -26,10 +27,11 @@ import { strictObject, string } from 'zod';
 import { STAFF_PATH } from './address.ts';
 import { FormDialog, RemoveDialog, type Asked } from './member-dialogs.tsx';
 import {
+  givenRoleOf,
   nameOf,
-  placeRoleOf,
   placeWords,
   roleName,
+  takenWords,
   type StaffGrant,
   type StaffMember,
 } from './parts.ts';
@@ -41,7 +43,7 @@ import { ROLE_NAMES, underRole } from './role-names.ts';
 
 /** The role in the corner of a person's card: Master's own has no place, so it is not a place's. */
 const roleOf = (member: StaffMember): string => {
-  const role = placeRoleOf(member);
+  const role = givenRoleOf(member);
   if (role !== null) return roleName(role);
   return member.role === null ? 'No role' : ROLE_NAMES[member.role];
 };
@@ -87,7 +89,7 @@ function GrantRow({
           <Button
             variant="ghost"
             size="sm"
-            aria-label={`Take away ${place} from ${nameOf(member)}`}
+            aria-label={`Take away ${takenWords(grant.place)} from ${nameOf(member)}`}
             onPress={() => {
               onAsk({ what: 'remove', member, grant });
             }}
@@ -112,10 +114,12 @@ function MemberCard({
   onAsk: (asked: Asked) => void;
 }) {
   const canAppoint = useCan(identityPermissions.staffAppoint.name);
-  const role = placeRoleOf(member);
+  const role = givenRoleOf(member);
+  const isNational = role !== null && isNationalRole(role.base);
   // Nobody changes their own roles or authenticator here (SR-037).
   const canChange = canAppoint && role !== null && !member.you;
-  const canGive = canChange && !role.deleted;
+  // A role for all of India is given once: again only after it ended (D-553 rule 1).
+  const canGive = canChange && !role.deleted && !(isNational && member.grants.length > 0);
   const own = member.you ? null : (action?.(member) ?? null);
   const isElsewhere = member.elsewhere === true;
   return (
@@ -135,7 +139,9 @@ function MemberCard({
       </p>
       {member.grants.length === 0 ? (
         <p className="border-t border-border pt-4 text-sm text-foreground-muted">
-          {isElsewhere ? 'No place here now.' : 'No place now, so they cannot sign in.'}
+          {isElsewhere
+            ? 'No place here now.'
+            : `No ${isNational ? 'role' : 'place'} now, so they cannot sign in.`}
           {role?.deleted === true
             ? ' Their role is deleted: to bring them back, invite them on another email.'
             : ''}
@@ -166,12 +172,12 @@ function MemberCard({
               variant="secondary"
               size="sm"
               startIcon={<PlusIcon size={16} />}
-              aria-label={`Give a place to ${nameOf(member)}`}
+              aria-label={`Give ${isNational ? 'the role' : 'a place'} to ${nameOf(member)}`}
               onPress={() => {
                 onAsk({ what: 'give', member, role });
               }}
             >
-              Give a place
+              {isNational ? 'Give the role again' : 'Give a place'}
             </Button>
           ) : null}
           {own}

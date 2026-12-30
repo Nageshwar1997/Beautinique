@@ -22,7 +22,7 @@ export function superAdminRoutes(parts: DashboardAppParts): RouteObject[] {
   return dashboardAppRoutes({
     ...parts,
     appName: APP_NAME,
-    layout: async () => (await pages()).SessionLayout,
+    layout: async () => (await pages()).SuperAdminSession,
     help: async () => (await pages()).SuperAdminHelp,
     pages: [
       {

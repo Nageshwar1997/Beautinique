@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.151 (2026-12-30). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.153 (2026-12-30). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -11522,6 +11522,193 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi; manzoori ke baad ke badlav charan 4 ke seller ke staff wale PR me.
 - **Owner ka jawab (2026-12-30):** **(a)**: bhejne ke baad band, faisle tak wapas liya ja sakta hai; reject pe sirf galat hisse, wajah ke saath; manzoori ke baad ke badlav seller ke staff wale PR me. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 11.
 
+### Q-615. Poore desh ka role (`national`) Master kaise de?
+
+- **Status:** `Tay`. Topic: B2, D-084, D-545, D-550 niyam 1, [ARCHITECTURE.md](ARCHITECTURE.md) §11, `18-app-admin` ST-4. Group G83.
+- **Sawal:** Seller Ops poore desh ki team hai, par aaj har role aur har invite ek jagah (state, district ya sub-district) maangta hai. Bina jagah wala role Master kahan se aur kaise de?
+- **Kyun zaroori:** isi raaste se charan 8 aur 10 me Support Desk ke role bhi aayenge, to ek baar ka roop sab pe chalega.
+- **Vikalp:**
+  - **(a) Wahi Staff page, wahi invite:** role "Seller Ops Executive" ya "Seller Ops Lead" chunte hi jagah ke fields hat jaate hain, aur list me "All of India" dikhta hai. Baaki sab staff jaisa: allowlist ka email, 72 ghante ka code, aakhri din zyada se zyada 365 din, 30 din pehle khabar, har badlav taaze code aur audit ke saath, ek account ka ek hi role.
+  - **(b) Alag tab "National teams",** apne form ke saath.
+  - **(c) Laptop ka command,** jaise pehla Master bana tha.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me Master ko ek hi page yaad rakhna hai aur saare niyam ek jagah rehte hain. Par Staff page ke form me ek shart badhti hai (jagah kabhi hai, kabhi nahi).
+  - (b) me har form saaf, par logon ki do list ho jaati hain, aur "ye insaan yahan kaam karta hai ya nahi" do jagah dekhna padta hai.
+  - (c) me app me kuch nahi banta, par har naye staff ke liye laptop chahiye, aur khabar ya badlav ka raasta nahi.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: poore desh ka role Master ke usi Staff page aur usi invite se; role chunte hi jagah ke fields hat jaate hain, aur baaki saare niyam staff jaise. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 1.
+
+### Q-616. Seller Ops ke dono role abhi kaun de?
+
+- **Status:** `Tay`. Topic: B2, D-044, SR-037, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 5. Group G83.
+- **Sawal:** tay table me Head of Operations "Seller Ops Lead" ko appoint karta hai, aur Lead apni team (Executives) ko. Par Head of Operations ka role abhi bana hi nahi. Tab tak kaun de?
+- **Kyun zaroori:** isi se tay hota hai ki Admin app me bhi abhi Staff ka page chahiye ya nahi.
+- **Vikalp:**
+  - **(a) Abhi dono role Master de.** Lead ka apni team ko appoint karna, aur Head of Operations, charan 10 me: tab Support Lead ko bhi wahi page chahiye, to ek hi baar banega. Table me ye "abhi" wali line likhi jaayegi.
+  - **(b) Lead abhi se apni team de:** Master Lead ko, aur Lead Admin app ke naye Staff page se Executives ko.
+  - **(c) Head of Operations ka role bhi abhi,** poori table jaisi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me PR chhota rehta hai. Par charan 10 tak har Executive ka invite Master ko hi bhejna hai.
+  - (b) me Lead ko Master ka intezaar nahi, par Admin app ki pehli load aur ye PR dono badhte hain, jabki abhi team me ek-do hi log honge.
+  - (c) me table poori, par us role ke paas invite ke siwa koi kaam nahi (Support aur Logistics ki teams abhi nahi bani).
+- **R1 ya baad me:** R1; Lead aur Head of Operations ka hissa charan 10.
+- **Owner ka jawab (2026-12-30):** **(a)**: Seller Ops ke dono role abhi Master deta hai; Lead aur Head of Operations ka appoint karna charan 10 me. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 2.
+
+### Q-617. Executive aur Lead me kaun kya kare?
+
+- **Status:** `Tay`. Topic: B2, D-084, D-185, SR-037, SR-038, AC-ADMIN-2, [PRODUCT.md](PRODUCT.md) §3.2. Group G83.
+- **Sawal:** appeal ka faisla Lead ka hai aur reject karne wala account use tay nahi karta, ye tay hai. Par kya Lead roz ki applications bhi approve aur reject kare?
+- **Kyun zaroori:** Lead khud reject kare to us application ki appeal wo tay nahi kar sakta.
+- **Vikalp:**
+  - **(a) Lead sab kare:** Executive list aur application padhe, dastavez khole, approve ya reject kare. Lead ye sab, aur upar se appeal. Lead ko reject se pehle dikhe: "You will not be able to answer an appeal against this."; phir bhi khud reject kare to appeal kisi doosre Lead ka intezaar karti hai.
+  - **(b) Lead sirf appeal aur nigrani:** list aur dastavez dekhe, par nayi application ka faisla sirf Executive ka.
+  - **(c) Ek hi role "Seller Ops",** aur appeal koi bhi doosra account tay kare.
+- **Salah:** **(a)**. Dono role ke neeche sub-role nahi (faisle wali permission kisi sub-role me nahi), aur approve ya reject pe dobara code nahi, kyunki D-185 ki list me ye kaam nahi; appeal pe bhi nahi.
+- **Trade-off:**
+  - (a) me Executive chhutti pe ho to kaam nahi rukta. Par akela Lead khud reject kare to appeal ke liye doosra Lead chahiye.
+  - (b) me appeal hamesha tay ho sakti hai. Par Executive na ho to nayi applications ruk jaati hain.
+  - (c) sabse chhota, par "appeal Lead tay kare" wala tay niyam toot-ta hai.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: Lead Executive ka saara kaam bhi kare, aur upar se appeal; apne hi reject ki appeal nahi, aur ye use reject se pehle dikhe. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 3.
+
+### Q-618. Master Seller Ops ka kitna kaam dekhe?
+
+- **Status:** `Tay`. Topic: B2, D-193, D-552 niyam 2 aur 8, SR-037. Group G83.
+- **Sawal:** Master faisla nahi karta aur dastavez nahi dekhta, ye tay hai. Par kya wo applications ki list aur form ki details dekhe?
+- **Kyun zaroori:** Master ka account Admin app bhi kholta hai. Use kuch na dikhe to "kitni applications atki hain" jaanne ka uske paas koi raasta nahi.
+- **Vikalp:**
+  - **(a) Sirf padhna:** list aur form ki details dikhein; dastavez ka naam aur type dikhe par khule nahi, aur faisle ke button hi nahi.
+  - **(b) Kuch nahi:** Admin app me Master ko Seller Ops ka page nahi dikhta.
+  - **(c) Sirf ginti** Master ke Ops page pe.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me nigrani aasaan. Par ek aur role ko business ki details dikhti hain, isliye onboarding ke notice me "who sees it" ki line badlegi, naye version ke saath (live hone se pehle, to kisi se dobara nahi poochhna).
+  - (b) me sabse kam log dekhte hain, par queue atakne ka pata Lead ke batane pe.
+  - (c) beech ka raasta, par atki application dekhne ke liye phir bhi Seller Ops ka account chahiye.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: Master list aur form ki details sirf padhe; dastavez khule nahi aur faisle ke button nahi. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 4.
+
+### Q-619. Seller Ops ki list aur application ka page kaisa ho?
+
+- **Status:** `Tay`. Topic: B3, D-084, D-552 niyam 4 aur 5, DS-5.6, D-140 niyam 5. Group G83.
+- **Sawal:** Admin app me Seller Ops ko pehla page kya mile, list kis kram me ho, aur kaunsi application dikhe?
+- **Kyun zaroori:** aaj Admin app ka pehla page sub-district ka hai, jo is team ke kaam ka nahi. Staff ko kaam ke email nahi jaate, to list hi unki khabar hai.
+- **Vikalp:**
+  - **(a) Kaam ki queue:** sign-in ke baad seedha "Sellers" page. Tabs: "To check" (sabse purani upar), "Appeals", "Sent back", "Approved". Har row me business, brand, kab bheji, kitne din se; 3 din ke baad "Late" (din Master ki Settings me). Wahi brand ya GSTIN kisi aur ki application me ho, ya brand ka distributor pehle se ho, to nishaan. Application ka page: har hissa apne dastavez ke saath, har hisse pe "Looks right" ya "Needs a change" (tay wajah aur note); "Approve" tab khulta hai jab saare hisse "Looks right" hon. Faisle ke baad "Next application". Sidebar me ginti. Draft aur wapas li hui applications nahi dikhti.
+  - **(b) Ek hi table,** filter ke saath, aur upar seedha "Approve" ya "Reject".
+  - **(c) (a) ke saath "Take it" button:** ek application ek waqt me ek hi insaan ke paas.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me purani application dabti nahi aur koi hissa bina dekhe manzoor nahi hota. Par do log ek saath wahi application khol sakte hain: pehla faisla chalta hai, doosre ko "answered already" dikhta hai.
+  - (b) me kam banana, par sab hisse dekhe gaye ya nahi, iska koi kadam nahi.
+  - (c) me dohri mehnat nahi, par "le ke bhool gaya" wali application chhudane ka kaam judta hai; do-teen logon ki team me zaroorat nahi.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: kaam ki queue, sabse purani upar; har hisse pe "Looks right" ya "Needs a change", aur "Approve" tab jab saare hisse "Looks right" hon. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 5.
+
+### Q-620. Seller ki appeal kaise chale?
+
+- **Status:** `Tay`. Topic: B3, D-084 niyam 3, D-147, D-193, D-552 niyam 11, AC-ADMIN-2, `11-catalog` ST-2. Group G83.
+- **Sawal:** reject hone pe seller jitni baar chahe sudhaar ke bhej sakta hai. Appeal uske liye hai jo kahe "faisla hi galat tha". Kab tak, kitni baar, aur nateeja kya?
+- **Kyun zaroori:** reject hui application ki files 30 din me mit jaati hain, aur bina seema wali appeal se ek hi maamla baar-baar ghoomega.
+- **Vikalp:**
+  - **(a) Har reject pe ek appeal, files rehne tak (30 din):** seller ek khaana bharta hai "Why the answer is wrong" (500 akshar tak); application jaisi thi waisi hi jaati hai. Appeal chalte form band aur files nahi mit-ti; "Take the appeal back" se phir sudhaar. Lead ke do jawab: "Approve" (seller usi waqt ban jaata hai, brand aur GSTIN ki wahi jaanch) ya "Keep the answer" (chhota note zaroori). Uske baad us reject pe dobara appeal nahi, par sudhaar ke bhejna hamesha khula.
+  - **(b) Customer jaisi:** 7 din me ek appeal, naye dastavez ke saath, aur jawab aakhri.
+  - **(c) Application ki poori zindagi me sirf ek appeal.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me galat reject bina form chhede theek hota hai. Par har naye reject pe nayi appeal ho sakti hai, to Lead ka kaam thoda zyada.
+  - (b) me jaldi khatam, par 7 din chhote hain; aur naye dastavez dene hain to wo sudhaar ke bhejna hi hai.
+  - (c) me sabse kam kaam, par doosri baar galat reject ho to koi raasta nahi.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: har reject pe ek appeal, files rehne tak (30 din); Lead ke do jawab, "Approve" ya "Keep the answer"; sudhaar ke bhejna hamesha khula. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 6.
+
+### Q-621. Manzoori ke baad Account Owner ka role kab tak chale?
+
+- **Status:** `Tay`. Topic: B2, D-551 niyam 3, SR-034, SR-037, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 3. Group G83.
+- **Sawal:** manzoori ke event se identity us account ko "Seller Account Owner" ka role deti hai, sirf us seller ke scope me. Staff ka har role 365 din me khatam hota hai. Ye bhi ho?
+- **Kyun zaroori:** SR-037 kehta hai har grant ki umar ho. Par seller ka role chupchap khatam hua to uski poori dukaan band ho jaayegi.
+- **Vikalp:**
+  - **(a) Jab tak seller chalu hai:** koi tareekh nahi; seller band ya block ho to catalog ke event se usi waqt khatam. SR-037 me ye ek apvaad saaf likha jaayega.
+  - **(b) 365 din,** aur khatam hone se pehle Seller Ops phir haan kare.
+  - **(c) 365 din, jo apne aap badhte rahein** jab tak seller chalu hai.
+- **Salah:** **(a)**. Is PR me role ke do kaam: apne manzoor seller ka record dekhna, aur naye state ka GSTIN bhejna. Application wale apne haq (`self`) manzoori ke baad bhi rehte hain.
+- **Trade-off:**
+  - (a) me dukaan kabhi tareekh ki wajah se nahi rukti. Par role ka ant ek hi cheez pe tika hai: seller ko band karne ka kaam, jo charan 4 ke chauthe PR me banta hai.
+  - (b) me har saal dobara jaanch hoti hai, par har seller ke liye har saal kaam, aur deri hui to dukaan band.
+  - (c) me niyam ka shabd bachta hai, par asar (a) jaisa hi hai aur ek roz ka job judta hai.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: Account Owner ka role jab tak seller chalu hai, bina tareekh ke; seller band ya block ho to usi waqt khatam. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 7.
+
+### Q-622. Seller ko kaunsi khabar email se bhi jaaye?
+
+- **Status:** `Tay`. Topic: B12, D-140, D-142, D-419, D-552 niyam 2, SR-099. Group G83.
+- **Sawal:** email aur in-app dono tay hain. Kaunsi baaton pe, email kab nikle, aur usme kitna likha ho?
+- **Kyun zaroori:** D-140 seller ke ruke kaam ki khabar din ke ek saar me rakhta hai, aur wo saar abhi bana nahi (charan 4 ka paanchva PR). Emails din ke 300 hi hain.
+- **Vikalp:**
+  - **(a) Chaar baatein, har ek ka apna email:** application manzoor, application wapas aayi, appeal ka jawab, aur naye state ke GSTIN ka jawab. In-app turant; email din me (subah 9 se raat 9), "baaki" wali line se. Email me sirf nateeja aur kaunse hisse theek karne hain; reviewer ka note sirf app me. Koi link nahi, "Open the Seller app". Khud bhejne ya wapas lene ki khabar nahi.
+  - **(b) Turant email,** raat me bhi.
+  - **(c) Sirf in-app;** email din ke saar ke saath, paanchve PR se.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me seller ko app baar-baar kholna nahi padta. D-140 niyam 3 aur 4 me ek apvaad judta hai: ye emails saar ka intezaar nahi karte. Ek seller ko poore onboarding me 2-3 hi emails.
+  - (b) me sabse tez, par raat 11 baje ka email kisi kaam ka nahi.
+  - (c) me emails sabse kam, par release se paanchve PR tak seller ko manzoori ka pata sirf app khol ke chalega.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: chaar baaton pe apna email (manzoor, wapas aayi, appeal ka jawab, naye state ke GSTIN ka jawab), din me; in-app turant. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 8.
+
+### Q-623. Seller app me Inbox ab khule?
+
+- **Status:** `Tay`. Topic: B12, D-549, D-551 niyam 3 aur 6, RT-35, D-506. Group G83.
+- **Sawal:** inbox ke chaar routes Seller app ka naam lete hain, par seller ke paas `notify.inbox.read` nahi, isliye 403. Permission dein, ya app ka naam hata dein?
+- **Kyun zaroori:** "ghanti aur Inbox pehli khabar ke saath" tay hai, aur pehli khabar isi PR me hai.
+- **Vikalp:**
+  - **(a) Permission, Inbox ka page aur ghanti, teeno isi PR me:** har seller account ko, manzoori se pehle bhi (kyunki "wapas aayi" wali khabar tabhi aati hai). Wahi saajha page jo Admin me hai. Browser push abhi nahi.
+  - **(b) Khabar sirf Home ke card aur email me;** inbox ke routes se Seller app ka naam hate.
+  - **(c) Permission sirf manzoor seller ko,** Account Owner ke role ke saath.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me purani khabrein ek jagah milti hain aur aage ki har khabar (orders, maal) ka ghar ban jaata hai. Par Seller ki pehli load 343.2 kB hai aur seema 350, to ghanti ko halka rakhna hoga.
+  - (b) me kam banana, par khabar ka itihaas kahin nahi, aur charan 5 me ye banana hi padega.
+  - (c) me reject ki khabar inbox me kabhi nahi dikhti.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: permission, Inbox ka page aur ghanti teeno isi PR me, har seller account ko, manzoori se pehle bhi; browser push abhi nahi. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 9.
+
+### Q-624. Naya state khule to purane sellers kya karein?
+
+- **Status:** `Tay`. Topic: B3, D-036, D-037, D-084 niyam 1, D-552 niyam 10. Group G83.
+- **Sawal:** kisi naye state me pehla warehouse khula. Jo sellers pehle se manzoor hain, unhe us state ka GSTIN dena zaroori ho ya marzi, aur kaise dein?
+- **Kyun zaroori:** D-036 ke hisaab se maal usi state ke warehouse me jaata hai jiska GSTIN ho. Bina is raaste ke purana seller naye state me kabhi nahi aa sakta. Wahi raasta us seller ka bhi hai jisne shuru me ek hi state chuna tha.
+- **Vikalp:**
+  - **(a) Marzi, koi tareekh nahi:** Home pe card "You can now keep stock in Gujarat" aur ek baar in-app khabar (email nahi). Seller GSTIN aur certificate bhejta hai; Seller Ops ki list me ye alag tab "New states" me aata hai; approve pe state seller ke record me judta hai, reject pe wajah ke saath sudhaar ke phir bhejna, jitni baar chahein (iski appeal nahi). Tab tak purane states ka kaam waise hi chalta hai.
+  - **(b) Zaroori, tareekh ke saath:** misaal 60 din, warna seller ki nayi listing ruke.
+  - **(c) Marzi, par bina Seller Ops ki jaanch:** GSTIN ka roop sahi ho to turant jud jaaye.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me kisi seller pe zor nahi. Par koi seller na jode to uska product naye state me nahi milega, aur ye PR thoda bada hota hai.
+  - (b) me har state me poora catalog, par chhote brand pe bina wajah registration ka kharcha.
+  - (c) me sabse tez, par "har naye warehouse state ke GSTIN ki jaanch" wala tay niyam (D-084) toot-ta hai.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: naya state seller ki marzi, koi tareekh nahi; GSTIN aur certificate Seller Ops ki list me alag tab me, aur approve pe state record me judta hai. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 10.
+
+### Q-625. Seller se jude log platform ki jaanch se kaise bahar rahein?
+
+- **Status:** `Tay`. Topic: B3, D-017, D-031, D-271, SR-038, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 6.6, `11-catalog` ST-2. Group G83.
+- **Sawal:** Unibelle apne seller account se, sabke jaise raaste se aayega, aur uska staff platform ki jaanch nahi karega: ye tay hai. Server ise kaise pakde?
+- **Kyun zaroori:** ek account ka ek hi role hota hai, par wahi insaan doosre `+` email se Seller Ops ka account bhi rakh sakta hai. Aaj roka sirf ye hai ki koi apni hi application tay na kare; doosre brand ki kar sakta hai.
+- **Vikalp:**
+  - **(a) Har seller pe ek hi niyam:** jis insaan ke kisi bhi account ki application bheji ja chuki hai ya manzoor hai, wo kisi bhi application, appeal ya naye state ka faisla nahi kar sakta (403, wajah ke saath, aur audit me). Unibelle ka koi alag code nahi; Seller Ops ko bas "Related party" ka badge aur platform ka hissa dikhta hai.
+  - **(b) Sirf "Related party" sellers ke log** roke jaayein.
+  - **(c) Role dete waqt hi rok:** seller ke insaan ko Seller Ops ka invite hi na jaaye.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me koi seller apne muqable ke brand ko nahi rok sakta, aur Unibelle ke liye koi khaas code nahi. Par live jaanch me seller ka email owner ke doosre base email ka hona chahiye (D-017 me yahi tay hai), warna Seller Ops ka account bhi ruk jaayega.
+  - (b) me chhota daayra, par baaki sellers ke log apne muqable wale ko jaanch sakte hain.
+  - (c) me rok sabse pehle lagti hai, par role milne ke baad koi seller ban jaaye to wo nikal jaata hai, isliye faisle ke waqt ki jaanch phir bhi chahiye.
+- **R1 ya baad me:** R1, abhi. Seller ke baaki staff pe yahi niyam unke PR me.
+- **Owner ka jawab (2026-12-30):** **(a)**: har seller pe ek hi niyam: jis insaan ke kisi bhi account ki application bheji ja chuki hai ya manzoor hai, wo platform ka koi faisla nahi kar sakta. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 11.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -11549,4 +11736,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.140 | 2026-12-27 | Sub-roles ke sawal Q-574 (dhaancha), Q-575 (kaun de), Q-576 (kis account ko), Q-577 (badle ya hate to) aur Q-578 (apne account ke paanch kaam), group G76, `Tay` (D-546). |
 | v1.8.141 se v1.8.143 | 2026-12-28 | State Admin aur Super Admin ki appointments ke sawal Q-579 (allowlist), Q-580 (list me kaun), Q-581 (escalations), Q-582 (authenticator reset) aur Q-583 (screen kahan), group G77, `Tay` (D-547). `18` ST-3 aur `19` ST-6 ke sawal Q-584 (khabar kab nikle), Q-585 (kitni baar), Q-586 (kise), Q-587 (sub-role), Q-588 (browser push), Q-589 (chhupi jaankari ka kaunsa hissa) aur Q-590 (chhoti UI baatein), group G78, `Tay` (D-549). |
 | v1.8.144 se v1.8.149 | 2026-12-29 | `21` ST-1 ke sawal Q-591 (Support Desk me abhi kaun sign in kare), Q-592 (pehla page aur sidebar), Q-593 (Inbox aur ghanti kab), Q-594 (staff apps ka dohraya code) aur Q-595 (D-549 ke do bache kaam), group G79, `Tay` (D-550). Charan 4 ka kram Q-596, aur uske pehle PR ke sawal Q-597 (sign-up ka kram), Q-598 (manzoori se pehle ke haq), Q-599 (umar aur notice), Q-600 (authenticator reset), Q-601 (pehla page) aur Q-602 (saajha code), group G80, `Tay` (D-551). Q-603 (seller ka account band karna), group G81, `Tay` (D-551 niyam 8). Q-596: pehle teen PR ek release me. |
-| v1.8.150 se v1.8.151 | 2026-12-30 | Charan 4 ke doosre PR (`11` ST-1 aur `17` ST-2) ke sawal Q-604 (ek PR ya do), Q-605 (manzoori ka kitna backend abhi), Q-606 (form, adhoora save aur halatein), Q-607 (brand kab pakka), Q-608 (distributor ke rehte brand ka maalik aaye), Q-609 (agreement aur policies ke versions kahan), Q-610 (dastavez se pehle nayi ijazat), Q-611 (kaunse dastavez), Q-612 (GSTIN ki jaanch), Q-613 (kaunse states) aur Q-614 (bhejne ke baad badlav, aur reject pe kya dikhe), group G82, `Tay` (D-552). |
+| v1.8.150 se v1.8.153 | 2026-12-30 | Charan 4 ke doosre PR (`11` ST-1 aur `17` ST-2) ke sawal Q-604 (ek PR ya do), Q-605 (manzoori ka kitna backend abhi), Q-606 (form, adhoora save aur halatein), Q-607 (brand kab pakka), Q-608 (distributor ke rehte brand ka maalik aaye), Q-609 (agreement aur policies ke versions kahan), Q-610 (dastavez se pehle nayi ijazat), Q-611 (kaunse dastavez), Q-612 (GSTIN ki jaanch), Q-613 (kaunse states) aur Q-614 (bhejne ke baad badlav, aur reject pe kya dikhe), group G82, `Tay` (D-552). Teesre PR (`18` ST-4 aur `11` ST-2) ke sawal Q-615 (poore desh ka role), Q-616 (kaun de), Q-617 (Executive aur Lead ke haq), Q-618 (Master kya dekhe), Q-619 (list aur application ka page), Q-620 (appeal), Q-621 (Account Owner ka role kab tak), Q-622 (khabar), Q-623 (Seller ka Inbox), Q-624 (naya state) aur Q-625 (seller se jude log jaanch se bahar), group G83, `Tay` (D-553). |

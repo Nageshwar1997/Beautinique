@@ -1,5 +1,5 @@
 import { ApiError } from '@beautinique/frontend-api-client';
-import { Link } from '@beautinique/frontend-components';
+import { Badge, Link } from '@beautinique/frontend-components';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -346,12 +346,26 @@ describe('DashboardShell', () => {
     await first.user.click(screen.getByRole('button', { name: 'Fold the sidebar' }));
     expect(localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe('folded');
     const sidebar = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(sidebar).getByRole('link', { name: 'Staff' })).toHaveAttribute(
-      'aria-label',
-      'Staff',
-    );
+    expect(within(sidebar).getByRole('link', { name: 'Staff' })).toBeInTheDocument();
     await first.user.click(screen.getByRole('button', { name: 'Open the sidebar' }));
     expect(localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe('open');
+  });
+
+  it('says how many wait after a page’s name, folded too', async () => {
+    const { user } = renderApp({
+      path: '/staff',
+      nav: [
+        { id: 'home', label: 'Home', href: '/' },
+        { id: 'staff', label: 'Staff', href: '/staff', badge: <Badge>3 to answer</Badge> },
+      ],
+    });
+    await screen.findByRole('heading', { name: 'Staff' });
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(nav.getByRole('link', { name: 'Staff 3 to answer' })).toBeInTheDocument();
+    expect(nav.getByRole('link', { name: 'Home' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Fold the sidebar' }));
+    expect(nav.getByRole('link', { name: 'Staff 3 to answer' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open the sidebar' }));
   });
 
   it('the account menu has Help, Credits and Sign out', async () => {

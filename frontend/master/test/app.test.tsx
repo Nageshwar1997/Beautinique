@@ -2,6 +2,8 @@ import { serverClockOf } from '@beautinique/frontend-api-client';
 import { createShellEvents, type ErrorReporter } from '@beautinique/frontend-app-shell';
 import {
   AUTH_PATHS,
+  createDashboardClient,
+  DASHBOARD_APP_ROUTES,
   DASHBOARD_AUTH_ROUTES,
   createSessionEvents,
   DashboardAuthProvider,
@@ -13,6 +15,7 @@ import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import { systemClock } from '@beautinique/shared-clock';
 import {
   auditRoutes,
+  catalogRoutes,
   gatewayRoutes,
   identityRoutes,
   logisticsRoutes,
@@ -25,12 +28,13 @@ import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-rout
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { Access } from '../src/access.tsx';
+import { Application, Applications } from '../src/applications.tsx';
 import { Areas } from '../src/areas.tsx';
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { Audit } from '../src/audit.tsx';
-import { MASTER_ROUTES, createMasterClient } from '../src/client.ts';
+import { MASTER_ROUTES } from '../src/client.ts';
 import { Locations } from '../src/locations.tsx';
-import { Inbox, MasterHelp, NAV, Ops, SessionLayout } from '../src/pages.tsx';
+import { Inbox, MasterHelp, MasterSession, NAV, Ops } from '../src/pages.tsx';
 import { masterRoutes } from '../src/routes.tsx';
 import { Settings } from '../src/settings.tsx';
 import { Staff } from '../src/staff.tsx';
@@ -111,6 +115,11 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       roleRemove: identityRoutes.staff.removeRole,
       authenticatorReset: identityRoutes.authenticator.reset,
       sellers: identityRoutes.sellers.list,
+      // To read only: no route here opens a document or answers (D-553 rule 4).
+      sellerQueue: catalogRoutes.sellerQueue,
+      sellerCounts: catalogRoutes.sellerCounts,
+      sellerReview: catalogRoutes.sellerReview,
+      storeStateQueue: catalogRoutes.storeStateQueue,
       invites: identityRoutes.invites.list,
       inviteCreate: identityRoutes.invites.create,
       inviteSendAgain: identityRoutes.invites.sendAgain,
@@ -152,16 +161,12 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     for (const route of Object.values(MASTER_ROUTES)) {
       expect(route.apps, route.id).toContain('master');
     }
-    const client = createMasterClient({
-      appVersion: '1.0.0',
-      sessionEvents: createSessionEvents(),
-      shellEvents: createShellEvents(),
-    });
-    expect(typeof client.clientErrors).toBe('function');
   });
 
   it("the shell runs on the API client's server clock (D-507)", () => {
-    const client = createMasterClient({
+    const client = createDashboardClient({
+      app: APP,
+      routes: DASHBOARD_APP_ROUTES,
       appVersion: '1.0.0',
       sessionEvents: createSessionEvents(),
       shellEvents: createShellEvents(),
@@ -199,6 +204,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Inbox' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Audit' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Staff' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Sellers' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/break-glass command/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -232,12 +238,12 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect((routes()[0]?.children ?? []).flatMap((route) => bare(route, false))).toEqual([]);
   });
 
-  it('the session pages load as their own chunk, Audit, Access, Staff, Locations, Areas and Settings as one more each, with a spinner on the first load', async () => {
+  it('the session pages load as their own chunk, Audit, Access, Staff, Sellers, Locations, Areas and Settings as one more each, with a spinner on the first load', async () => {
     const all = routes();
     const { session, pages } = sessionOf(all);
     const lazyOf = async (route: RouteObject | undefined) =>
       typeof route?.lazy === 'function' ? (await route.lazy()).Component : undefined;
-    expect(await lazyOf(session)).toBe(SessionLayout);
+    expect(await lazyOf(session)).toBe(MasterSession);
     const loaded = await Promise.all(
       // Security and Credits are the package's own pages.
       pages
@@ -250,6 +256,8 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       Audit,
       Access,
       Staff,
+      Applications,
+      Application,
       Locations,
       Areas,
       Settings,

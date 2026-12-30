@@ -19,6 +19,7 @@ import {
   sellerStatusChangedEvent,
   type GstinCheck,
   type mySellerApplicationSchema,
+  type SellerAppeal,
   type SellerApplication,
   type sellerApplicationOptionsSchema,
   type SellerDocument,
@@ -31,10 +32,14 @@ import {
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 import type { output } from 'zod';
 
-import { appendAudit, auditAction, type Ask } from './audit-entry.ts';
+import { appendAudit, applicationTarget, auditAction, type Ask } from './audit-entry.ts';
+import { brandNameKey } from './brand-name.ts';
 import { checkBusiness, checkGst, NO_WAREHOUSE_IN_STATE, type StateOfStore } from './checks.ts';
 import type { Documents, MediaClient } from './documents.ts';
 import {
+  appealClosed,
+  appealNotSent,
+  appealSent,
   applicationApproved,
   applicationIncomplete,
   applicationSent,
@@ -99,6 +104,10 @@ export interface Applications {
   send(ask: Ask, version: number): Promise<SellerApplication>;
   /** Takes a sent one back to a draft; one that is not sent stays as it is. */
   takeBack(ask: Ask): Promise<SellerApplication>;
+  /** Appeals the answer to the application, which goes as it was answered (D-553 rule 6). */
+  appeal(ask: Ask, form: { version: number; text: string }): Promise<SellerApplication>;
+  /** Takes the appeal back: the form opens again, and this answer is not appealed any more. */
+  takeAppealBack(ask: Ask): Promise<SellerApplication>;
 }
 
 export interface ApplicationsOptions {
@@ -146,7 +155,39 @@ export function sectionStates(
   };
 }
 
-const viewOfDocument = (record: DocumentRecord): SellerDocument => ({
+/**
+ * Whether the answer can be appealed now (D-553 rule 6): once, and only while the application is as
+ * it was answered. Its version says that: a change of the form counts it up, and its files going does.
+ */
+const appealable = ({ status, version, decision, appeal }: ApplicationRecord): boolean =>
+  status === 'rejected' && appeal === undefined && decision?.version === version;
+
+const viewOfAppeal = (record: ApplicationRecord): SellerAppeal => {
+  const { appeal } = record;
+  const state =
+    appeal?.state === 'sent' || appeal?.state === 'kept'
+      ? appeal.state
+      : appealable(record)
+        ? 'open'
+        : 'closed';
+  return {
+    state,
+    text: appeal?.text ?? null,
+    sentAt: appeal?.sentAt.toISOString() ?? null,
+    note: appeal?.note ?? null,
+  };
+};
+
+/**
+ * When the days of a rejected application's files begin: with the answer, or when its appeal was
+ * over; `null` while the appeal waits, which keeps them (D-553 rule 6).
+ */
+const filesFrom = ({ decision, appeal }: ApplicationRecord): number | null =>
+  appeal?.state === 'sent'
+    ? null
+    : Math.max(decision?.at.getTime() ?? 0, appeal?.at?.getTime() ?? 0);
+
+export const viewOfDocument = (record: DocumentRecord): SellerDocument => ({
   id: record._id,
   kind: record.kind,
   stateCode: record.stateCode,
@@ -163,10 +204,9 @@ export function applicationView(
 ): SellerApplication {
   const { decision, status } = record;
   // The first of its files to go: each stays its days from the answer, or from when it was added.
+  const from = status === 'rejected' ? filesFrom(record) : null;
   const files =
-    status === 'rejected' && decision !== null
-      ? documents.map(({ addedAt }) => Math.max(decision.at.getTime(), addedAt?.getTime() ?? 0))
-      : [];
+    from === null ? [] : documents.map(({ addedAt }) => Math.max(from, addedAt?.getTime() ?? 0));
   return {
     id: record._id.toHexString(),
     status,
@@ -181,7 +221,11 @@ export function applicationView(
     sentAt: record.sentAt?.toISOString() ?? null,
     rejection:
       status === 'rejected' && decision !== null
-        ? { at: decision.at.toISOString(), problems: decision.problems }
+        ? {
+            at: decision.at.toISOString(),
+            problems: decision.problems,
+            appeal: viewOfAppeal(record),
+          }
         : null,
     deletedOn:
       status === 'draft' && record.erasedAt === null
@@ -194,9 +238,10 @@ export function applicationView(
   };
 }
 
-function assertEditable({ status }: Pick<ApplicationRecord, 'status'>): void {
+function assertEditable({ status, appeal }: Pick<ApplicationRecord, 'status' | 'appeal'>): void {
   if (status === 'submitted') throw applicationSent();
   if (status === 'approved') throw applicationApproved();
+  if (appeal?.state === 'sent') throw appealSent();
 }
 
 /**
@@ -211,6 +256,8 @@ export function createApplications(options: ApplicationsOptions): Applications {
   const files = db.collection<DocumentRecord>(SELLER_DOCUMENTS);
   const sent = auditAction('catalog.application.sent');
   const takenBack = auditAction('catalog.application.takenBack');
+  const appealed = auditAction('catalog.appeal.sent');
+  const appealTakenBack = auditAction('catalog.appeal.takenBack');
 
   const contextOf = ({ actor, requestId }: Ask) => ({ actor, requestId });
   const consentsOf = (ask: Ask) =>
@@ -305,7 +352,14 @@ export function createApplications(options: ApplicationsOptions): Applications {
       actor: { type: 'account', id: ask.actor.accountId },
       correlationId: ask.requestId,
       causationId: ask.requestId,
-      data: { applicationId: id, accountId: record.accountId, status, sellerId: null },
+      data: {
+        applicationId: id,
+        accountId: record.accountId,
+        status,
+        sellerId: null,
+        sections: [],
+        byAppeal: false,
+      },
     });
   }
 
@@ -533,7 +587,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
       ]);
       // Sent already (its answer was lost, or in another tab): there is one to answer, as it is.
       if (record.status === 'submitted') return viewNow(ask);
-      if (record.status === 'approved') throw applicationApproved();
+      assertEditable(record);
       if (!consents.noticeAgreed) throw noticeRequired();
       const open = new Set(states.filter((state) => state.warehouse).map((state) => state.code));
       if (open.size === 0) throw noWarehouse();
@@ -561,7 +615,8 @@ export function createApplications(options: ApplicationsOptions): Applications {
       ) {
         throw applicationIncomplete(left);
       }
-      await sellers.assertMaySend(brand.value, registrations);
+      const sentBrand = brand.value;
+      await sellers.assertMaySend(sentBrand, registrations);
 
       await withTransaction(
         client,
@@ -585,9 +640,13 @@ export function createApplications(options: ApplicationsOptions): Applications {
               $set: {
                 status: 'submitted',
                 sentAt: at,
+                firstSentAt: now.firstSentAt ?? at,
+                brandKey: brandNameKey(sentBrand.name),
                 touchedAt: at,
                 agreement: { version: agreed.version, at: new Date(agreed.at) },
               },
+              // The appeal was of the answer before this.
+              $unset: { appeal: 1 },
               $inc: { version: 1 },
             },
             { session },
@@ -595,7 +654,7 @@ export function createApplications(options: ApplicationsOptions): Applications {
           await tell(session, ask, now, 'submitted');
           await appendAudit(outbox, db, session, sent, {
             ask,
-            applicationId,
+            target: applicationTarget(applicationId),
             before: { status: now.status },
             after: { status: 'submitted', agreementVersion: agreed.version },
           });
@@ -624,9 +683,70 @@ export function createApplications(options: ApplicationsOptions): Applications {
           await tell(session, ask, record, 'draft');
           await appendAudit(outbox, db, session, takenBack, {
             ask,
-            applicationId: record._id.toHexString(),
+            target: applicationTarget(record._id.toHexString()),
             before: { status: 'submitted' },
             after: { status: 'draft' },
+          });
+        },
+        { clock },
+      );
+      return viewNow(ask);
+    },
+
+    async appeal(ask: Ask, { version, text }: { version: number; text: string }) {
+      await withTransaction(
+        client,
+        async (session) => {
+          const record = await own(ask.actor.accountId, session);
+          // Sent already (its answer was lost, or in another tab): there is one, as it is.
+          if (record.appeal?.state === 'sent') return;
+          if (!appealable(record)) throw appealClosed();
+          if (record.version !== version) throw formChanged();
+          const at = clock.now();
+          await applications.updateOne(
+            { _id: record._id },
+            {
+              $set: {
+                appeal: { state: 'sent', text, sentAt: at, at: null, by: null, note: null },
+                touchedAt: at,
+              },
+              $inc: { version: 1 },
+            },
+            { session },
+          );
+          await appendAudit(outbox, db, session, appealed, {
+            ask,
+            target: applicationTarget(record._id.toHexString()),
+            before: {},
+            after: { appeal: 'sent' },
+          });
+        },
+        { clock },
+      );
+      return viewNow(ask);
+    },
+
+    async takeAppealBack(ask: Ask) {
+      await withTransaction(
+        client,
+        async (session) => {
+          const record = await own(ask.actor.accountId, session);
+          if (record.appeal?.state === 'takenBack') return;
+          if (record.appeal?.state !== 'sent') throw appealNotSent();
+          const at = clock.now();
+          await applications.updateOne(
+            { _id: record._id },
+            {
+              $set: { 'appeal.state': 'takenBack', 'appeal.at': at, touchedAt: at },
+              $inc: { version: 1 },
+            },
+            { session },
+          );
+          await appendAudit(outbox, db, session, appealTakenBack, {
+            ask,
+            target: applicationTarget(record._id.toHexString()),
+            before: { appeal: 'sent' },
+            after: { appeal: 'takenBack' },
           });
         },
         { clock },
