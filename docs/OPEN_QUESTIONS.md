@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.148 (2026-12-29). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.151 (2026-12-30). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -11214,7 +11214,7 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
   - (b) me nayi service ki dikkat (memory, database) akele pakdi jaati hai. Par us release me dekhne ko koi screen nahi, uske routes ko koi app nahi bulata, aur ek backup, release aur live jaanch zyada.
   - (c) me sabse jokhim wala hissa pehle. Par (b) wali dikkat ke saath, sellers ka haq aur permission bina seller account ke sirf tests me jaanchi jaati hai.
 - **R1 ya baad me:** R1, abhi (charan 4).
-- **Owner ka jawab (2026-12-29):** **(a)**: paanch PR, app pehle: account aur app; catalog aur onboarding; manzoori; seller ka staff; din ka saar aur agreement ke versions. Record: [DECISIONS.md](DECISIONS.md) D-551.
+- **Owner ka jawab (2026-12-29):** **(a)**: paanch PR, app pehle: account aur app; catalog aur onboarding; manzoori; seller ka staff; din ka saar aur agreement ke versions. Pehle teen PR ek saath ek release me. Record: [DECISIONS.md](DECISIONS.md) D-551.
 
 ### Q-597. Seller ka sign-up kis kram se ho, aur account kab bane?
 
@@ -11333,6 +11333,195 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1.
 - **Owner ka jawab (2026-12-29):** **(b)**: laptop ka command charan 4 ke chauthe PR me, charan 7 ka button usi pe; tab tak Seller app ke liye allowlist me sirf owner ke apne emails. Record: [DECISIONS.md](DECISIONS.md) D-551 niyam 8.
 
+### Q-604. Charan 4 ka doosra PR ek hi ho ya do me?
+
+- **Status:** `Tay`. Topic: B16, D-551 niyam 1, [PROJECT_PLAN.md](PROJECT_PLAN.md) §5, [tasks/11-catalog/TASK.md](tasks/11-catalog/TASK.md) ST-1, [tasks/17-app-seller/TASK.md](tasks/17-app-seller/TASK.md) ST-2. Group G82.
+- **Sawal:** is PR me 8 points hain (`11` ST-1 aur `17` ST-2), saath me private files ki do tayyari. Ek PR ya do?
+- **Kyun zaroori:** isme do nayi cheezein ek saath hain: nayi service (gateway, `render.yaml`, backup, 512 MB ka naap) aur pehli private files. Q-596 me do PR isliye nahi chune gaye the ki tab har PR ki apni release, backup aur live jaanch hoti; ab teeno PR ki release ek hi hai, to wo nuksaan nahi raha.
+- **Vikalp:**
+  - **(a) Do PR, pehle backend:** pehla: private files ki do tayyari, agreement ke versions, aur catalog service (application, dastavez, faisla, event, backup). Doosra: Seller app ki onboarding, checklist, CSP, E2E, manual aur testing.
+  - **(b) Ek hi PR,** alag commits me.
+  - **(c) Teen PR:** private files ki tayyari bhi alag.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me review chhota aur nayi service ki dikkat akele pakdi jaati hai. Par CI aur merge ka ek chakkar zyada, aur pehle PR ka code doosre tak sirf tests se chalta hai, screen se nahi.
+  - (b) me ek hi chakkar, par review bada, aur screen ki ek galti poori service ko rokti hai.
+  - (c) me sabse chhote PR, par tayyari akeli kisi flow se jaanchi nahi ja sakti, kyunki uska pehla istemal catalog hai.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: do PR, pehle backend, phir Seller app ki onboarding; release wahi ek. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 1.
+
+### Q-605. Manzoori ka kitna backend is PR me bane?
+
+- **Status:** `Tay`. Topic: B2 aur B3, D-084, D-551 niyam 1, SR-032, SR-038, [ARCHITECTURE.md](ARCHITECTURE.md) §11. Group G82.
+- **Sawal:** application bhejne ke baad ka faisla (approve ya reject) catalog me abhi bane, ya manzoori wale PR me Seller Ops ki screen ke saath?
+- **Kyun zaroori:** "ek brand ek seller" (AC-CATALOG-1) manzoori ke waqt hi pakka hota hai, aur Seller app me "Approved" aur "Rejected" ki screen isi PR me chahiye. Par faisla lene wala role (Seller Ops) aur poore desh wala grant manzoori wale PR me aate hain.
+- **Vikalp:**
+  - **(a) Catalog ka poora hissa abhi:** approve aur reject ka route, uski permission (scope `national`), audit, aur event `catalog.seller.statusChanged`. Permission kisi role ko nahi milti, to abhi har account ko 403. Manzoori wale PR me: Seller Ops ka role aur grant, uski screens, appeal, identity me Account Owner ka role, aur seller ko khabar (email aur in-app).
+  - **(b) Abhi sirf bhejne tak;** faisla poora manzoori wale PR me.
+  - **(c) (a) aur saath me identity ka Account Owner role** bhi abhi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me catalog ka hissa ek hi baar banta aur jaancha jaata hai, aur manzoori wala PR halka rehta hai. Par tab tak laptop pe bhi manzoori sirf tests se hoti hai, app se nahi.
+  - (b) me ye PR chhota, par AC-CATALOG-1 aadha, aur Seller app ki "Rejected" screen nakli data pe.
+  - (c) me manzoori ke baad ka sign-in bhi abhi dikhta hai. Par us role se karne layak kaam abhi koi nahi, aur `grants` ka badlav poore desh wale grant ke saath ek hi baar hona behtar hai.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: catalog ka poora hissa abhi, permission kisi role ko nahi; Seller Ops, appeal, Account Owner ka role aur khabar manzoori wale PR me. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 2.
+
+### Q-606. Onboarding ka form kaisa ho, adhoora kaise save ho, aur application ki halatein kya?
+
+- **Status:** `Tay`. Topic: B2, DS-5.5, DS-6.11, D-551 niyam 6, [FLOWS.md](FLOWS.md) FL-15. Group G82.
+- **Sawal:** seller ko PAN ki copy, GST certificate aur brand ka saboot jutane me din lag sakte hain. Form ek baar me bhare, kadam-kadam chale, ya tukdon me save ho?
+- **Kyun zaroori:** isi se Home ki "kya karna baaki" checklist, server ka record aur application ki halatein tay hoti hain.
+- **Vikalp:**
+  - **(a) Checklist, har hissa apne page pe:** Home pe paanch hisse (Business, Brand, GST, Contacts for customers, Agreement), har ek "To do", "Done" ya "Fix this". Kisi bhi kram me, har page ka apna "Save" server pe; doosre device pe wahi se aage. Sab "Done" hone pe "Review and send". Halatein: `draft` → `submitted` → `approved` ya `rejected`; rejected sudhaar ke phir bheji ja sakti hai. Do tabs me badla ho to purana "Save" roka jaata hai aur naya data dikhta hai.
+  - **(b) Kadam-kadam wizard,** tay kram me, server pe save.
+  - **(c) Ek lamba page,** bhejne tak sirf browser me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me jo dastavez baad me milega wo baaki ko nahi rokta, aur reject pe sirf galat hissa khulta hai. Par paanch chhote pages, aur ek page ka bina save kiya hua likha chhodne pe jaata hai.
+  - (b) me raasta saaf, par ek dastavez na ho to sab ruka.
+  - (c) sabse kam kaam, par phone band ya device badla to sab dobara.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: Home pe paanch hisson ki checklist, har hisse ka apna "Save"; halatein `draft`, `submitted`, `approved`, `rejected`. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 3.
+
+### Q-607. Brand kisi seller ka kab pakka ho: bhejne pe ya manzoori pe?
+
+- **Status:** `Tay`. Topic: B3, D-032, D-075, AC-CATALOG-1, [ARCHITECTURE.md](ARCHITECTURE.md) §10.2. Group G82.
+- **Sawal:** do log ek hi brand ke liye application bhejein (ek saath bhi) to brand kiska?
+- **Kyun zaroori:** poore platform pe ek brand ka ek hi seller hai. Bhejne wale ne abhi sirf daawa kiya hai; saboot Seller Ops dekhti hai.
+- **Vikalp:**
+  - **(a) Manzoori pe:** kai log bhej sakte hain, aur Seller Ops ko us brand ki saari applications saath dikhti hain. Approve ke waqt database khud pakka karta hai ki ek hi jeete; doosra approve ruk jaata hai. Jis brand ka seller pehle se manzoor hai, uske distributor ko bhejne pe hi "This brand already has a seller."
+  - **(b) Bhejne pe:** jo pehle bheje brand uska ruk jaata hai, doosra bhej hi nahi sakta.
+  - **(c) Bhejne pe, 14 din ke liye;** tab tak faisla na ho to brand khul jaata hai.
+- **Salah:** **(a)**. Naam case, space aur nishaan hata ke milte hain ("Uni-Belle" aur "unibelle" ek), aur milte-julte naam Seller Ops ko dikhte hain. Ek application me ek brand; manzoor seller ka doosra brand charan 5 me listings ke saath.
+- **Trade-off:**
+  - (a) me jhoothi application asli brand ko nahi rokti. Par haarne wale ko pata tab chalta hai jab wo sab bhar chuka hota hai.
+  - (b) me jawab turant, par koi bhi kisi bade brand ka naam rok ke baith sakta hai.
+  - (c) me rok chhoti, par Seller Ops 14 din me na dekhe to wahi uljhan, aur ek ghadi zyada.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: manzoori pe; kai log bhej sakte hain, jeetta ek; ek application me ek brand. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 4.
+
+### Q-608. Distributor ke rehte brand ka maalik khud aaye, to seller badalne ka kaam kab bane?
+
+- **Status:** `Tay`. Topic: B3, D-075 niyam 3, D-062. Group G82.
+- **Sawal:** brand ko pehla haq hai: distributor ko notice (misaal 30 din), phir brand khud seller; product page aur reviews wahi, aur distributor ka bacha maal uske kharche pe wapas. Ye flow kab bane?
+- **Kyun zaroori:** listings (charan 5) aur warehouse ka maal (charan 6) abhi hain hi nahi, to badalne ko sirf naam hai. Par application me abhi se sahi data na liya to baad me har seller se dobara poochhna padega.
+- **Vikalp:**
+  - **(a) Abhi data aur rok, flow charan 6 me:** application me "brand owner" ya "authorised distributor" abhi se. Maalik ki application bheji ja sakti hai aur Seller Ops ko nishaan ke saath dikhti hai, par approve tab tak rukta hai jab tak brand distributor ke paas hai. Notice aur badalna charan 6 ki nayi subtask me, points ke saath.
+  - **(b) Poora flow abhi,** sirf naam badalne wala, aur listings aur maal ka hissa baad me jude.
+  - **(c) Bhejne pe hi mana,** jab tak flow na bane.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me flow ek hi baar, asli maal aur listings ke saath banta hai. Par charan 6 tak aise maalik ko intezaar karna padta hai; R1 ke dono sellers brand ke maalik ho sakte hain, to ye haalat test me hi aayegi.
+  - (b) me niyam jaldi poora dikhta hai, par charan 5 aur 6 me dobara kholna padega.
+  - (c) sabse aasaan, par brand ka maalik daawa bhi darj nahi kar sakta, jo D-075 ke khilaaf jaata hai.
+- **R1 ya baad me:** R1; flow charan 6 me.
+- **Owner ka jawab (2026-12-30):** **(a)**: data aur rok abhi, notice aur seller badalne ka flow charan 6 ki nayi subtask me. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 5.
+
+### Q-609. Seller agreement aur policies ke versions kis service me rahein, aur "maana" ka record kahan?
+
+- **Status:** `Tay`. Topic: legal, D-150, D-240, D-264, DS-9.26, CL-128, [COMPLIANCE.md](COMPLIANCE.md) §14.3, [ARCHITECTURE.md](ARCHITECTURE.md) §2.2 aur §11 niyam 6, `20-app-master` ST-8. Group G82.
+- **Sawal:** agreement ka text version ke saath kahan rakha jaaye, aur seller ne kaunsa version kab maana, ye kahan?
+- **Kyun zaroori:** §2.2 me ye kisi service ka nahi likha. Isi jagah aage Terms, Privacy, Return jaise pages bhi aayenge (charan 5 se), aur Master ka page (`20` ST-8) ek jagah se sabka naya version banayega.
+- **Vikalp:**
+  - **(a) Identity me, sab policies ek saath:** har text ka version ek record, aur "maana" usi `consents` me jahan 18+ aur Data notice hain. Bhejte waqt catalog identity se pakka karta hai ki abhi ka version maana gaya, aur version application pe bhi likhta hai.
+  - **(b) Catalog me:** agreement aur uska "maana" seller ke record ke saath; baaki policies ki jagah baad me.
+  - **(c) Text code ki file me,** Data notice jaisa; sirf "maana" identity me.
+- **Salah:** **(a)**. Pehla version §14.3 ke 26 hisson se Claude likhega, "DUMMY" badge ke saath, aur release step use data me rakhega. Do khaali tick: agreement, aur undertaking (content sahi, maal asli, photos ka haq).
+- **Trade-off:**
+  - (a) me saara consent ek jagah aur Master ka ek page. Par bhejte waqt catalog ki identity ko ek seedhi call zyada (§2.3 me nayi row); identity band ho to "Try again" dikhega.
+  - (b) me bhejna ek hi database me, par do jagah policies, aur Master ka page do services se.
+  - (c) abhi sabse kam kaam, par naya version sirf deploy se, aur `20` ST-8 me phir se banana.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: identity me, sab policies ek saath, "maana" `consents` me; do khaali tick. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 6.
+
+### Q-610. Business ke dastavez lene se pehle nayi ijazat kaise li jaaye?
+
+- **Status:** `Tay`. Topic: legal, D-255, D-551 niyam 4, [COMPLIANCE.md](COMPLIANCE.md) §14.2. Group G82.
+- **Sawal:** sign-up ka Data notice kehta hai: "Before we use your data for something new, such as the documents of your business, we ask you again." Ye dobara poochhna kaise ho?
+- **Kyun zaroori:** onboarding me naya data aata hai: PAN ki copy, GST certificate, aur customer care aur grievance officer ke contact, jo product page pe sabko dikhenge.
+- **Vikalp:**
+  - **(a) Onboarding ke shuru me apna chhota notice:** kya maangte hain, kyun, kaun dekhega, kab tak, aur kya product page pe dikhega; ek khaali tick; record `consents` me apne version ke saath. Data notice ke page pe bhi ye hissa judta hai.
+  - **(b) Sab sign-up ke notice me hi:** naya version, sign-up pe ek hi tick, aur upar wali line hatti hai. PR 1 abhi live nahi, to kisi asli seller ne purana version maana nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ijazat usi waqt li jaati hai jab data chahiye, aur jo sirf account banata hai usse business ki baat nahi poochhi jaati. Par ek tick zyada.
+  - (b) me ek tick kam, par notice lamba, aur wo cheezein bhi maanni padti hain jo shayad kabhi di hi na jaayein.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: onboarding ke shuru me apna chhota notice aur ek khaali tick. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 7.
+
+### Q-611. Onboarding me kaunse dastavez, kis type aur size ke, kab tak, aur kaun dekhe?
+
+- **Status:** `Tay`. Topic: B3 aur B14, D-032, D-036, D-193, D-227, D-255 niyam 7, SR-061, SR-062, SR-065, CL-016. Group G82.
+- **Sawal:** seller se kaunsi files li jaayein? Types aur size saajhe niyam se (PDF 10 MB, JPEG, PNG ya WebP 5 MB; SR-061), aur manzoor seller ki files ka samay tay hai (PAN aur brand ka saboot band hone ke 3 saal baad tak, GST certificate 72 mahine).
+- **Kyun zaroori:** ye system ki pehli private files hain. Kam li to Seller Ops jaanch nahi sakti; zyada li to bekaar personal data rakhna padta hai.
+- **Vikalp:**
+  - **(a) Teen kism:** (1) business ke PAN card ki copy, 1 file; (2) har warehouse state ka GST certificate, 1 file, jisme warehouse ka pata "additional place of business" me dikhe; (3) brand ka saboot, 1 se 3 files: maalik ke liye trademark ka certificate ya application, distributor ke liye brand ka authorisation letter.
+  - **(b) Do kism:** PAN ki copy nahi, kyunki GSTIN ke andar PAN hota hi hai.
+  - **(c) Paanch kism:** (a) aur company ka registration aur pate ka saboot bhi.
+- **Salah:** **(a)**, in baaton ke saath:
+  - Bank ka saboot charan 12 me, licence listing ke saath charan 5 me (D-128), Aadhaar kabhi nahi. PAN ka number type nahi karwana: wo finance me encrypted rehta hai (charan 12).
+  - Form pe saaf: "This is a demo: upload sample documents only, never a real PAN card, GST certificate or Aadhaar."
+  - File badli ya hatayi to purani turant delete. 90 din se bina chhua draft apni files ke saath delete, tareekh Home pe. Reject pe files 30 din (D-193); dobara bhejne pe ginti ruk jaati hai.
+  - Abhi sirf seller apni files dekhe. Manzoori wale PR se Seller Ops bhi, har baar audit me; Master nahi. File 5 minute ke link se naye tab me, PDF download hoti hai.
+- **Trade-off:**
+  - (a) me Seller Ops ke paas har daawe ka saboot. Par demo me bhi teen nakli files banani padti hain.
+  - (b) me ek file kam, par likhit PAN platform ke paas hona chahiye (CL-060), aur charan 12 me phir maangna padega.
+  - (c) sabse pakka, par do aur files jinse R1 ka koi faisla nahi badalta.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: PAN ki copy, har warehouse state ka GST certificate, brand ka saboot; samay aur kaun dekhe, salah ke hisaab se. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 8.
+
+### Q-612. GSTIN ki jaanch kitni ho, jab saare GSTIN dummy hain?
+
+- **Status:** `Tay`. Topic: legal, D-026, D-145 niyam 5, CL-024, [packages/shared/validators](../packages/shared/validators/README.md). Group G82.
+- **Sawal:** dummy GSTIN ka aakhri ank (check digit) jaan-boojh ke galat hona chahiye (CL-024), taaki wo kisi asli company ka na nikle. Par saajha validator galat check digit ko mana karta hai. Form kaunsa number maane?
+- **Kyun zaroori:** aisa hi chhoda to form sirf wahi GSTIN lega jo asli ho sakta hai, aur yahi number aage dummy invoices pe chhapega.
+- **Vikalp:**
+  - **(a) Sirf saaf dummy GSTIN:** state ka code sahi, PAN wala hissa `DUMMY` se shuru (jaise `DUMMY1234Z`, jo asli PAN ban hi nahi sakta), aur check digit galat. Asli jaisa number mana: "This looks like a real GSTIN. Use a dummy one." Button "Make a dummy GSTIN" sahi roop ka number bhar deta hai. Kaunsi jaanch chale, ye catalog ki ek setting: asli business pe wahi setting saajhe validator pe le jaati hai.
+  - **(b) Sirf roop aur state ka code;** check digit koi bhi.
+  - **(c) Saajhe validator ki poori jaanch,** sahi check digit ke saath.
+- **Salah:** **(a)**. Ek GSTIN ek hi seller ka; har jagah "DUMMY" badge.
+- **Trade-off:**
+  - (a) me kisi asli company ka number system me aa hi nahi sakta. Par tester khud socha hua number nahi daal sakta, button se lena padta hai.
+  - (b) sabse aasaan, par koi galti se asli GSTIN daal de to pata nahi chalega.
+  - (c) asli business jaisa, par CL-024 ke khilaaf.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: sirf saaf dummy GSTIN, asli jaisa number mana; jaanch catalog ki setting se. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 9.
+
+### Q-613. Kaunse states ka GSTIN maanga jaaye, aur ye list kahan se aaye?
+
+- **Status:** `Tay`. Topic: B1 aur B3, D-036, D-084 niyam 1, D-239, CR-4, [ARCHITECTURE.md](ARCHITECTURE.md) §2.3. Group G82.
+- **Sawal:** GSTIN us state ka chahiye jiske warehouse me seller ka maal rahega. Form ko kaise pata chale ki abhi kaunse states me warehouse hai?
+- **Kyun zaroori:** states ki list code me nahi likhi ja sakti (CR-4), aur warehouse ka data logistics ke paas hai.
+- **Vikalp:**
+  - **(a) Logistics se:** jis state me kam se kam ek chalu warehouse ho, form usi ka GSTIN maange; ek se zyada hon to seller chune, kam se kam ek. Koi warehouse na ho to baaki form bhara ja sakta hai, par bhejne pe "Beautinique has no warehouse open yet." Naya state khule to purane sellers ko naya kaam milna manzoori wale PR me, Seller Ops ki queue ke saath.
+  - **(b) Catalog ki setting:** states ki list Master badle.
+  - **(c) Abhi sirf Maharashtra,** data me ek value.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek hi sach, aur naya warehouse khulte hi form khud sahi. Par catalog ki logistics ko ek seedhi call zyada (§2.3 me nayi row). Live pe jaanch wale warehouse archive ho chuke, to release ke baad ki jaanch se pehle Pune me ek chalu warehouse chahiye hoga.
+  - (b) me call nahi, par warehouse khole aur setting bhoole to form galat.
+  - (c) sabse tez, par doosra state khulte hi dobara code.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-30):** **(a)**: logistics ke chalu warehouse wale states se. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 10.
+
+### Q-614. Bhejne ke baad seller kya badal sakta hai, aur reject pe use kya dikhe?
+
+- **Status:** `Tay`. Topic: B3, D-084, D-238, SR-038, [FLOWS.md](FLOWS.md) FL-15. Group G82.
+- **Sawal:** Seller Ops jab application dekh rahi ho tab seller use badal sakta hai? Manzoori ke baad? Aur reject hone pe use kitna bataya jaaye?
+- **Kyun zaroori:** jaanch ke beech data badla to manzoori us cheez pe lag sakti hai jo kisi ne dekhi hi nahi. Aur bina saaf wajah ke seller wahi galti dobara bhejega.
+- **Vikalp:**
+  - **(a) Bhejne ke baad band, par wapas liya ja sakta hai:** faisla aane tak "Take it back" se phir draft. Manzoori ke baad customer care aur grievance officer ke contact seller khud badle, turant, audit ke saath; business naam, pata, brand, GSTIN aur dastavez ka badlav phir Seller Ops ki jaanch se. Manzoori ke baad ke ye badlav seller ke staff wale PR me (`17` ST-3 ke saath).
+  - **(b) Bhejne ke baad bhi sab khula;** Seller Ops ko hamesha taaza roop dikhe.
+  - **(c) Poora band,** faisle tak wapas bhi nahi.
+- **Salah:** **(a)**. Reject pe: checklist me sirf galat hisse "Fix this", har ek ke saath tay list ki wajah (jaise "The name on the document does not match") aur Seller Ops ka chhota note, tareekh ke saath; reviewer ka naam nahi, sirf "Seller Ops". Neeche "Fix and send again", jitni baar chahein; "Appeal" manzoori wale PR me.
+- **Trade-off:**
+  - (a) me jo dekha gaya wahi manzoor hota hai, aur seller apni galti khud wapas le sakta hai. Par wapas lene pe Seller Ops ki aadhi jaanch bekaar.
+  - (b) me seller ko azaadi, par manzoori kis roop pe hui ye pakka nahi.
+  - (c) sabse saaf, par ek galat ank ke liye bhi faisle ka intezaar.
+- **R1 ya baad me:** R1, abhi; manzoori ke baad ke badlav charan 4 ke seller ke staff wale PR me.
+- **Owner ka jawab (2026-12-30):** **(a)**: bhejne ke baad band, faisle tak wapas liya ja sakta hai; reject pe sirf galat hisse, wajah ke saath; manzoori ke baad ke badlav seller ke staff wale PR me. Record: [DECISIONS.md](DECISIONS.md) D-552 niyam 11.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -11359,4 +11548,5 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.134 se v1.8.139 | 2026-12-26               | Charan 3 ke sawal Q-568 (subtasks ka kram), Q-569 (Master kise seedha appoint kare), Q-570 (ek jagah pe kitne log), Q-571 (grant ka samay), Q-572 (kaunsa account kis app me) aur Q-573 (staff ka naam), group G75, `Tay` (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | v1.8.140 | 2026-12-27 | Sub-roles ke sawal Q-574 (dhaancha), Q-575 (kaun de), Q-576 (kis account ko), Q-577 (badle ya hate to) aur Q-578 (apne account ke paanch kaam), group G76, `Tay` (D-546). |
 | v1.8.141 se v1.8.143 | 2026-12-28 | State Admin aur Super Admin ki appointments ke sawal Q-579 (allowlist), Q-580 (list me kaun), Q-581 (escalations), Q-582 (authenticator reset) aur Q-583 (screen kahan), group G77, `Tay` (D-547). `18` ST-3 aur `19` ST-6 ke sawal Q-584 (khabar kab nikle), Q-585 (kitni baar), Q-586 (kise), Q-587 (sub-role), Q-588 (browser push), Q-589 (chhupi jaankari ka kaunsa hissa) aur Q-590 (chhoti UI baatein), group G78, `Tay` (D-549). |
-| v1.8.144 se v1.8.148 | 2026-12-29 | `21` ST-1 ke sawal Q-591 (Support Desk me abhi kaun sign in kare), Q-592 (pehla page aur sidebar), Q-593 (Inbox aur ghanti kab), Q-594 (staff apps ka dohraya code) aur Q-595 (D-549 ke do bache kaam), group G79, `Tay` (D-550). Charan 4 ka kram Q-596, aur uske pehle PR ke sawal Q-597 (sign-up ka kram), Q-598 (manzoori se pehle ke haq), Q-599 (umar aur notice), Q-600 (authenticator reset), Q-601 (pehla page) aur Q-602 (saajha code), group G80, `Tay` (D-551). Q-603 (seller ka account band karna), group G81, `Tay` (D-551 niyam 8). |
+| v1.8.144 se v1.8.149 | 2026-12-29 | `21` ST-1 ke sawal Q-591 (Support Desk me abhi kaun sign in kare), Q-592 (pehla page aur sidebar), Q-593 (Inbox aur ghanti kab), Q-594 (staff apps ka dohraya code) aur Q-595 (D-549 ke do bache kaam), group G79, `Tay` (D-550). Charan 4 ka kram Q-596, aur uske pehle PR ke sawal Q-597 (sign-up ka kram), Q-598 (manzoori se pehle ke haq), Q-599 (umar aur notice), Q-600 (authenticator reset), Q-601 (pehla page) aur Q-602 (saajha code), group G80, `Tay` (D-551). Q-603 (seller ka account band karna), group G81, `Tay` (D-551 niyam 8). Q-596: pehle teen PR ek release me. |
+| v1.8.150 se v1.8.151 | 2026-12-30 | Charan 4 ke doosre PR (`11` ST-1 aur `17` ST-2) ke sawal Q-604 (ek PR ya do), Q-605 (manzoori ka kitna backend abhi), Q-606 (form, adhoora save aur halatein), Q-607 (brand kab pakka), Q-608 (distributor ke rehte brand ka maalik aaye), Q-609 (agreement aur policies ke versions kahan), Q-610 (dastavez se pehle nayi ijazat), Q-611 (kaunse dastavez), Q-612 (GSTIN ki jaanch), Q-613 (kaunse states) aur Q-614 (bhejne ke baad badlav, aur reject pe kya dikhe), group G82, `Tay` (D-552). |
