@@ -18,6 +18,7 @@ import {
   identityAuditActions,
   identityKillSwitches,
   RECOVERY_CODE_COUNT,
+  SELLER_NOTICE_VERSION,
   SESSION_COOKIES,
   SIGN_UP_FINISH_MINUTES,
   type App,
@@ -30,10 +31,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { ACCOUNTS, type AccountRecord } from '../src/accounts.ts';
 import { AUTHENTICATORS } from '../src/authenticators.ts';
 import { CODE_COUNTS, CODE_VALID_MINUTES, CODES } from '../src/codes.ts';
-import { CONSENTS } from '../src/consents.ts';
+import { CONSENTS, type ConsentRecord } from '../src/consents.ts';
 import { DEVICES } from '../src/devices.ts';
+import { POLICY_CHANGED_MESSAGE } from '../src/errors.ts';
+import { identityFacade } from '../src/facade.ts';
 import { runMasterOn } from '../src/master.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
+import { POLICY_TEXTS, POLICY_VERSIONS, seedPolicies, type PolicyRecord } from '../src/policies.ts';
 import { DEMO_STORE_MESSAGE } from '../src/reset.ts';
 import { SELLERS_PAGE } from '../src/sellers.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
@@ -457,7 +461,9 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
     const me = await call('GET', '/me', { cookies: accessOf(session) });
     expect(me.json).toMatchObject({ accountId, email, app: 'seller' });
     expect([...(me.json?.['permissions'] as string[])].sort()).toEqual([
+      'catalog.application.manage',
       'identity.authenticator.use',
+      'identity.consent.give',
       'identity.session.manage',
       'identity.session.read',
     ]);
@@ -865,6 +871,156 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
     const own = accessOf(await signIn(seller.email, seller.secret, 'seller'));
     expect((await call('GET', '/sellers', { cookies: own })).status).toBe(403);
     expect((await call('GET', '/sellers')).status).toBe(401);
+  });
+
+  /** A signed-up seller, signed in: the cookies of a call of theirs. */
+  async function sellerSignedIn() {
+    const its = await signedUp();
+    const signedInNow = await signIn(its.email, its.secret, 'seller');
+    expect(signedInNow.status).toBe(200);
+    return { ...its, cookies: accessOf(signedInNow) };
+  }
+  const consentsOf = (accountId: string) =>
+    db()
+      .collection<ConsentRecord>(CONSENTS)
+      .find({ accountId, way: 'onboarding' }, { projection: { _id: 0 }, sort: { kind: 1 } })
+      .toArray();
+  const sellerConsents = (accountId: string) => {
+    const bound = service.facades.find((one) => one.facade === identityFacade);
+    return createFacadeClient(
+      identityFacade,
+      inProcessTransport(identityFacade, bound?.implementation as never),
+    ).sellerConsents({ accountId }, { actor: undefined, requestId: 'catalog-1' });
+  };
+
+  test('D-552 rule 6: anyone in the Seller app reads the agreement of now; a seller agrees to it once, with its undertaking', async () => {
+    const [text] = POLICY_TEXTS.sellerAgreement;
+    const read = await call('GET', '/policies/sellerAgreement');
+    expect(read.status).toBe(200);
+    expect(read.json).toEqual({
+      ...text,
+      policy: 'sellerAgreement',
+      publishedAt: expect.stringMatching(/^2026-12-29T/) as unknown,
+    });
+    expect((await call('GET', '/policies/terms')).status).toBe(400);
+
+    const seller = await sellerSignedIn();
+    expect(await sellerConsents(seller.accountId)).toEqual({
+      agreement: { current: 'v1.0.0', agreed: null },
+      noticeAgreed: false,
+    });
+    const agree = (body: unknown, cookies = seller.cookies) =>
+      call('POST', '/policies/sellerAgreement/agree', { body, cookies });
+    const body = { version: 'v1.0.0', agreed: true, undertaking: true };
+
+    // Each tick is its own, and nothing is kept of one alone.
+    for (const missing of [{ agreed: false }, { undertaking: false }]) {
+      expect((await agree({ ...body, ...missing })).status).toBe(400);
+    }
+    const old = await agree({ ...body, version: 'v0.9.0' });
+    expect(old.status).toBe(409);
+    expect(problemOf(old)).toMatchObject({
+      code: 'IDENTITY_POLICY_CHANGED',
+      message: POLICY_CHANGED_MESSAGE,
+    });
+    expect(await consentsOf(seller.accountId)).toEqual([]);
+
+    const at = clock.now();
+    expect((await agree(body)).status).toBe(204);
+    clock.advance(MINUTE);
+    expect((await agree(body)).status).toBe(204);
+    const given = {
+      accountId: seller.accountId,
+      version: 'v1.0.0',
+      app: 'seller',
+      way: 'onboarding',
+      at,
+    };
+    expect(await consentsOf(seller.accountId)).toEqual([
+      { ...given, kind: 'sellerAgreement' },
+      { ...given, kind: 'sellerUndertaking' },
+    ]);
+    expect(await sellerConsents(seller.accountId)).toEqual({
+      agreement: { current: 'v1.0.0', agreed: { version: 'v1.0.0', at: at.toISOString() } },
+      noticeAgreed: false,
+    });
+    // Another seller has agreed to nothing by that.
+    const other = await signedUp();
+    expect((await sellerConsents(other.accountId)).agreement.agreed).toBeNull();
+  });
+
+  test('D-552 rule 7: the notice about a business’s details is agreed to on its own, in the version of now', async () => {
+    const seller = await sellerSignedIn();
+    const agree = (version: string) =>
+      call('POST', '/seller-notice/agree', {
+        body: { version, agreed: true },
+        cookies: seller.cookies,
+      });
+    expect(problemOf(await agree('v0.0.1'))?.code).toBe('IDENTITY_POLICY_CHANGED');
+    expect((await sellerConsents(seller.accountId)).noticeAgreed).toBe(false);
+    expect((await agree(SELLER_NOTICE_VERSION)).status).toBe(204);
+    expect((await agree(SELLER_NOTICE_VERSION)).status).toBe(204);
+    expect(
+      (await consentsOf(seller.accountId)).map(({ kind, version }) => [kind, version]),
+    ).toEqual([['sellerNotice', SELLER_NOTICE_VERSION]]);
+    expect(await sellerConsents(seller.accountId)).toEqual({
+      agreement: { current: 'v1.0.0', agreed: null },
+      noticeAgreed: true,
+    });
+  });
+
+  test('only a seller agrees: no session is a 401, and Master in another app a 403', async () => {
+    const body = { version: 'v1.0.0', agreed: true, undertaking: true };
+    expect((await call('POST', '/policies/sellerAgreement/agree', { body })).status).toBe(401);
+    const master = await signIn(OWNER_EMAIL, owner.secret, 'master');
+    expect(master.status).toBe(200);
+    const denied = await call('POST', '/policies/sellerAgreement/agree', {
+      body,
+      cookies: accessOf(master),
+    });
+    expect(denied.status).toBe(403);
+  });
+
+  test('a start writes the versions that are new, and leaves the text that people agreed to', async () => {
+    const versions = db().collection<PolicyRecord>(POLICY_VERSIONS);
+    const before = await versions.find().toArray();
+    const [first] = POLICY_TEXTS.sellerAgreement;
+    if (first === undefined) throw new Error('The agreement has no version.');
+    const seller = await sellerSignedIn();
+    const agree = (version: string) =>
+      call('POST', '/policies/sellerAgreement/agree', {
+        body: { version, agreed: true, undertaking: true },
+        cookies: seller.cookies,
+      });
+    expect((await agree('v1.0.0')).status).toBe(204);
+    clock.advance(MINUTE);
+    const second = { ...first, version: 'v1.1.1', title: 'Seller agreement, again' };
+    try {
+      await seedPolicies(db(), clock, {
+        sellerAgreement: [{ ...first, title: 'Edited after it was agreed to' }, second],
+      });
+      const after = await versions.find({}, { sort: { order: 1 } }).toArray();
+      expect(after.map(({ _id, order, title }) => [_id, order, title])).toEqual([
+        ['sellerAgreement@v1.0.0', 1, first.title],
+        ['sellerAgreement@v1.1.1', 2, second.title],
+      ]);
+      expect(after[0]).toEqual(before[0]);
+      expect(after[1]?.publishedAt).toEqual(clock.now());
+      // What they agreed to stays, and is not the one of now any more.
+      expect((await sellerConsents(seller.accountId)).agreement).toMatchObject({
+        current: 'v1.1.1',
+        agreed: { version: 'v1.0.0' },
+      });
+      expect((await agree('v1.0.0')).status).toBe(409);
+      expect((await agree('v1.1.1')).status).toBe(204);
+      expect((await sellerConsents(seller.accountId)).agreement).toMatchObject({
+        current: 'v1.1.1',
+        agreed: { version: 'v1.1.1' },
+      });
+      expect(await consentsOf(seller.accountId)).toHaveLength(4);
+    } finally {
+      await versions.deleteOne({ _id: 'sellerAgreement@v1.1.1' });
+    }
   });
 
   test('the records of a sign-up go by themselves, and hold no code and no email outside their own', async () => {

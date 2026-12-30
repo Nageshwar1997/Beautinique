@@ -31,8 +31,10 @@ import { DEVICE_COOKIE_SECONDS, type Devices } from './devices.ts';
 import type { EndAll } from './end-all.ts';
 import { signedOutElsewhere } from './errors.ts';
 import { rolesGivenBy, type AreaOf } from './grants.ts';
+import type { Consents } from './consents.ts';
 import type { Invites } from './invites.ts';
 import type { DeviceOwner, MyDevices } from './my-devices.ts';
+import type { Policies } from './policies.ts';
 import type { PasswordReset } from './reset.ts';
 import { emailOrRefuse, proofOf } from './reset.ts';
 import type { SessionRecord, Sessions, SessionTokens } from './sessions.ts';
@@ -59,6 +61,9 @@ export interface IdentityRoutesOptions {
   signUpsPaused: () => Promise<string | null>;
   /** The sellers' accounts, for Master (D-551 rule 5). */
   sellers: Sellers;
+  /** The texts in their versions, and what a seller agrees to (D-552). */
+  policies: Policies;
+  consents: Consents;
   sessions: Sessions;
   devices: Devices;
   setup: Setup;
@@ -231,7 +236,7 @@ export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] 
  * steps; the step-up, new recovery codes and Master's reset of another account's authenticator; a session's refresh and sign-out, by
  * their cookies; the account's own live sessions, "My devices" (D-535); and Master's end of every
  * other session (D-477, D-489, D-491, D-521); and the staff with their roles in places and their
- * invites (D-545), the sub-roles that Master makes (D-546) and the sellers' accounts (D-551). An entry that alone lets the signed-in account in
+ * invites (D-545), the sub-roles that Master makes (D-546), the sellers' accounts (D-551), and the policies with what a seller agrees to (D-552). An entry that alone lets the signed-in account in
  * says so, and is never removed (D-521).
  */
 export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
@@ -378,6 +383,13 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       return { recoveryCodes: done.recoveryCodes };
     }),
     kit.route(routes.sellers.list, ({ query }) => sellers.list(query)),
+    kit.route(routes.policies.get, ({ params }) => options.policies.current(params.policy)),
+    kit.route(routes.policies.agree, async ({ actor, params, body }) => {
+      await options.consents.agree((actor as Actor).accountId, params.policy, body.version);
+    }),
+    kit.route(routes.policies.sellerNotice, async ({ actor, body }) => {
+      await options.consents.agreeToSellerNotice((actor as Actor).accountId, body.version);
+    }),
     kit.route(routes.setup.authenticator, async (ctx) =>
       setup.start(ctx.body.token, ctx.body.app, callOf(ctx)),
     ),

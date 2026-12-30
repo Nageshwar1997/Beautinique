@@ -50,6 +50,17 @@ export const signedOutElsewhere = (): AppError =>
     message: SIGNED_OUT_ELSEWHERE_MESSAGE,
   });
 
+export const POLICY_CHANGED_MESSAGE =
+  'This text has a new version. Read it again and agree to that one.';
+
+/** The text was agreed to in a version that is not the one of now (D-552). */
+export const policyChanged = (): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_POLICY_CHANGED,
+    code: 'IDENTITY_POLICY_CHANGED',
+    message: POLICY_CHANGED_MESSAGE,
+  });
+
 export const setupInvalid = (): AppError =>
   new AppError({
     status: identityErrors.IDENTITY_SETUP_INVALID,

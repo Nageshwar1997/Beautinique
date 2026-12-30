@@ -4,11 +4,18 @@ import type { AddressInfo } from 'node:net';
 
 import { parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
 import { createMongoClient, QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
-import { CLIENT_IP_HEADER, type Actor, type FacadeResolver } from '@beautinique/backend-server-kit';
+import {
+  CLIENT_IP_HEADER,
+  createFacadeClient,
+  inProcessTransport,
+  type Actor,
+  type FacadeResolver,
+} from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
   CONTRACT_ROUTES,
   DATA_NOTICE_VERSIONS,
+  SELLER_NOTICE_VERSION,
   SESSION_COOKIES,
   type SubRoleId,
   type App,
@@ -17,6 +24,7 @@ import express from 'express';
 import { ObjectId, type CommandStartedEvent, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
+import { identityFacade } from '../src/facade.ts';
 import { runMasterOn } from '../src/master.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
@@ -54,6 +62,8 @@ describe.skipIf(!runs)(
     const called = new Set<string>();
     /** The app of the test's session, as the routes see it. */
     let actsIn: App = 'master';
+    // The app of the session that the browser holds.
+    let signedInto: App = 'master';
     let emailCode = '';
     let admin: MongoClient;
     /** The service's own client: what runs in a transaction of its own needs its session. */
@@ -169,7 +179,7 @@ describe.skipIf(!runs)(
           const cookie = request.get('cookie') ?? '';
           const token = new RegExp(`${SESSION_COOKIES.access}=([^;]+)`).exec(cookie)?.[1];
           if (token === undefined) return undefined;
-          const input = { token, app: 'master', background: false } as const;
+          const input = { token, app: signedInto, background: false };
           const checked = await service.sessions.authenticate(input);
           return 'actor' in checked ? { ...checked.actor, app: actsIn } : undefined;
         },
@@ -405,6 +415,53 @@ describe.skipIf(!runs)(
       expect((await call('identity.sellers.list'))['sellers']).toHaveLength(1);
 
       await call('identity.session.sign_out', { status: 204 });
+
+      // The seller reads the agreement, signs in and agrees to it and to the notice (D-552); the
+      // second time each finds the first. Then what catalog asks.
+      const ofPolicy = { params: { policy: 'sellerAgreement' } };
+      const { version } = await call('identity.policy.get', ofPolicy);
+      const ticket = await call('identity.sign_in.password', {
+        body: { ...seller, email: 'shop@example.com', password: PHRASE },
+      });
+      clock.advance(30_000);
+      await call('identity.sign_in.authenticator', {
+        body: {
+          ...seller,
+          challengeId: ticket['challengeId'],
+          code: totpCode(String(newOne['secret']), totpStep(clock.now().getTime())),
+        },
+      });
+      signedInto = 'seller';
+      actsIn = 'seller';
+      for (let time = 0; time < 2; time += 1) {
+        await call('identity.policy.agree', {
+          ...ofPolicy,
+          body: { version, agreed: true, undertaking: true },
+          status: 204,
+        });
+        await call('identity.seller_notice.agree', {
+          body: { version: SELLER_NOTICE_VERSION, agreed: true },
+          status: 204,
+        });
+      }
+      const [account] = await admin
+        .db(dbName)
+        .collection('accounts')
+        .find({ family: 'seller' })
+        .toArray();
+      const consents = createFacadeClient(
+        identityFacade,
+        inProcessTransport(
+          identityFacade,
+          service.facades.find((one) => one.facade === identityFacade)?.implementation as never,
+        ),
+      );
+      const asked = { actor: undefined, requestId: 'catalog-1' };
+      expect(
+        await timed('sellerConsents', () =>
+          consents.sellerConsents({ accountId: String(account?._id) }, asked),
+        ),
+      ).toMatchObject({ agreement: { agreed: { version } }, noticeAgreed: true });
 
       // A route that is added is called here too.
       expect([...called].sort()).toEqual([...ROUTES.keys()].sort());
