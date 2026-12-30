@@ -1,9 +1,14 @@
 import { createFakeClock } from '@beautinique/shared-clock';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { AREA_SWITCHES, type SwitchRecord } from '../src/areas.ts';
+import {
+  AREA_SWITCHES,
+  WAREHOUSES,
+  type SwitchRecord,
+  type WarehouseRecord,
+} from '../src/areas.ts';
 import { logisticsFacade, PLACES_MAX } from '../src/facade.ts';
-import { namedPlaces, placesInside, type PlaceRef } from '../src/place-names.ts';
+import { namedPlaces, placesInside, statesOfStore, type PlaceRef } from '../src/place-names.ts';
 import { DISTRICTS, STATES, SUB_DISTRICTS } from '../src/places.ts';
 import { openBench, type Bench } from './utils/bench.ts';
 import { integrationRuns } from './utils/mongo.ts';
@@ -262,5 +267,58 @@ describe.skipIf(!runs)("identity's question for the places inside others (D-547)
       ['within', 0, 'level'],
     ]);
     expect(issues({ level: 'district', within: [], extra: 1 })).toEqual([[]]);
+  });
+});
+
+describe.skipIf(!runs)("catalog's question for the states of the store (D-552)", () => {
+  let bench: Bench;
+  const { input, output } = logisticsFacade.methods.states;
+  const ask = async () => {
+    input.parse({});
+    return output.parse(await statesOfStore(bench.db));
+  };
+
+  beforeAll(async () => {
+    bench = await openBench('states', clock);
+    await putPlaces(bench.db, NOW, {
+      states: [
+        [27, 'Maharashtra'],
+        [24, 'Gujarat'],
+        [29, 'Karnataka'],
+        [38, 'Old Territory'],
+      ],
+      districts: [[490, 'Pune', 27]],
+      subDistricts: [[4185, 'Haveli', 490, 27]],
+    });
+    await bench.db
+      .collection<{ _id: number }>(STATES)
+      .updateOne({ _id: 38 }, { $set: { retired: true } });
+  });
+
+  afterAll(async () => {
+    await bench.close();
+  });
+
+  it('every state of the last import, by name, with an open warehouse or not; one that closed does not count', async () => {
+    const none = [
+      { code: 24, name: 'Gujarat', warehouse: false },
+      { code: 29, name: 'Karnataka', warehouse: false },
+      { code: 27, name: 'Maharashtra', warehouse: false },
+    ];
+    expect(await ask()).toEqual(none);
+    const site = (stateCode: number, districtCode: number, archived: boolean) =>
+      ({ stateCode, districtCode, archived }) as WarehouseRecord;
+    await bench.db.collection<WarehouseRecord>(WAREHOUSES).insertMany(
+      // The state's switch is not asked: a seller registers there before it is on.
+      [site(27, 490, false), site(27, 487, false), site(29, 560, true), site(38, 700, false)],
+      { bypassDocumentValidation: true },
+    );
+    expect(await ask()).toEqual(
+      none.map((state) => (state.code === 27 ? { ...state, warehouse: true } : state)),
+    );
+  });
+
+  it('takes nothing', () => {
+    expect(input.safeParse({ stateCode: 27 }).success).toBe(false);
   });
 });

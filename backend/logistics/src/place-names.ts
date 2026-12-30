@@ -2,7 +2,7 @@ import { timeOf } from '@beautinique/backend-mongo';
 import type { AreaLevel } from '@beautinique/shared-contracts';
 import type { Db } from 'mongodb';
 
-import { AREA_SWITCHES, type SwitchRecord } from './areas.ts';
+import { AREA_SWITCHES, WAREHOUSES, type SwitchRecord, type WarehouseRecord } from './areas.ts';
 import {
   DISTRICTS,
   STATES,
@@ -31,6 +31,13 @@ export interface NamedPlace extends PlaceRef {
 export interface PlaceInside extends NamedPlace {
   /** Its own switch is on: not whether it is live, which those above it decide too (D-015). */
   on: boolean;
+}
+
+/** A state, and whether the store has an open warehouse there: what catalog asks (D-552 rule 10). */
+export interface StateOfStore {
+  code: number;
+  name: string;
+  warehouse: boolean;
 }
 
 type Named = ReadonlyMap<number, { name: string }>;
@@ -194,4 +201,21 @@ export async function placesInside(
       ? districts.map((district) => districtPlace(district, stateNames))
       : subDistricts.map((one) => subDistrictPlace(one, districtNames, stateNames));
   return places.map((place) => ({ ...place, on: on.has(place.code) }));
+}
+
+/**
+ * The states of the last import, by name, each with whether it has an open warehouse, live yet or
+ * not: a seller registers for GST there before the state's switch is on (D-552 rule 10). They are 36,
+ * and a warehouse is one a district.
+ */
+export async function statesOfStore(db: Db): Promise<StateOfStore[]> {
+  const [states, withWarehouse] = await Promise.all([
+    db
+      .collection<StateRecord>(STATES)
+      .find({ retired: false }, { projection: { name: 1 }, sort: { name: 1 }, ...timeOf() })
+      .toArray(),
+    db.collection<WarehouseRecord>(WAREHOUSES).distinct('stateCode', { archived: false }, timeOf()),
+  ]);
+  const open = new Set(withWarehouse);
+  return states.map(({ _id, name }) => ({ code: _id, name, warehouse: open.has(_id) }));
 }

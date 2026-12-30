@@ -32,7 +32,8 @@ const namedPlace = {
  * last import still had it, and the area it is in, as a grant's scope reaches it. A place that the
  * location master never had is not in the answer. `placesInside` is the other way round (D-547):
  * every place of a level in the areas that a State Admin or a Super Admin answers for, each with its
- * own switch.
+ * own switch. `states` is catalog's, for a seller's application (D-552 rule 10): every state of the
+ * last import, by name, and whether it has an open warehouse.
  */
 export const logisticsFacade = defineFacade('logistics', {
   placesOf: {
@@ -62,5 +63,9 @@ export const logisticsFacade = defineFacade('logistics', {
       'placesInside takes { level, within } and nothing else.',
     ),
     output: array(strictObject({ ...namedPlace, on: boolean() })),
+  },
+  states: {
+    input: strictObject({}, 'states takes {} and nothing else.'),
+    output: array(strictObject({ code: int(), name: string(), warehouse: boolean() })),
   },
 });
