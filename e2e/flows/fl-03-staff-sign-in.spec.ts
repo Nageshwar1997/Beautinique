@@ -225,7 +225,8 @@ test("Master's Settings (D-522): a change with its reason and a fresh code, then
   await page.getByRole('link', { name: 'Settings' }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   const tabs = page.getByRole('navigation', { name: 'Settings' });
-  await expect(tabs.getByRole('link')).toHaveText(['Identity', 'Notify', 'Media', 'Gateway']);
+  const names = ['Identity', 'Notify', 'Media', 'Catalog', 'Gateway'];
+  await expect(tabs.getByRole('link')).toHaveText(names);
   await expect(page.getByRole('region', { name: 'Sign-in lock' })).toBeVisible();
 
   await tabs.getByRole('link', { name: 'Media' }).click();

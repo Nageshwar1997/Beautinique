@@ -10,6 +10,7 @@ import type {
 import { randomUUID } from 'node:crypto';
 
 import { loadAuditConfig, openAuditService } from '@beautinique/service-audit';
+import { loadCatalogConfig, openCatalogService } from '@beautinique/service-catalog';
 import {
   loadIdentityConfig,
   openIdentityService,
@@ -203,6 +204,24 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         jobs,
         alert,
         delivery,
+      }),
+  },
+  {
+    service: 'catalog',
+    ops: true,
+    splitPort: 8007,
+    // After identity, logistics and media, which it calls: a seller's consents, the states with a
+    // warehouse and the documents of an application (D-552). Its audited actions go to audit's
+    // inbox as events.
+    open: ({ env, logger, clock, facades, delivery, alert, onDenied, actorOf }) =>
+      openCatalogService(loadCatalogConfig(env), {
+        logger: logger('catalog'),
+        clock,
+        actorOf,
+        onDenied,
+        facades,
+        delivery,
+        alert,
       }),
   },
 ]);
