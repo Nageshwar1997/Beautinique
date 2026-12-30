@@ -13,6 +13,8 @@ import {
   mySellerApplicationSchema,
   SELLER_DOCUMENT_KINDS,
   SELLER_DOCUMENT_MAX,
+  SELLER_DOCUMENT_MAX_BYTES,
+  SELLER_DOCUMENT_TYPES,
   SELLER_FORM_SECTIONS,
   SELLER_GST_STATES_MAX,
   SELLER_NOTE_MAX,
@@ -198,6 +200,13 @@ describe('the documents (D-552 rule 8)', () => {
     expect(SELLER_DOCUMENT_KINDS).toEqual(['pan', 'gstCertificate', 'brandProof']);
     expect(SELLER_DOCUMENT_MAX).toEqual({ pan: 1, gstCertificate: 1, brandProof: 3 });
     expect(Object.keys(catalogMediaPurposes)).toEqual([...SELLER_DOCUMENT_KINDS]);
+    expect(SELLER_DOCUMENT_TYPES).toEqual(['pdf', 'jpeg', 'png', 'webp']);
+    expect(SELLER_DOCUMENT_MAX_BYTES).toEqual({
+      pdf: 10_485_760,
+      jpeg: 5_242_880,
+      png: 5_242_880,
+      webp: 5_242_880,
+    });
     for (const purpose of Object.values(catalogMediaPurposes)) {
       expect(purpose).toMatchObject({
         owner: 'catalog',
@@ -365,7 +374,7 @@ describe('who may do what', () => {
       'PUT /api/v1/catalog/application/gst write',
       'PUT /api/v1/catalog/application/contacts write',
       'POST /api/v1/catalog/application/documents upload',
-      'PUT /api/v1/catalog/application/documents/:documentId upload',
+      'PUT /api/v1/catalog/application/documents/:documentId write',
       'DELETE /api/v1/catalog/application/documents/:documentId write',
       'POST /api/v1/catalog/application/documents/:documentId/link read',
       'POST /api/v1/catalog/application/send write',
