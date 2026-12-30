@@ -171,6 +171,10 @@ describe('one application, as Seller Ops and Master read it', () => {
     expect(
       of({ sentAt: null, agreement: null, decision: null, appeal: null, waitsFor: null }),
     ).toEqual([]);
+    expect(
+      of({ days: 4, waitsFor: 'answer', decision: { ...review.decision, result: 'approved' } }),
+    ).toEqual([]);
+    expect(of({ days: -1 })).toHaveLength(1);
     // Nobody is named, and no link of a file is in it: each opening is a call that is audited.
     expect(of({ by: ID })).toHaveLength(1);
     expect(of({ documents: [{ ...DOCUMENT, url: 'https://s3.example/x' }] })).toHaveLength(1);

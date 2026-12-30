@@ -967,7 +967,12 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       expect(measures?.outboxAgeSeconds).toBe(2 * 60 * 60);
       expect(measures?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
       expect(Number.isInteger(measures?.dbPoolWaitMs)).toBe(true);
-      expect(Object.keys(measures ?? {}).sort()).toEqual(['dbPoolWaitMs', 'outboxAgeSeconds']);
+      expect(measures?.deadLetters).toBe(0);
+      expect(Object.keys(measures ?? {}).sort()).toEqual([
+        'dbPoolWaitMs',
+        'deadLetters',
+        'outboxAgeSeconds',
+      ]);
     } finally {
       await outbox.deleteOne({ _id });
     }

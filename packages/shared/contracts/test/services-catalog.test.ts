@@ -11,6 +11,7 @@ import {
   catalogRoutes,
   MEDIA_PURPOSES,
   mySellerApplicationSchema,
+  type PermissionDefinition,
   SELLER_DOCUMENT_KINDS,
   SELLER_DOCUMENT_MAX,
   SELLER_DOCUMENT_MAX_BYTES,
@@ -436,7 +437,7 @@ describe('who may do what', () => {
     const staff = CATALOG_ROUTES.filter(
       ({ permission }) => permission !== 'public' && permission.scope === 'national',
     );
-    const names = new Map([
+    const names = new Map<PermissionDefinition, string>([
       [sellerRead, 'read'],
       [documentOpen, 'open'],
       [sellerDecide, 'decide'],
