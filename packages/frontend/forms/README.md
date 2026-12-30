@@ -61,6 +61,7 @@ Put a `FormError` in every form: it is the only place that says what belongs to 
 - `applyServerErrors(form, error)`: puts a server's error (`ServerFormError`: `message`, `requestId?`, `fieldErrors?`) on the form: each field's under its field, the message in `FormError`.
 - `FormError`: the server's message with its "Ref", or a rule of the schema that belongs to no field; read out at once, and brought into view when the focus did not go to a wrong field.
 - `ErrorSummary`: for a long form, the list of what is wrong after a submit, each a link to its field.
+- `useOpened`, `LoadNewValues`: for a form that writes a whole record over. Its save sends the change that the form was opened with (`seen`); when the server refuses it because someone else changed the record (409 `CONFLICT`), what was typed stays and "Load the new values" puts the new record in the form. A form that stays after its save calls `saved` with the answer, so its next save is of that.
 - `zodResolver(schema)` and `issuesToErrors(issues)`: the parts under `useZodForm`.
 
 Each comes with the type of its props.
