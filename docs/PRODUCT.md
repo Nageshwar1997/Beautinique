@@ -1,6 +1,6 @@
 # PRODUCT: Beautinique
 
-> **Status:** v1.1.3 (2026-11-22). Kya bana rahe hain aur kyun. Har baat ka faisla [DECISIONS.md](DECISIONS.md) me hai; yahan saar aur faislon ki links. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.4 (2026-12-30). Kya bana rahe hain aur kyun. Har baat ka faisla [DECISIONS.md](DECISIONS.md) me hai; yahan saar aur faislon ki links. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -77,7 +77,7 @@
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------- |
 | **Admin** (main)                      | Ek sub-district: hub ka switch aur live, pincode ka primary sub-district, aur bina mapping wale pincodes ki list.             | R1                                            | D-015, D-016        |
 | Seller Ops Executive                  | Poore desh ki ek team: sellers ki manzoori, har warehouse state ke GSTIN ki jaanch, aur seller ke dastavez dekhna.            | R1                                            | D-084, D-193        |
-| Seller Ops Lead                       | Seller Ops ki queue aur SLA; seller ke reject ki appeal ka faisla (jisne reject kiya wo nahi).                                | R1; shuru me Head of Operations               | D-044, D-084        |
+| Seller Ops Lead                       | Seller Ops ki queue aur SLA; seller ke reject ki appeal ka faisla (jisne reject kiya wo nahi).                                | R1; abhi role Master deta hai                 | D-044, D-084, D-553 |
 | Listing Reviewer                      | Poore desh ki team, kaam category ke hisaab se: listing aur INCI list ki jaanch, live ke baad jokhim wale badlav.             | R1                                            | D-084, D-098, D-099 |
 | Senior Catalog Reviewer               | Ingredient master list aur blocklist (wajah ke saath), aur listing ke reject ki appeal ka faisla (jisne reject kiya wo nahi). | R1                                            | D-132, D-084        |
 | Category Manager                      | Category tree, har category ke variants aur attributes, HSN ki allowed list, aur search ke synonyms.                          | R1                                            | D-076, D-086, D-152 |
@@ -273,3 +273,4 @@ HR aur payroll, statutory auditor, company secretary, bahar ka lawyer aur CA, de
 | Version          | Date                     | Badlav                                                                                                         |
 | ---------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.1.3 | 2026-11-17 se 2026-11-22 | Product, business model, 11 apps ke roles, apps, launch aur scope; har badlav ka poora itihaas git me (D-442). |
+| v1.1.4 | 2026-12-30 | §3: Seller Ops Lead ka role abhi Master deta hai (D-553). |
