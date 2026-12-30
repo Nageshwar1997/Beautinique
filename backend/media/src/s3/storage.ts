@@ -184,8 +184,7 @@ export function createS3Storage({
       }
     },
 
-    // The S3 listing has no types, so each file's HEAD gives it: one call a file, for the weekly
-    // match only (§7 rule 9), a page at a time.
+    // One call a page, never one a file: the listing's keys are all that is given (§3.4 rule 4).
     async list({ bucket, prefix, cursor = null, limit = DEFAULT_LIMIT }) {
       if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
         throw new RangeError(`limit must be a whole number from 1 to ${String(MAX_LIMIT)}.`);
@@ -202,14 +201,9 @@ export function createS3Storage({
       });
       if (answer.status !== 200) throw s3Failure('list', answer);
       const xml = Buffer.from(answer.body).toString('utf8');
-      const keys = tagsOf(xml, 'Contents').map((contents) => tagOf(contents, 'Key') ?? '');
-      const items: StoredObject[] = [];
-      for (const key of keys) {
-        const object = await head(bucket, key);
-        if (object !== null) items.push(object);
-      }
+      const items = tagsOf(xml, 'Contents').map((contents) => tagOf(contents, 'Key') ?? '');
       const truncated = tagOf(xml, 'IsTruncated') === 'true';
-      return { items, next: truncated ? (keys.at(-1) ?? null) : null };
+      return { items, next: truncated ? (items.at(-1) ?? null) : null };
     },
   };
 }

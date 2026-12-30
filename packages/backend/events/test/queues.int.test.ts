@@ -128,6 +128,18 @@ describe.skipIf(!runs)(
     }
     const waiting = (name: string) =>
       inQueue(name, (queue) => queue.getJobCounts('waiting', 'active', 'delayed'));
+    // The one run of a heavy job that nothing holds: one that is put back on its queue fails here at
+    // once, not after a wait in which it goes round and round.
+    async function runsAtOnce(id: string): Promise<void> {
+      const putBack = vi.spyOn(Job.prototype, 'moveToWait');
+      await waitUntil(async () => {
+        const [runs = 0] = await runsOf([id]);
+        expect(runs + putBack.mock.calls.length).toBeGreaterThan(0);
+      });
+      expect(putBack).not.toHaveBeenCalled();
+      putBack.mockRestore();
+      expect(await runsOf([id])).toEqual([1]);
+    }
 
     setUpOnce(async () => {
       ({ client } = await connectTest('queues'));
@@ -140,6 +152,7 @@ describe.skipIf(!runs)(
     });
 
     beforeEach(async () => {
+      vi.restoreAllMocks();
       if (queues !== undefined) await within(queues.close(), 'The close of the queues');
       queues = undefined;
       await emptyValkey();
@@ -207,9 +220,77 @@ describe.skipIf(!runs)(
       expect((await waiting(HEAVY_QUEUE)).waiting).toBe(1);
       expect((await waiting('finance')).waiting).toBe(0);
       queues.startWorkers();
+      await runsAtOnce(id as string);
+    });
+
+    it('§9 rule 4: a held heavy queue starts no job, the light ones go on, and it goes on when let go', async () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const own = queues;
+      const build: JobKind = defineJob({ ...send, name: 'finance.export.build', queue: 'heavy' });
+      const finance = own.service('finance', { db, kinds: [build] });
+      const notify = own.service('notify', { db, kinds: [send] });
+      const [first, light, second, third] = (await newRecords(4)) as [
+        string,
+        string,
+        string,
+        string,
+      ];
+
+      // Held before its worker starts: there is nothing to pause yet, and that is no error.
+      logger.lines.length = 0;
+      own.holdHeavy(false);
+      own.holdHeavy(true);
+      own.startWorkers();
+      await within(finance.enqueue(build, first), 'The heavy job on its queue');
+      await within(notify.enqueue(send, light), 'The light job on its queue');
       await waitUntil(async () => {
-        expect(await runsOf([id as string])).toEqual([1]);
+        expect(await runsOf([light])).toEqual([1]);
       });
+      expect(await runsOf([first])).toEqual([0]);
+      expect(logger.lines).toEqual([]);
+      // The worker does not even take it, only to put it back again and again.
+      expect(
+        await inQueue(HEAVY_QUEUE, async (queue) =>
+          (await queue.getJobs(['waiting'])).map((job) => job.attemptsStarted),
+        ),
+      ).toEqual([0]);
+
+      own.holdHeavy(false);
+      await runsAtOnce(first);
+      await waitUntil(async () => {
+        expect(await own.depths()).toMatchObject({ heavy: 0 });
+      });
+
+      // Held while its worker waits for a job: the next one waits too, however often it is said.
+      own.holdHeavy(true);
+      own.holdHeavy(true);
+      await within(finance.enqueue(build, second), 'The heavy job on its queue');
+      await within(notify.enqueue(send, third), 'The light job on its queue');
+      await waitUntil(async () => {
+        expect(await runsOf([third])).toEqual([1]);
+      });
+      expect(await runsOf([second])).toEqual([0]);
+      expect(await within(own.depths(), 'The depths of the queues')).toMatchObject({ heavy: 1 });
+      own.holdHeavy(false);
+      await waitUntil(async () => {
+        expect(await runsOf([second])).toEqual([1]);
+      });
+    });
+
+    it('a hold does not wait for the running job, and one that fails is an error in the log', async () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const away = new Error('Valkey is away.');
+      const pause = vi.spyOn(Worker.prototype, 'pause').mockRejectedValue(away);
+      queues.startWorkers();
+      queues.holdHeavy(true);
+      await waitUntil(() => {
+        expect(logger.lines).toContainEqual({
+          level: 'error',
+          fields: { err: away, held: true },
+          message: 'The heavy queue could not be held or let go.',
+        });
+      });
+      expect(pause.mock.calls).toEqual([[true]]);
     });
 
     it("AC-LOGS-4: a queue's depth is its jobs not done yet: waiting, prioritized, delayed and running (D-494)", async () => {
@@ -405,6 +486,8 @@ describe.skipIf(!runs)(
       queues.service('notify', { db, kinds: [send] });
       const on = vi.spyOn(Worker.prototype, 'on');
       try {
+        queues.startWorkers();
+        // They are started once, however often it is asked.
         queues.startWorkers();
         const workers = [...new Set(on.mock.contexts as Worker[])];
         expect(workers.map((worker) => [worker.name, worker.concurrency])).toEqual([

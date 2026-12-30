@@ -257,11 +257,10 @@ export function createFakeObjectStorage({
 
     list: ({ bucket, prefix, ...page }) =>
       reach(() => {
-        const under = [...objects.values()].filter(
-          (object) => object.bucket === bucket && object.key.startsWith(prefix),
-        );
-        const result = pageOf(under, (object) => object.key, page);
-        return { items: result.items.map(view), next: result.next };
+        const under = [...objects.values()]
+          .filter((object) => object.bucket === bucket && object.key.startsWith(prefix))
+          .map((object) => object.key);
+        return pageOf(under, (key) => key, page);
       }),
 
     failNext() {

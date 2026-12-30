@@ -60,6 +60,13 @@ export const ALERT_KINDS = Object.freeze({
     severity: 1,
     title: 'A kill switch was turned on: a flow is paused for every user',
   },
+  // Past the limit the heavy jobs and the uploads wait, before Render ends the process at 512 MB
+  // (docs/ARCHITECTURE.md §9 rule 4, D-544).
+  'gateway.memory.high': {
+    box: 'ops',
+    severity: 1,
+    title: 'The memory of the server is almost used up: heavy jobs and uploads wait',
+  },
   'identity.authenticator.reset': {
     box: 'security',
     severity: 1,

@@ -26,6 +26,7 @@ import { createForwarder } from './forward.ts';
 import { JOB_QUEUE_PREFIX, openProcessJobs } from './jobs.ts';
 import { closeKeyValue, createKeyValue } from './key-value.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
+import { createMemoryGuard, memoryNews } from './memory-guard.ts';
 import { killSwitchRegistrations } from './kill-switches.ts';
 import { opsRegistrations, opsServicesOf } from './ops-page.ts';
 import { createWakeRecorder, versionOf } from './ops-wakes.ts';
@@ -109,6 +110,14 @@ try {
       logger,
     });
     const traffic = createTraffic(clock);
+    const memory = createMemoryGuard({
+      hold: (held) => {
+        processJobs.jobs.holdHeavy(held);
+      },
+      clock,
+      logger,
+    });
+    memory.start();
     const { server, modules, facades } = await startBundle({
       entries: SERVICES_JOINED,
       deps: {
@@ -120,6 +129,7 @@ try {
         clock,
         jobs: processJobs.jobs,
         alert: processJobs.alert,
+        memoryTight: memory.tight,
         keyValue: redis,
       },
       port: config.GATEWAY_PORT,
@@ -129,6 +139,7 @@ try {
       checks: [redisCheck],
       raiseAlerts: (facades) => {
         processJobs.raiseWith(notifyRaise(facades));
+        memory.tellWith(memoryNews(facades, 'gateway'));
       },
       reportErrors: sendErrorsWith,
       traffic,
@@ -148,7 +159,12 @@ try {
       createShutdown({
         server,
         modules,
-        workers: [processJobs.stopWorkers, () => reporter.stop(), () => wakes.stop()],
+        workers: [
+          () => memory.stop(),
+          processJobs.stopWorkers,
+          () => reporter.stop(),
+          () => wakes.stop(),
+        ],
         closers: [processJobs.closeConnection, closeRedis],
         logger,
         exit,

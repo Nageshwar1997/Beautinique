@@ -11,7 +11,7 @@ async function filesOf(storage: ObjectStorage, uploadKeys: readonly string[]): P
     let cursor: string | null = null;
     do {
       const page = await storage.list({ bucket: 'private', prefix, cursor, limit: PAGE });
-      files.push(...page.items.map(({ key }) => key));
+      files.push(...page.items);
       cursor = page.next;
     } while (cursor !== null);
   }

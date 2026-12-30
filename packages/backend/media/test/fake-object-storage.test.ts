@@ -214,9 +214,9 @@ describe('the fake object storage: the list and a storage that is down', () => {
       contentType: 'image/jpeg',
     });
     const first = await storage.list({ bucket: 'private', prefix: 'kyc/', limit: 2 });
-    expect(first.items.map((object) => object.key)).toEqual(['kyc/a.jpg', 'kyc/b.jpg']);
+    expect(first).toEqual({ items: ['kyc/a.jpg', 'kyc/b.jpg'], next: 'kyc/b.jpg' });
     const second = await storage.list({ bucket: 'private', prefix: 'kyc/', cursor: first.next });
-    expect(second).toMatchObject({ items: [{ key: 'kyc/c.jpg' }], next: null });
+    expect(second).toEqual({ items: ['kyc/c.jpg'], next: null });
   });
 
   it('a write with a type outside the list is refused', async () => {
