@@ -219,6 +219,8 @@ export function staffBench(name: string) {
             ).map((one) => ({ ...one, on: switchedOn.has(one.code) })),
           );
         },
+        // Catalog's alone.
+        states: () => Promise.reject(new Error('identity does not ask for the states')),
       }),
     ),
   };

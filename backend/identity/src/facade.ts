@@ -7,6 +7,7 @@ import {
   email,
   enum as enumOf,
   int,
+  iso,
   null as nullOf,
   strictObject,
   string,
@@ -32,7 +33,9 @@ const placeCode = (key: string) =>
  * user's own act (`X-Activity: background`, SR-094) does not count as one. `liveSessions` is
  * notify's question before a person's push (SR-074): which of these sessions have not ended.
  * `areaStaff` is notify's too: the accounts that answer for some places now, in the order asked
- * (D-549 rule 3).
+ * (D-549 rule 3). `sellerConsents` is catalog's, before a seller's application is started and sent
+ * (D-552 rules 6 and 7): which version of the seller agreement is the one of now, what they agreed
+ * to, and whether to the notice of now.
  */
 export const identityFacade = defineFacade('identity', {
   emailOf: {
@@ -94,5 +97,18 @@ export const identityFacade = defineFacade('identity', {
         stateAdmins: array(string()),
       }),
     ),
+  },
+  sellerConsents: {
+    input: strictObject(
+      { accountId: string('accountId is required.').regex(OBJECT_ID, 'accountId is an id.') },
+      'sellerConsents takes { accountId } and nothing else.',
+    ),
+    output: strictObject({
+      agreement: strictObject({
+        current: string(),
+        agreed: strictObject({ version: string(), at: iso.datetime() }).nullable(),
+      }),
+      noticeAgreed: boolean(),
+    }),
   },
 });

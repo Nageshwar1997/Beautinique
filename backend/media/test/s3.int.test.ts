@@ -164,7 +164,7 @@ describe.runIf(runs)('the S3 adapter on the local container', () => {
     expect(await storage.head('hold', key)).toBeNull();
   });
 
-  test('a listing by prefix, a page at a time, with each file type', async () => {
+  test('§3.4 rule 4: a listing by prefix gives the keys, one call a page and none a file', async () => {
     const keys = ['b.pdf', 'a.pdf', 'c.pdf'].map((name) => keyOf(`list/${name}`));
     for (const key of keys) {
       await storage.write({
@@ -174,23 +174,32 @@ describe.runIf(runs)('the S3 adapter on the local container', () => {
         contentType: 'application/pdf',
       });
     }
-    const first = await storage.list({ bucket: 'private', prefix: `${prefix}/list/`, limit: 2 });
-    expect(first.items.map((item) => item.key)).toEqual([
-      `${prefix}/list/a.pdf`,
-      `${prefix}/list/b.pdf`,
-    ]);
-    expect(first.items[0]?.contentType).toBe('application/pdf');
-    expect(first.next).toBe(`${prefix}/list/b.pdf`);
-    const second = await storage.list({
+    const sent: string[] = [];
+    const counted = createS3Storage({
+      client: {
+        ...client,
+        send: (request) => {
+          sent.push(request.method);
+          return client.send(request);
+        },
+      },
+      buckets,
+      clock,
+      holdRetentionMs: 1_000,
+    });
+    const first = await counted.list({ bucket: 'private', prefix: `${prefix}/list/`, limit: 2 });
+    expect(first).toEqual({
+      items: [`${prefix}/list/a.pdf`, `${prefix}/list/b.pdf`],
+      next: `${prefix}/list/b.pdf`,
+    });
+    const second = await counted.list({
       bucket: 'private',
       prefix: `${prefix}/list/`,
       limit: 2,
       cursor: first.next,
     });
-    expect(second).toMatchObject({
-      items: [{ key: `${prefix}/list/c.pdf`, bytes: 10 }],
-      next: null,
-    });
+    expect(second).toEqual({ items: [`${prefix}/list/c.pdf`], next: null });
+    expect(sent).toEqual(['GET', 'GET']);
   });
 
   test('a wrong key is an error; a server that does not answer is unavailable', async () => {

@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.54 (2026-12-29). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.55 (2026-12-30). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -217,7 +217,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 ### Settings: services ke number
 
-- **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
+- **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media), seller ki bina chhui application aur reject hui application ki files kitne din rahein (Catalog). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
 - **Kadam:**
   1. Har tab me settings apne group me (jaise "Sign-in lock", "Emailed codes"). Har setting: naam, kya karti hai, abhi ki value unit ke saath (size MB ya GB me), default se alag ho to "Default ...", aur aakhri badlav kab aur kisne ("Never changed" agar kabhi nahi badli). Laptop pe rows, phone pe har setting ek card. Upar "As of" ka samay aur Refresh.
   2. **Change:** setting ka "Change", dialog me "New value" (sirf ank: akshar, chinh ya bindu type ya paste karne pe field me aate hi nahi; seema field ke neeche, jaise "A whole number of minutes, from 1 to 1,440."; seema se bahar ka number pe galti usi field pe) aur "Reason" (10 se 500 akshar, ginti ke saath), phir "Change" aur code. Naya number turant lagta hai; toast me naya number.
@@ -261,3 +261,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.49 se v1.1.50 | 2026-12-27 | Staff: invite se account ban jaane pe kya dikhta hai, aur "Refresh" dono tabs ka. Naya hissa "Staff: apne banaye roles" (D-546). |
 | v1.1.51 se v1.1.52 | 2026-12-28 | Staff ke saajhe kadam [COMMON.md](../COMMON.md) me, yahan sirf Master ka farak; State Admin aur Super Admin ke bheje invites (D-547). Inbox: jis kam staff wali jagah ka koi zimmedar nahi uska alert; Staff list badalne ki khabar (D-549). |
 | v1.1.53 se v1.1.54 | 2026-12-29 | Support Desk app me bhi Master ka account (D-550). Kill switch "Sign-ups" aur Staff ka "Sellers" tab (D-551). |
+| v1.1.55 | 2026-12-30 | Settings me naya tab "Catalog" (D-552). |

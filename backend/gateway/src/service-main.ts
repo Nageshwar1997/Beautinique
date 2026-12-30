@@ -18,6 +18,7 @@ import { deniedToAudit, inboxRouter, splitDelivery } from './events.ts';
 import { openProcessJobs, splitJobPrefixOf } from './jobs.ts';
 import { closeKeyValue, createKeyValue } from './key-value.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
+import { createMemoryGuard, memoryNews } from './memory-guard.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
 import { facadesByService, splitResolver } from './resolver.ts';
 import type { FromChild, ToChild } from './split.ts';
@@ -47,6 +48,14 @@ async function run({
     name: `bq-${service}-jobs`,
     logger,
   });
+  const memory = createMemoryGuard({
+    hold: (held) => {
+      processJobs.jobs.holdHeavy(held);
+    },
+    clock,
+    logger,
+  });
+  memory.start();
   // Identity's own Valkey connection, for its session cache (D-492); it fails fast, and a failed
   // read or mark sends the check to the database. The other services have none.
   const keyValue = service === 'identity' ? createKeyValue(redisUrl) : undefined;
@@ -60,6 +69,7 @@ async function run({
     facades,
     jobs: processJobs.jobs,
     alert: processJobs.alert,
+    memoryTight: memory.tight,
     delivery: splitDelivery({ entries: SERVICES_JOINED, key, clock, logger }),
     onDenied: deniedToAudit(facades),
     // The actor that the gateway found and signed (D-492); none on a public route.
@@ -84,6 +94,7 @@ async function run({
   const server = await listen(app, port, '127.0.0.1');
   // The ops alerts go to notify's own process (signed HTTP), which is up once this tells it is ready.
   processJobs.raiseWith(notifyRaise(facades));
+  memory.tellWith(memoryNews(facades, service));
   reporter.connect((errors) =>
     facades(logsFacade).recordErrors(
       { errors },
@@ -94,7 +105,7 @@ async function run({
   const shutdown = createShutdown({
     server,
     modules: [module],
-    workers: [processJobs.stopWorkers, () => reporter.stop()],
+    workers: [() => memory.stop(), processJobs.stopWorkers, () => reporter.stop()],
     closers: [
       processJobs.closeConnection,
       ...(keyValue === undefined ? [] : [() => closeKeyValue(keyValue)]),

@@ -1,6 +1,6 @@
 // The media service's side of the contracts (docs/tasks/06-media/TASK.md, D-495): its errors, the
 // upload's day limits, and the purposes of a file. Each owner service gives its purposes with
-// `defineMediaPurpose` in its own contract file and joins them in `MEDIA_PURPOSES`; media takes an
+// `defineMediaPurpose` in its own contract file and joins them in `media-purposes.ts`; media takes an
 // upload only for a purpose of that list, and only for the service that owns it.
 import { int } from 'zod';
 
@@ -136,12 +136,6 @@ export function defineMediaPurpose(purpose: MediaPurpose): MediaPurpose {
   }
   return Object.freeze({ ...purpose, types: Object.freeze([...purpose.types]) });
 }
-
-/**
- * The purposes of the files, each joined by its owner module's PR (D-495). None yet: the first owner
- * module (catalog, logistics, commerce, support or finance) brings the first.
- */
-export const MEDIA_PURPOSES: readonly MediaPurpose[] = Object.freeze([]);
 
 /**
  * The named transformations of the public images (SR-096): an image is shown only through one of

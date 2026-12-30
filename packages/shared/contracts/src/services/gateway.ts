@@ -23,6 +23,7 @@ import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
 import { SETTING_UNITS } from '../setting.ts';
 import { AUDIT_REASON_MAX, AUDIT_REASON_MIN } from './audit.ts';
+import { catalogPermissions } from './catalog-access.ts';
 import { identityKillSwitches, identityPermissions } from './identity.ts';
 import { mediaKillSwitches, mediaPermissions } from './media.ts';
 import { notifyPermissions } from './notify.ts';
@@ -107,13 +108,19 @@ export const KILL_SWITCHES: readonly KillSwitch[] = Object.freeze([
  * The services whose settings Master changes, in the order of its page's tabs (D-522): each keeps
  * them in its own `settings`. A service joins with its first setting.
  */
-export const SETTINGS_SERVICES: readonly Service[] = Object.freeze(['identity', 'notify', 'media']);
+export const SETTINGS_SERVICES: readonly Service[] = Object.freeze([
+  'identity',
+  'notify',
+  'media',
+  'catalog',
+]);
 
 /** The permission that changes each one's settings, which the service checks itself (SR-071). */
 export const SETTINGS_CHANGE_PERMISSIONS = Object.freeze({
   identity: identityPermissions.settingsChange,
   notify: notifyPermissions.settingsChange,
   media: mediaPermissions.settingsChange,
+  catalog: catalogPermissions.settingsChange,
 });
 
 /**

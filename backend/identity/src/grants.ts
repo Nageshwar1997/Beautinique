@@ -9,6 +9,7 @@ import {
   AREA_ROLES,
   auditPermissions,
   baseRoleOf,
+  catalogPermissions,
   gatewayPermissions,
   GRANT_ENDING_DAYS,
   identityPermissions,
@@ -44,13 +45,16 @@ import {
 export const MASTER_ROLE = 'master';
 
 /**
- * Master's permissions (D-491): every permission there is now, none of them a "decide" one
- * (docs/ARCHITECTURE.md §11 rule 6.5). A permission joins here with its route.
+ * Master's permissions (D-491): every permission there is now but the "decide" ones
+ * (docs/ARCHITECTURE.md §11 rule 6.5): `catalog.seller.decide` is of no role until Seller Ops has
+ * its own (D-552 rule 2). A permission joins here with its route.
  */
 const EVERY_PERMISSION: readonly PermissionDefinition[] = [
   ...Object.values(identityPermissions),
   ...Object.values(logisticsPermissions),
   ...Object.values(auditPermissions),
+  catalogPermissions.applicationManage,
+  catalogPermissions.settingsChange,
   ...Object.values(gatewayPermissions),
   ...Object.values(logsPermissions),
   ...Object.values(mediaPermissions),
@@ -209,7 +213,7 @@ export const givingGrant = (
         Object.entries(area).some(([level, id]) => level === scope.type && id === scope.id)),
   );
 
-/** The role of a seller, before any approval of the store (D-551 rule 3): only their own account. */
+/** The role of a seller, before any approval of the store (D-551 rule 3): their own account and application. */
 export const SELLER_ROLE = 'seller';
 
 /**
@@ -243,7 +247,8 @@ export const CUSTOMER_ROLE = 'customer';
 /**
  * What an account may do because of its family alone, only with what is its own (D-541 rules 1 and
  * 2): a customer's own sessions, inbox, push and waitlist; a seller's own sessions and authenticator
- * (D-551 rule 3). A customer's orders join with checkout, a seller's application with its form.
+ * (D-551 rule 3), application, and what they agree to for it (D-552). A customer's orders join with
+ * checkout.
  */
 const OWN_PERMISSIONS: Readonly<
   Partial<Record<AccountFamily, { role: string; permissions: readonly string[] }>>
@@ -264,6 +269,8 @@ const OWN_PERMISSIONS: Readonly<
       identityPermissions.sessionRead,
       identityPermissions.sessionManage,
       identityPermissions.authenticatorUse,
+      identityPermissions.consentGive,
+      catalogPermissions.applicationManage,
     ].map((permission) => permission.name),
   },
 });

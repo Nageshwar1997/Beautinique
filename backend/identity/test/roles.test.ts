@@ -2,6 +2,7 @@ import type { Grant } from '@beautinique/backend-server-kit';
 import {
   APPS,
   AREA_ROLES,
+  catalogPermissions,
   STAFF_APPS,
   type App,
   type AreaRole,
@@ -71,6 +72,13 @@ describe('the roles of an area (D-426, D-545)', () => {
       ]),
     );
     expect(SYSTEM_ROLES.master).toBe(MASTER_PERMISSIONS);
+  });
+
+  it('D-552 rule 2: a seller is approved by no role yet, Master neither (docs/ARCHITECTURE.md §11 rule 6.5)', () => {
+    for (const [role, permissions] of Object.entries(SYSTEM_ROLES)) {
+      expect(permissions, role).not.toContain(catalogPermissions.sellerDecide.name);
+    }
+    expect(MASTER_PERMISSIONS).toContain(catalogPermissions.settingsChange.name);
   });
 
   it('gives no role of an area what is Master’s alone', () => {
@@ -185,7 +193,9 @@ describe('the roles of an area (D-426, D-545)', () => {
     const own = ownGrantsOf('seller');
     expect(APPS.filter((app) => opensApp(own, app))).toEqual(['seller']);
     expect(own.map((grant) => grant.permission).sort()).toEqual([
+      'catalog.application.manage',
       'identity.authenticator.use',
+      'identity.consent.give',
       'identity.session.manage',
       'identity.session.read',
     ]);

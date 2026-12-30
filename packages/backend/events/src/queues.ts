@@ -1,7 +1,7 @@
 import { serializeError } from '@beautinique/backend-logger';
 import { systemClock, type Clock } from '@beautinique/shared-clock';
 import type { Service } from '@beautinique/shared-contracts';
-import { DelayedError, Queue, Worker, type Job } from 'bullmq';
+import { DelayedError, Queue, WaitingError, Worker, type Job } from 'bullmq';
 import { Redis } from 'ioredis';
 import type { Db } from 'mongodb';
 
@@ -134,6 +134,12 @@ export interface JobQueues {
   /** Starts the workers: one for each service's light queue, and one for the heavy queue. */
   startWorkers(): void;
   /**
+   * Holds this process's heavy queue, or lets it go on: its running job ends, and no new one starts
+   * while it is held (docs/ARCHITECTURE.md §9 rule 4). The jobs wait in Valkey, and the light queues
+   * go on.
+   */
+  holdHeavy(held: boolean): void;
+  /**
    * Each queue's depth, by its name (a service's light queue, and `heavy`): its jobs that are not
    * done, in the states of `DEPTH_STATES` (docs/ARCHITECTURE.md §8 rule 6, D-494). It rejects when
    * Valkey does not answer.
@@ -162,7 +168,9 @@ export function createJobQueues({
 }: JobQueuesOptions): JobQueues {
   const kinds = new Map<string, Registered>();
   const queues = new Map<string, Queue>();
-  const workers: Worker[] = [];
+  // By the name of its queue.
+  const workers = new Map<string, Worker>();
+  let heavyHeld = false;
   const services = new Set<string>();
   const valkey = createValkeyGate(connection, QUEUE_ANSWER_MS);
   // The records whose job failed for good, by the job's name, while its alert may be open. Each name
@@ -239,6 +247,30 @@ export function createJobQueues({
       );
       await job.moveToDelayed(clock.now().getTime() + jobAwayDelay(job.attemptsStarted), token);
       throw new DelayedError();
+    }
+  }
+
+  // A worker that was waiting for a job as the hold came still takes one: it goes back to its queue,
+  // and that is not one of its tries.
+  async function runHeavyJob(job: Job<{ recordId: string }>, token?: string): Promise<void> {
+    if (heavyHeld) {
+      await job.moveToWait(token);
+      throw new WaitingError();
+    }
+    await runJob(job, token);
+  }
+
+  // BullMQ's pause is this worker's own: another process's heavy worker goes on. `true` does not wait
+  // for the running job. To pause a paused worker, or to let a running one go on, changes nothing.
+  async function applyHold(): Promise<void> {
+    const worker = workers.get(HEAVY_QUEUE);
+    try {
+      await (heavyHeld ? worker?.pause(true) : worker?.resume());
+    } catch (thrown) {
+      logger.error(
+        { err: thrown, held: heavyHeld },
+        'The heavy queue could not be held or let go.',
+      );
     }
   }
 
@@ -358,10 +390,10 @@ export function createJobQueues({
       };
     },
     startWorkers() {
-      if (workers.length > 0) return;
+      if (workers.size > 0) return;
       // Each worker waits on its own queue: their order is no matter.
       for (const name of [...services, HEAVY_QUEUE]) {
-        const worker = new Worker(name, runJob, {
+        const worker = new Worker(name, name === HEAVY_QUEUE ? runHeavyJob : runJob, {
           connection,
           prefix,
           concurrency: name === HEAVY_QUEUE ? HEAVY_CONCURRENCY : LIGHT_CONCURRENCY,
@@ -371,8 +403,13 @@ export function createJobQueues({
         worker.on('error', (thrown) => {
           logger.error({ err: thrown, queue: name }, 'A job worker had an error.');
         });
-        workers.push(worker);
+        workers.set(name, worker);
       }
+      void applyHold();
+    },
+    holdHeavy(held) {
+      heavyHeld = held;
+      void applyHold();
     },
     async depths() {
       const depths = await Promise.all(
@@ -384,8 +421,8 @@ export function createJobQueues({
       return Object.fromEntries(depths);
     },
     async close() {
-      await Promise.all(workers.map((worker) => worker.close()));
-      workers.length = 0;
+      await Promise.all([...workers.values()].map((worker) => worker.close()));
+      workers.clear();
       await Promise.all([...queues.values()].map((queue) => queue.close()));
       queues.clear();
       valkey.close();

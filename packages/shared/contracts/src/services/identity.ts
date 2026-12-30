@@ -4,8 +4,9 @@
 // one-time token, the step-up and the recovery codes, Master's reset of a lost authenticator, a
 // session's refresh and sign-out, the signed-in account's own session (D-498), all its live
 // sessions, "My devices" (D-533, D-535), the staff with their roles of an area and their invites
-// (§3.17, D-545), the sub-roles that Master makes (§3.18, D-546), and the sign-up of a seller with
-// the list of the sellers' accounts (§3.7, D-551).
+// (§3.17, D-545), the sub-roles that Master makes (§3.18, D-546), the sign-up of a seller with the
+// list of the sellers' accounts (§3.7, D-551), and the policies in their versions with what a person
+// agreed to (D-552 rules 6 and 7).
 import {
   array,
   boolean,
@@ -64,6 +65,19 @@ export type PasswordApp = (typeof PASSWORD_APPS)[number];
  */
 export const DATA_NOTICE_VERSIONS: Readonly<Record<(typeof SIGN_UP_APPS)[number], string>> =
   Object.freeze({ seller: 'v1.0.0' });
+
+/**
+ * The version of the notice that a seller agrees to before their business's details and documents
+ * are taken (D-255, D-552 rule 7): the notice's text in the app and this change together.
+ */
+export const SELLER_NOTICE_VERSION = 'v1.0.0';
+
+/**
+ * The texts that are kept in versions, as data (D-150, D-552 rule 6): the seller agreement is the
+ * first; the pages of the shop join with it.
+ */
+export const POLICIES = ['sellerAgreement'] as const;
+export type Policy = (typeof POLICIES)[number];
 
 /** How long a sign-up whose email is confirmed waits for its password and its authenticator. */
 export const SIGN_UP_FINISH_MINUTES = 30;
@@ -154,6 +168,8 @@ export const SETUP_TOKEN_HOURS = 72;
 export const SESSION_COOKIE_PATH = '/api/v1/identity/session';
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
+/** A version of a text, like the docs' own. */
+const POLICY_VERSION = /^v\d+\.\d+\.\d+$/;
 
 /** The identity service's own error codes. */
 export const identityErrors = defineErrors('identity', {
@@ -200,6 +216,8 @@ export const identityErrors = defineErrors('identity', {
   SUB_ROLE_NOT_FOUND: 422,
   /** The owner's kill switch of sign-ups is on (SR-009, D-551): no new account is made. */
   SIGN_UPS_PAUSED: 503,
+  /** The text was agreed to in a version that is not the one of now: it is read again (D-552). */
+  POLICY_CHANGED: 409,
 });
 
 /** Identity's kill switches (SR-009, D-521): sign-ups, in every app that has one. */
@@ -348,7 +366,17 @@ const sellerRead = definePermission({
   subRoleAllowed: false,
 });
 
+/** Agreeing to a policy or a notice, for oneself (D-552 rules 6 and 7). */
+const consentGive = definePermission({
+  name: 'identity.consent.give',
+  scope: 'self',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
 export const identityPermissions = Object.freeze({
+  consentGive,
   allowlistRead,
   allowlistChange,
   authenticatorUse,
@@ -796,6 +824,21 @@ const grantParams = {
 };
 
 const codesLeft = int().min(0).max(RECOVERY_CODE_COUNT);
+
+/** A policy as its page shows it, in the version of now (D-552 rule 6). */
+export const policySchema = strictObject({
+  policy: enumOf(POLICIES),
+  version: string().regex(POLICY_VERSION),
+  title: string(),
+  publishedAt: iso.datetime('publishedAt is an ISO date and time in UTC.'),
+  /** No licensed lawyer has read it: the page says DUMMY. */
+  dummy: boolean(),
+  sections: array(strictObject({ title: string(), paragraphs: array(string()) })),
+  /** What the second tick says, line by line; none for a policy with no undertaking. */
+  undertaking: array(string()),
+});
+const policyParams = { policy: enumOf(POLICIES, 'policy is a policy of the list.') };
+const versionField = string('version is required.').max(20, 'version is 20 characters or less.');
 
 export const identityRoutes = Object.freeze({
   allowlist: Object.freeze({
@@ -1397,6 +1440,56 @@ export const identityRoutes = Object.freeze({
       response: sellerAccountsSchema,
     }),
   }),
+  policies: Object.freeze({
+    get: defineRoute({
+      id: 'identity.policy.get',
+      method: 'GET',
+      path: '/api/v1/identity/policies/:policy',
+      summary: 'A policy in its version of now: the seller agreement, with its undertaking.',
+      apps: ['seller'],
+      permission: 'public',
+      rateLimit: 'read',
+      params: policyParams,
+      response: policySchema,
+    }),
+    agree: defineRoute({
+      id: 'identity.policy.agree',
+      method: 'POST',
+      path: '/api/v1/identity/policies/:policy/agree',
+      summary:
+        'Keeps that the asker agrees to the version they read, and gives its undertaking; once a version.',
+      apps: ['seller'],
+      permission: consentGive,
+      rateLimit: 'write',
+      params: policyParams,
+      body: {
+        version: versionField,
+        agreed: literal(true, 'agreed is true: the text is agreed to.'),
+        /** A tick of its own (D-240): the content, the goods and the photos are the seller's to answer for. */
+        undertaking: literal(true, 'undertaking is true: it is given.'),
+      },
+      response: noBody,
+      status: 204,
+      errors: { IDENTITY_POLICY_CHANGED: 409 },
+    }),
+    sellerNotice: defineRoute({
+      id: 'identity.seller_notice.agree',
+      method: 'POST',
+      path: '/api/v1/identity/seller-notice/agree',
+      summary:
+        'Keeps that a seller agrees to the notice about their business’s details, before any is taken.',
+      apps: ['seller'],
+      permission: consentGive,
+      rateLimit: 'write',
+      body: {
+        version: versionField,
+        agreed: literal(true, 'agreed is true: the notice is agreed to.'),
+      },
+      response: noBody,
+      status: 204,
+      errors: { IDENTITY_POLICY_CHANGED: 409 },
+    }),
+  }),
 });
 
 export const IDENTITY_ROUTES = Object.freeze([
@@ -1412,4 +1505,5 @@ export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.invites),
   ...Object.values(identityRoutes.subRoles),
   ...Object.values(identityRoutes.sellers),
+  ...Object.values(identityRoutes.policies),
 ]);

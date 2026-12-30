@@ -10,6 +10,7 @@ import type {
 import { randomUUID } from 'node:crypto';
 
 import { loadAuditConfig, openAuditService } from '@beautinique/service-audit';
+import { loadCatalogConfig, openCatalogService } from '@beautinique/service-catalog';
 import {
   loadIdentityConfig,
   openIdentityService,
@@ -55,6 +56,8 @@ export interface OpenDeps {
    * itself (bundle) or from the gateway's signed header (split).
    */
   actorOf: ServerKitOptions['actorOf'];
+  /** Whether the process is short of memory now: media takes no upload then (§9 rule 4). */
+  memoryTight?: () => boolean;
   /** The process's Valkey connection: identity's session cache (D-492). */
   keyValue?: CacheClient;
   /** The parts of the ops snapshot that the process measures: the gateway's traffic (D-493). */
@@ -175,7 +178,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     // The owner services call it; it calls notify for its weekly match's alerts (D-497). Its
     // private images' encode is a heavy job (D-495 rule 2). Its kill switches' audit events go to
     // audit's inbox (D-521).
-    open: ({ env, logger, clock, jobs, alert, facades, delivery }) =>
+    open: ({ env, logger, clock, jobs, alert, facades, delivery, memoryTight }) =>
       openMediaService(loadMediaConfig(env), {
         logger: logger('media'),
         clock,
@@ -183,6 +186,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         alert,
         facades,
         delivery,
+        ...(memoryTight === undefined ? {} : { memoryTight }),
       }),
   },
   {
@@ -200,6 +204,24 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         jobs,
         alert,
         delivery,
+      }),
+  },
+  {
+    service: 'catalog',
+    ops: true,
+    splitPort: 8007,
+    // After identity, logistics and media, which it calls: a seller's consents, the states with a
+    // warehouse and the documents of an application (D-552). Its audited actions go to audit's
+    // inbox as events.
+    open: ({ env, logger, clock, facades, delivery, alert, onDenied, actorOf }) =>
+      openCatalogService(loadCatalogConfig(env), {
+        logger: logger('catalog'),
+        clock,
+        actorOf,
+        onDenied,
+        facades,
+        delivery,
+        alert,
       }),
   },
 ]);

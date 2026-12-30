@@ -75,7 +75,9 @@ import {
   type Grants,
 } from './grants.ts';
 import { createInvites, type Invites } from './invites.ts';
+import { createConsents } from './consents.ts';
 import { fakeLeakCheck, hibpLeakCheck, type LeakCheck } from './leak-check.ts';
+import { createPolicies, seedPolicies } from './policies.ts';
 import { createLockout, type Lockout, type LockedEvent } from './lockout.ts';
 import type { IdentityLogger } from './logger.ts';
 import { createMyDevices } from './my-devices.ts';
@@ -187,7 +189,7 @@ export interface IdentityService extends ServiceModule {
  * lock and the codes with their limits, a password reset and sign-in with the authenticator, a
  * seller's sign-up with its consents and its kill switch (D-551), the setup tokens, the step-up and the recovery codes, Master's role and grants, and the sessions
  * with their tokens and the gateway's check. At start the release step makes its schema with the
- * release user and writes the system roles; then the dispatcher and the daily job's ticker start.
+ * release user and writes the system roles and the policies; then the dispatcher and the daily job's ticker start.
  */
 export function createIdentityService(options: IdentityServiceOptions): IdentityService {
   const { client, releaseClient, dbName, clock, logger } = options;
@@ -581,6 +583,9 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     );
   };
 
+  const policies = createPolicies(db);
+  const consents = createConsents({ client, db, clock, policies });
+
   const kit = createServerKit({
     clock,
     logger,
@@ -606,6 +611,8 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
             ? identityKillSwitches.signUps.message
             : null,
         sellers: createSellers(accounts),
+        policies,
+        consents,
         sessions,
         devices,
         setup,
@@ -633,6 +640,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         authenticate: (input) => sessions.authenticate(input),
         liveSessions: ({ sessionIds }) => sessions.liveOf(sessionIds),
         areaStaff: ({ places: asked }) => areaStaff(asked),
+        sellerConsents: ({ accountId }) => consents.ofSeller(accountId),
       }),
       // Its part of the owner's ops page, which only the gateway asks for (D-508).
       bindFacade(
@@ -700,6 +708,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         await releaseClient.close();
       }
       await seedRoles(db);
+      await seedPolicies(db, clock);
       await settings.start();
       dispatcher.start();
       started = true;

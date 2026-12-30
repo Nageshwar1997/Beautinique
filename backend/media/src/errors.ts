@@ -1,4 +1,4 @@
-import { AppError } from '@beautinique/backend-server-kit';
+import { AppError, serviceUnavailable } from '@beautinique/backend-server-kit';
 import { mediaErrors } from '@beautinique/shared-contracts';
 
 // Media's own answers (D-495). The messages are for the person who uploads, through the owner
@@ -9,6 +9,12 @@ export const TOO_LARGE_MESSAGE = 'This file is too large.';
 export const DAY_LIMIT_MESSAGE = "Today's uploads are used up. Try again tomorrow.";
 export const NOT_READY_MESSAGE = 'The file is not ready yet.';
 export const UPLOAD_EXPIRED_MESSAGE = 'The upload ran out of time. Upload the file again.';
+
+/** What the 503 of an upload that memory cannot take now tells the caller to wait. */
+export const MEMORY_RETRY_SECONDS = 30;
+
+/** The process has no memory free for a file now (docs/ARCHITECTURE.md §9 rule 4): later, it has. */
+export const memoryTight = (): AppError => serviceUnavailable(MEMORY_RETRY_SECONDS);
 
 export const typeNotAllowed = (): AppError =>
   new AppError({

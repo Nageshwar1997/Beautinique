@@ -1,0 +1,37 @@
+{
+  "name": "@beautinique/service-catalog",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The catalog service: the applications of sellers with their documents, the sellers and their brands, and later the listings and search (docs/tasks/11-catalog/TASK.md).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-events": "^1.0.0",
+    "@beautinique/backend-mongo": "^1.0.0",
+    "@beautinique/backend-server-kit": "^1.0.0",
+    "@beautinique/service-identity": "^1.0.0",
+    "@beautinique/service-logistics": "^1.0.0",
+    "@beautinique/service-media": "^1.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
+    "@beautinique/shared-contracts": "^1.0.0",
+    "@beautinique/shared-validators": "^1.0.0",
+    "mongodb": "^7.9.1",
+    "zod": "^4.6.7"
+  }
+}

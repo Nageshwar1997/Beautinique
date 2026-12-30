@@ -26,6 +26,8 @@ export interface OpenMediaDeps {
   facades: FacadeResolver;
   /** How its dispatcher reaches audit's inbox (D-521). */
   delivery: DeliveryTransport;
+  /** Whether the process is short of memory now (docs/ARCHITECTURE.md §9 rule 4). */
+  memoryTight?: () => boolean;
   /** The `local` provider's port on 127.0.0.1; `LOCAL_PROVIDER_PORT` when left out (0: any free). */
   localPort?: number;
 }
@@ -64,6 +66,7 @@ export function openMediaService(config: MediaKeys, deps: OpenMediaDeps): MediaS
     alert: deps.alert,
     facades: deps.facades,
     delivery: deps.delivery,
+    ...(deps.memoryTight === undefined ? {} : { memoryTight: deps.memoryTight }),
   };
 
   if (config.MEDIA_PROVIDER === 'live') {

@@ -37,7 +37,10 @@ import {
   PASSWORD_LENGTH,
   PERSON_NAME,
   placeStaffSchema,
+  POLICIES,
+  policySchema,
   RECOVERY_CODE_COUNT,
+  SELLER_NOTICE_VERSION,
   sellerAccountSchema,
   sellerAccountsSchema,
   SESSION_COOKIE_PATH,
@@ -80,8 +83,8 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(39);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(39);
+    expect(IDENTITY_ROUTES).toHaveLength(42);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(42);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
@@ -122,6 +125,9 @@ describe("identity's routes (D-488)", () => {
       'identity.sub_roles.change',
       'identity.sub_roles.remove',
       'identity.sellers.list',
+      'identity.policy.get',
+      'identity.policy.agree',
+      'identity.seller_notice.agree',
     ]);
     expect(Object.keys(buildOpenApi(IDENTITY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
@@ -208,6 +214,9 @@ describe("identity's routes (D-488)", () => {
       'PUT /api/v1/identity/sub-roles/:subRoleId write 200',
       'DELETE /api/v1/identity/sub-roles/:subRoleId write 204',
       'GET /api/v1/identity/sellers read 200',
+      'GET /api/v1/identity/policies/:policy read 200',
+      'POST /api/v1/identity/policies/:policy/agree write 204',
+      'POST /api/v1/identity/seller-notice/agree write 204',
     ]);
     for (const route of IDENTITY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
   });
@@ -215,6 +224,13 @@ describe("identity's routes (D-488)", () => {
   it('the allowlist is the owner’s, in Master, with the authenticator and a fresh step-up', () => {
     const owner = { scope: 'global', authenticator: true, stepUp: true, subRoleAllowed: false };
     expect(identityPermissions).toEqual({
+      consentGive: {
+        name: 'identity.consent.give',
+        scope: 'self',
+        authenticator: true,
+        stepUp: false,
+        subRoleAllowed: false,
+      },
       allowlistRead: { name: 'identity.allowlist.read', ...owner },
       allowlistChange: { name: 'identity.allowlist.change', ...owner },
       authenticatorUse: {
@@ -295,6 +311,7 @@ describe("identity's routes (D-488)", () => {
       IDENTITY_SUB_ROLE_IN_USE: 409,
       IDENTITY_SUB_ROLE_NOT_FOUND: 422,
       IDENTITY_SIGN_UPS_PAUSED: 503,
+      IDENTITY_POLICY_CHANGED: 409,
     });
   });
 
@@ -1459,5 +1476,64 @@ describe('the sub-roles that Master makes (D-546)', () => {
     expect(shown('identity.subRole.changed')).toEqual(['name', 'permissions']);
     expect(shown('identity.subRole.deleted')).toEqual(['name', 'base', 'permissions']);
     expect(AUDIT_VALUE_MAX_LENGTH).toBe(200);
+  });
+});
+
+describe('the policies and what is agreed to (D-552 rules 6 and 7)', () => {
+  const policy = {
+    policy: 'sellerAgreement',
+    version: 'v1.0.0',
+    title: 'Seller agreement',
+    publishedAt: '2026-12-30T06:00:00.000Z',
+    dummy: true,
+    sections: [{ title: 'Who agrees', paragraphs: ['One.', 'Two.'] }],
+    undertaking: ['The goods are genuine.'],
+  };
+
+  it('a policy is read by anyone in the Seller app, in its version of now', () => {
+    expect(POLICIES).toEqual(['sellerAgreement']);
+    expect(messages(policySchema, policy)).toBeUndefined();
+    const version = (text: string) => policySchema.safeParse({ ...policy, version: text }).success;
+    expect(['v1.0.0', 'v10.11.12'].map(version)).toEqual([true, true]);
+    expect(['1', 'v1.0', 'xv1.0.0', 'v1.0.0x'].map(version)).toEqual([false, false, false, false]);
+    expect(messages(policySchema, { ...policy, publishedAt: 'today' })).toEqual([
+      'publishedAt is an ISO date and time in UTC.',
+    ]);
+    expect(policySchema.safeParse({ ...policy, by: ID }).success).toBe(false);
+    const { get } = identityRoutes.policies;
+    expect([get.permission, get.apps]).toEqual(['public', ['seller']]);
+    expect(messages(get.params, { policy: 'terms' })).toEqual(['policy is a policy of the list.']);
+  });
+
+  it('it is agreed to by its version, with a tick of its own for the undertaking (D-240)', () => {
+    const { agree } = identityRoutes.policies;
+    expect([agree.permission, agree.apps]).toEqual([identityPermissions.consentGive, ['seller']]);
+    expect(agree.errors).toEqual({ IDENTITY_POLICY_CHANGED: 409 });
+    const body = { version: 'v1.0.0', agreed: true, undertaking: true };
+    expect(messages(agree.body, body)).toBeUndefined();
+    expect(messages(agree.body, { ...body, agreed: false, undertaking: false })).toEqual([
+      'agreed is true: the text is agreed to.',
+      'undertaking is true: it is given.',
+    ]);
+    expect(messages(agree.body, { agreed: true, undertaking: true })).toEqual([
+      'version is required.',
+    ]);
+    expect(messages(agree.body, { ...body, version: 'v'.repeat(21) })).toEqual([
+      'version is 20 characters or less.',
+    ]);
+  });
+
+  it('the notice about a business’s details is agreed to by its version (D-552 rule 7)', () => {
+    expect(SELLER_NOTICE_VERSION).toMatch(/^v\d+\.\d+\.\d+$/);
+    const { sellerNotice } = identityRoutes.policies;
+    expect([sellerNotice.permission, sellerNotice.apps]).toEqual([
+      identityPermissions.consentGive,
+      ['seller'],
+    ]);
+    expect(sellerNotice.errors).toEqual({ IDENTITY_POLICY_CHANGED: 409 });
+    expect(messages(sellerNotice.body, { version: 'v1.0.0', agreed: true })).toBeUndefined();
+    expect(messages(sellerNotice.body, { version: 'v1.0.0', agreed: false })).toEqual([
+      'agreed is true: the notice is agreed to.',
+    ]);
   });
 });

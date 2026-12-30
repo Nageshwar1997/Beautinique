@@ -68,6 +68,7 @@ describe.skipIf(!runs)(
         start?: Date;
         publicKeptType?: 'webp';
         client?: MongoClient;
+        memoryTight?: () => boolean;
       } = {},
     ) => {
       const clock = createFakeClock(options.start ?? new Date('2026-12-10T06:00:00.000Z'));
@@ -106,6 +107,7 @@ describe.skipIf(!runs)(
         transformations: ['fit-640', 'fit-1600'],
         ...(options.dayLimits === undefined ? {} : { dayLimits: options.dayLimits }),
         ...(options.publicKeptType === undefined ? {} : { publicKeptType: options.publicKeptType }),
+        ...(options.memoryTight === undefined ? {} : { memoryTight: options.memoryTight }),
       });
       const binding = service.facades[0];
       const media = createFacadeClient(
@@ -135,6 +137,36 @@ describe.skipIf(!runs)(
       const listed = (await db.collection(UPLOAD_DAYS).listIndexes().toArray()) as Document[];
       const indexes = listed.map((index) => String(index['name']));
       expect(indexes).toEqual(expect.arrayContaining(['accountId', 'expireAt_ttl']));
+    });
+
+    test('§4 rule 5: while memory is tight no upload is checked or joined, and both work after', async () => {
+      let tight = true;
+      const { storage, service, media } = open({ memoryTight: () => tight });
+      const accountId = new ObjectId().toHexString();
+      await service.start();
+      try {
+        const body = files.pdf(400);
+        const signed = await media.signUpload(
+          { purpose: sellerDocument.name, accountId, type: 'pdf', bytes: body.length },
+          call,
+        );
+        if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+        await storage.put(signed.upload.url, { headers: signed.upload.headers, body });
+        const file = { assetId: signed.assetId, purpose: sellerDocument.name };
+        const refused = { status: 503, retryAfterSeconds: 30 };
+        await expect(media.confirmUpload(file, call)).rejects.toMatchObject(refused);
+        // What a file is may still be asked.
+        expect((await media.status(file, call)).state).toBe('uploaded');
+        tight = false;
+        expect((await media.confirmUpload(file, call)).state).toBe('ready');
+        const join = { ...file, accountId, recordId: 'application-tight' };
+        tight = true;
+        await expect(media.attach(join, call)).rejects.toMatchObject(refused);
+        tight = false;
+        expect((await media.attach(join, call)).state).toBe('attached');
+      } finally {
+        await service.stop();
+      }
     });
 
     test('§3.1, §3.2: a public image goes to the provider, is checked, joined and shown', async () => {
@@ -441,7 +473,7 @@ describe.skipIf(!runs)(
       // The job read the checked bytes from a copy of their own, which then went: one file is left,
       // with one suffix (D-499).
       const files = await storage.list({ bucket: 'private', prefix: uploadKey, limit: 10 });
-      expect(files.items.map((file) => file.key)).toEqual([key]);
+      expect(files.items).toEqual([key]);
       expect(key.slice(uploadKey.length + 1)).not.toContain('.');
       const kept = await storage.read('private', key);
       const meta = await sharp(kept).metadata();

@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.1.56 (2026-12-29). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live, roop §3.15 me. ST-6 (invites) aur ST-5 ka pehla hissa (area ke teen roles, D-545) ho gaye: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live, roop §3.17 me; ST-5 ka bacha hissa (sub-roles, D-546) bhi ho gaya: PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live, roop §3.18 me. ST-7 ka pehla hissa (seller ka sign-up, sign-in aur Master ka reset, D-551) ka code ban gaya, branch `feat/seller-account`, roop §3.20 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 22 / 34 points.
+> **Status:** v1.1.58 (2026-12-30). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live, roop §3.15 me. ST-6 (invites) aur ST-5 ka pehla hissa (area ke teen roles, D-545) ho gaye: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live, roop §3.17 me; ST-5 ka bacha hissa (sub-roles, D-546) bhi ho gaya: PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live, roop §3.18 me. ST-7 ka pehla hissa (seller ka sign-up, sign-in aur Master ka reset, D-551) PR #260 se merge (`49425541`), roop §3.20 me; live charan 4 ki pehli release pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 22 / 34 points.
 
 ## 1. Lakshya
 
@@ -210,6 +210,15 @@ Staff aur partners sirf invite se: ek baar, misaal 72 ghante, usi email se; toke
 8. **Session:** seller ka 7 din bina kaam ke aur 30 din kul (D-181), `sessions.ts` me pehle se.
 9. **Tests:** contracts; identity me unit (`roles.test.ts`, `rules.test.ts`) aur asli MongoDB pe `sign-up.int.test.ts` (AC-IDENTITY-11, AC-IDENTITY-13); notify ke `templates.test.ts` (partner apps me "the owner" ki jagah "Beautinique"); gateway ke `kill-switches.test.ts`; E2E `fl-15-seller.setup.ts` (poora sign-up) aur `fl-15-sign-up.spec.ts`.
 
+### 3.21 Policies ke versions aur seller ki ijazat (D-552 niyam 6 aur 7), `11` ST-1 ke PR me
+
+1. **Policies data me (`src/policies.ts`):** collection `policy_versions`, ek version ek record (`<policy>@<version>`). Text code me (`src/policies/`), boot ka release step sirf wo version likhta hai jo database me nahi. Jo version live pe ja chuka, uska text kabhi nahi badalta: naya version nayi file aur list ke ant me. Test uske hash se pehra deta hai.
+2. **Pehli policy:** `sellerAgreement` v1.0.0, [COMPLIANCE.md](../../COMPLIANCE.md) §14.3 ke 26 hisson se, `dummy: true` (kisi licensed lawyer ne nahi dekha), aur uske saath undertaking ki lines. Dukaan ki baaki policies apne charan me isi list me.
+3. **Routes (Seller app):** `GET /api/v1/identity/policies/:policy` (public, abhi ka version), `POST .../agree` (version, `agreed` aur `undertaking` dono `true`), `POST /api/v1/identity/seller-notice/agree`. Dono POST permission `identity.consent.give` (`self`, har seller account ko). Version abhi ka na ho to 409 `IDENTITY_POLICY_CHANGED`.
+4. **`consents`:** naye kism `sellerNotice`, `sellerAgreement`, `sellerUndertaking`, raasta `onboarding`. Agreement aur undertaking ek hi transaction me; wahi version dobara maanna kuch nahi likhta.
+5. **Facade `sellerConsents`:** catalog ke liye, account ki id se: agreement ka abhi ka version, sabse naya maana version aur uska samay, aur abhi ka notice maana ya nahi.
+6. **Haq:** Master ke paas `catalog.seller.decide` nahi (D-552 niyam 2); catalog ki settings badalne ka hai.
+
 ## 4. Niyam
 
 1. Codes, recovery codes aur invite tokens sirf hash ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.3 niyam 7).
@@ -234,7 +243,8 @@ Staff aur partners sirf invite se: ek baar, misaal 72 ghante, usi email se; toke
 | `setup_tokens`    | Ek baar ka setup token ka hash, account, kaam, pending secret (encrypted) (D-491)                                    | `tech`           | 72 ghante ke baad TTL               |
 | `roles`, `grants` | Permissions ke set; account + role + scope + samay                                                                   | `ref`, `account` | Grant khatam ke baad audit ke samay |
 | `sub_role_grants`, `sub_role_invites` | Sub-roles ke grants aur khule invites, `grants` aur `invites` jaise (§3.18) | `account`, `tech` | `grants` aur `invites` jaisa |
-| `consents`        | Consent aur 18+ ka record, sirf jodna: account ka id, kaunsa, version, app, raasta, samay (§3.20)                    | `account`        | Rok ke niyam se (ST-10 ka kaam)     |
+| `consents`        | Consent aur 18+ ka record, sirf jodna: account ka id, kaunsa, version, app, raasta, samay (§3.20, §3.21)             | `account`        | Rok ke niyam se (ST-10 ka kaam)     |
+| `policy_versions` | Har policy ka har version, poore text ke saath (§3.21)                                                               | `ref`            | Hamesha                             |
 
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain. Token ki signing keys ka koi collection nahi: wo sirf identity ke process ki memory me (D-489).
 
@@ -299,3 +309,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | v1.1.46 se v1.1.47 | 2026-12-27 | ST-6 ho gaya, aur ST-5 ka pehla hissa (area ke teen roles): PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live; 18 / 34. ST-5 me sub-roles baaki. §3.18: sub-roles ka roop aur code (D-546), branch `feat/sub-roles` pe; §3.17 niyam 7 aur 10, §5 me do collections, §7 me critical file. |
 | v1.1.48 se v1.1.52 | 2026-12-28 | ST-5 ho gaya: sub-roles (D-546) PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live aur jaanche; 22 / 34. §3.19: State Admin aur Super Admin ki appointments, bhejne wale ka haq dobara, nigrani aur escalations ke routes (D-547); §3.17 niyam 7: `app` ab zaroori (D-544 niyam 11). Branch `feat/super-admin-appointments` pe. D-547 ka hissa PR #254 (`06b4e99f`) se merge, release PR #255 (`70153e80`) live aur jaancha. §3.19 niyam 9: facade `areaStaff`, jagah ke zimmedar log (D-549). |
 | v1.1.53 se v1.1.56 | 2026-12-29 | §3.17 niyam 5: Master ka account Support Desk bhi kholta hai (D-550). §3.7: seller parivaar ka roop (D-551). §3.20: seller ke sign-up, sign-in aur reset ka code; §5 me `sign_ups` aur `consents`. §10 ST-7: seller ka account band karne ka command (D-551 niyam 8). |
+| v1.1.57 se v1.1.58 | 2026-12-30 | ST-7 ka pehla hissa PR #260 se merge (`49425541`). §3.21: policies ke versions, seller ka agreement aur notice, facade `sellerConsents` (D-552); §5 me `policy_versions`. |
