@@ -38,6 +38,9 @@ export function testValueOf(deployable: string, key: string): string {
   return value;
 }
 
+/** The bucket of the private files on this computer (Garage): where the pages upload. */
+export const STORAGE_URL = `${testValueOf('backend/media', 'MEDIA_STORAGE_ENDPOINT')}/${testValueOf('backend/media', 'MEDIA_STORAGE_BUCKET')}/`;
+
 /** The app's value of the TEST `GATEWAY_APP_SECRETS`: what Vercel's `BQ_EDGE_SECRET` is live. */
 export function edgeSecretOf(app: string): string {
   const pairs = testValueOf('backend/gateway', 'GATEWAY_APP_SECRETS').split(',');

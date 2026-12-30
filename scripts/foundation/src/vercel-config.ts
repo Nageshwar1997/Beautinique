@@ -24,7 +24,15 @@ export interface AppHosting {
   /** The project's one address on Vercel, which never changes (D-481). */
   host: string;
   family: AppFamily;
+  /** What its pages call besides their own host and `/wake` (SR-005); left out, nothing. */
+  connect?: readonly string[];
 }
+
+/**
+ * The bucket of the private files (OT-26, D-420): an app whose pages upload sends them straight
+ * there. The bucket's own path and never the whole host, which is every customer's of B2 (SR-005).
+ */
+export const LIVE_STORAGE_URL = 'https://s3.eu-central-003.backblazeb2.com/bq-media-private/';
 
 /** Every app: its Vercel address (docs/OPERATIONS.md §3 rule 3) and family. */
 export const APP_HOSTING: Readonly<Record<string, AppHosting>> = Object.freeze({
@@ -36,7 +44,12 @@ export const APP_HOSTING: Readonly<Record<string, AppHosting>> = Object.freeze({
   'growth-studio': { host: 'beautinique-growth-studio.vercel.app', family: 'staff' },
   'logistics-ops': { host: 'beautinique-logistics.vercel.app', family: 'staff' },
   master: { host: 'beautinique-master.vercel.app', family: 'staff' },
-  seller: { host: 'beautinique-seller.vercel.app', family: 'partner' },
+  seller: {
+    host: 'beautinique-seller.vercel.app',
+    family: 'partner',
+    // The documents of an application (D-552).
+    connect: [LIVE_STORAGE_URL],
+  },
   'super-admin': { host: 'beautinique-super-admin.vercel.app', family: 'staff' },
   'support-desk': { host: 'beautinique-support-desk.vercel.app', family: 'staff' },
 });
@@ -91,16 +104,19 @@ export const cspHashOf = (text: string): string =>
 
 /**
  * The app's CSP (SR-005, SR-089): its own files, the theme script and react-aria's two styles by
- * their hash, and `/wake`.
+ * their hash, `/wake`, and what else the app's pages call (`connect`).
  */
-export function contentSecurityPolicy(wakeUrl: string = WAKE_URL): string {
+export function contentSecurityPolicy(
+  wakeUrl: string = WAKE_URL,
+  connect: readonly string[] = [],
+): string {
   return [
     "default-src 'self'",
     `script-src 'self' '${THEME_BOOT_SCRIPT_HASH}'`,
     `style-src 'self' ${REACT_ARIA_STYLES.map((text) => `'${cspHashOf(text)}'`).join(' ')}`,
     "img-src 'self'",
     "font-src 'self'",
-    `connect-src 'self' ${wakeUrl}`,
+    `connect-src ${["'self'", wakeUrl, ...connect].join(' ')}`,
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
@@ -115,9 +131,13 @@ export function contentSecurityPolicy(wakeUrl: string = WAKE_URL): string {
 const SEARCHABLE: ReadonlySet<AppFamily> = new Set();
 
 /** The headers of every answer of the app. */
-export function securityHeaders(family: AppFamily, wakeUrl: string = WAKE_URL) {
+export function securityHeaders(
+  family: AppFamily,
+  wakeUrl: string = WAKE_URL,
+  connect: readonly string[] = [],
+) {
   return {
-    'Content-Security-Policy': contentSecurityPolicy(wakeUrl),
+    'Content-Security-Policy': contentSecurityPolicy(wakeUrl, connect),
     'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -186,7 +206,11 @@ export function vercelConfig(app: string, npmVersion: string): VercelConfig {
           },
         ],
       },
-      { src: '/(.*)', headers: securityHeaders(hosting.family), continue: true },
+      {
+        src: '/(.*)',
+        headers: securityHeaders(hosting.family, WAKE_URL, hosting.connect),
+        continue: true,
+      },
       // Vite's files carry their hash in the name: a new build has new names.
       {
         src: '/assets/(.*)',

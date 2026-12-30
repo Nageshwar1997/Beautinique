@@ -139,8 +139,12 @@ const headerHas = (name: string, part: string): Expect =>
 const noHeader = (name: string): Expect => header(name, (value) => value === null, 'none');
 
 /** Every security header of the template, exactly (SR-005), and no `X-Robots-Tag` it leaves out. */
-function templateHeaders(family: AppFamily, wakeUrl: string | undefined): Expect {
-  const wanted: Record<string, string> = securityHeaders(family, wakeUrl);
+function templateHeaders(app: string, family: AppFamily, wakeUrl: string | undefined): Expect {
+  const wanted: Record<string, string> = securityHeaders(
+    family,
+    wakeUrl,
+    APP_HOSTING[app]?.connect,
+  );
   const checks = Object.entries(wanted).map(([name, value]) => headerIs(name, value));
   if (!('X-Robots-Tag' in wanted)) checks.push(noHeader('X-Robots-Tag'));
   return (answer) => checks.flatMap((check) => check(answer));
@@ -280,7 +284,7 @@ export async function liveSmoke(options: SmokeOptions): Promise<SmokeReport> {
   for (const live of apps) {
     const { app, origin, family, version } = live;
     const page = (path: string) => `${origin}${path}`;
-    const security = templateHeaders(family, wakeUrl);
+    const security = templateHeaders(app, family, wakeUrl);
 
     // The app's headers on its page, a deep path, its files, and a missing file (SR-005).
     const home = await check(app, 'GET /: 200, HTML, the template headers', page('/'), {}, [
