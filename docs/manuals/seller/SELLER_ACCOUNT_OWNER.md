@@ -1,10 +1,10 @@
 # MANUAL: Seller Account Owner (Seller app)
 
-> **Status:** v1.0.1 (2026-12-30). Is role ke bane features ko kaise use karein. Abhi app me account, sign-in, Home aur bechne ki application bani hai (D-551, D-552).
+> **Status:** v1.0.2 (2026-12-30). Is role ke bane features ko kaise use karein. Abhi app me account, sign-in, Home, bechne ki application, uski appeal, dukaan, naye states aur Inbox bane hain (D-551, D-552, D-553).
 
 ## Role
 
-Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff ([PRODUCT.md](../../PRODUCT.md) §3.2). Abhi har seller account sirf apna hi kaam kar sakta hai: sign-in, devices, recovery codes aur bechne ki apni application. Dukaan ka role manzoori ke baad judega.
+Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff ([PRODUCT.md](../../PRODUCT.md) §3.2). Manzoori se pehle account sirf apna hi kaam kar sakta hai: sign-in, devices, recovery codes, Inbox aur bechne ki apni application. Manzoori ke saath hi dukaan ka role khud mil jaata hai, bina aakhri din ke.
 
 ## Shuru kaise karein
 
@@ -47,7 +47,7 @@ Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff 
   3. Dastavez: "Choose a file" ya file ko us jagah chhod dein. PDF (10 MB tak), JPEG, PNG ya WebP (5 MB tak). Pura hone tak page khula rakhein. "Try again" se wahi file phir se.
   4. Paanchon "Done" hone pe Home pe "Review and send", ek baar poora padhein, "Send my application".
   5. Bhejne ke baad kuch nahi badalta. Badalna ho to Home pe "Take it back": sab bhara hua wapas draft.
-- **Jawab:** isi page pe aata hai. Wapas aayi to sirf galat hissa "Fix this" ke saath, wajah aur note; theek karke "Review and send again". Manzoor pe "You are approved".
+- **Jawab:** isi page pe aata hai. Wapas aayi to sirf galat hissa "Fix this" ke saath, wajah aur note; theek karke "Review and send again". Manzoor pe "You are approved", aur neeche aapki dukaan. Jawab ki khabar Inbox me turant, aur email subah 9 se raat 9 ke beech.
 - **Dhyaan rahe:**
   - Bina chhue draft Home pe likhi tareekh ko dastavez ke saath delete ho jaati hai. Wapas aayi application ke dastavez bhi likhi tareekh ko.
   - "Load the new values" dikhe to ye hissa doosre tab ya phone pe badla hai: pehle naya dekhein, phir badlein.
@@ -55,6 +55,37 @@ Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff 
   - "Beautinique has no warehouse open yet." dikhe to GST abhi nahi bhara ja sakta; baaki hisse bhar sakte hain.
   - Dastavez ki link 5 minute chalti hai; phir se "Download" ya "Open" dabayein.
 - **Niyam:** D-552, D-193, SR-034.
+
+### Appeal: jawab galat lage to
+
+- **Kab kaam aata hai:** application wapas aayi, par aapke hisaab se sab sahi hai. Kuch badalne se pehle hi.
+- **Kadam:**
+  1. Home pe wapas aayi application ke neeche "Appeal".
+  2. "Why the answer is wrong": kya reh gaya, aur wo application ya dastavez me kahan hai (10 se 500 akshar, link nahi). "Send my appeal".
+  3. Home pe "Your appeal is with Seller Ops". Jawab wahin aata hai, aur use doosra insaan dekhta hai, wo nahi jisne application wapas bheji.
+- **Jawab:** manzoor ho to seedha "You are approved". Warna "The answer stays after your appeal", note ke saath: theek karke dobara bhejein.
+- **Dhyaan rahe:**
+  - Ek jawab pe ek hi appeal. "Take the appeal back" se phir badal sakte hain, par usi jawab pe dobara appeal nahi.
+  - Kuch bhi badal diya, ya dastavez delete ho chuke, to "Appeal" nahi dikhta: tab theek karke dobara bhejein.
+  - Appeal chalte form band rehta hai, aur dastavez nahi mit-te.
+- **Niyam:** D-553 niyam 6, D-084.
+
+### Dukaan aur naye states
+
+- **Kab kaam aata hai:** manzoori ke baad, Home pe. "Your store" me business, brand, manzoori ka din aur har state ka GSTIN. Pehle pal "It is being opened" dikhe to thoda rukein, page khud badalta hai.
+- **Naya state jodna:** Beautinique kisi naye state me warehouse khole to Inbox me khabar aati hai, aur Home pe "Sell from more states". Marzi aapki hai, koi aakhri tareekh nahi.
+  1. State dabayein. Us state ka GSTIN ("Make a dummy GSTIN" se) aur uska certificate, phir "Send to Seller Ops".
+  2. Badalna ho to "Take it back".
+  3. Jawab usi page pe aur Inbox me. Wapas aaye to wajah aur note; theek karke dobara bhejein, jitni baar chahein.
+- **Dhyaan rahe:** jo state na jodein, wahan se aapka maal nahi bikta; baaki states ka kaam waise hi chalta hai. Bina bheje chhoda hua state kuch din baad apne certificate ke saath saaf ho jaata hai; dobara bhar sakte hain. **Sirf nakli jaankari.**
+- **Niyam:** D-553 niyam 7 aur 10, D-036.
+
+### Inbox
+
+- **Kab kaam aata hai:** har jawab ki khabar ek jagah (`/inbox`, sidebar me "Inbox"; header ki ghanti pe ginti).
+- **Kya aata hai:** application manzoor ya wapas, appeal ke baad jawab wahi, naye state ka jawab, aur kisi naye state me bech sakte hain. Pehle chaar ka email bhi, subah 9 se raat 9 ke beech; naye state ka sirf yahan.
+- **Dhyaan rahe:** wajah aur note na email me hote hain, na Inbox me: Home pe. Email me koi link nahi hoti; app khud kholein.
+- **Niyam:** D-553 niyam 8 aur 9, D-419.
 
 ### Data notice
 
@@ -78,4 +109,4 @@ Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff 
 | Version | Date       | Badlav                                                                                       |
 | ------- | ---------- | -------------------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-12-29 | Nayi file, `17` ST-1 ke PR me: sign-up, Home, Data notice aur khoya authenticator (D-551). |
-| v1.0.1  | 2026-12-30 | `17` ST-2: bechne ki application (D-552). |
+| v1.0.1 se v1.0.2 | 2026-12-30 | `17` ST-2: bechne ki application (D-552). Appeal, dukaan, naye states aur Inbox (D-553). |

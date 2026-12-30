@@ -48,6 +48,14 @@ export function checkBusiness(
 
 export const NO_WAREHOUSE_IN_STATE = 'Beautinique has no open warehouse in this state.';
 
+/** What is wrong with the GSTIN of a state, if anything. */
+function gstinProblems(stateCode: number, gstin: string, gstinCheck: GstinCheck): string[] {
+  const parsed = (gstinCheck === 'dummy' ? dummyGstinSchema : gstinSchema).safeParse(gstin);
+  if (!parsed.success) return parsed.error.issues.map(({ message }) => message);
+  const code = gstStateCodeOf(stateCode);
+  return gstin.startsWith(code) ? [] : [`A GSTIN of this state starts with ${code}.`];
+}
+
 /** Each GSTIN is of its state, and that state has a warehouse for the seller's stock (D-036). */
 export function checkGst(
   value: SellerGst,
@@ -55,21 +63,26 @@ export function checkGst(
   gstinCheck: GstinCheck,
 ): void {
   const open = new Set(states.filter((state) => state.warehouse).map((state) => state.code));
-  const schema = gstinCheck === 'dummy' ? dummyGstinSchema : gstinSchema;
   refuse(
     value.registrations.flatMap(({ stateCode, gstin }, at): FieldIssue[] => {
       const path = `value.registrations.${String(at)}`;
-      if (!open.has(stateCode)) {
-        return [{ path: `${path}.stateCode`, message: NO_WAREHOUSE_IN_STATE }];
-      }
-      const parsed = schema.safeParse(gstin);
-      if (!parsed.success) {
-        return parsed.error.issues.map(({ message }) => ({ path: `${path}.gstin`, message }));
-      }
-      const code = gstStateCodeOf(stateCode);
-      return gstin.startsWith(code)
-        ? []
-        : [{ path: `${path}.gstin`, message: `A GSTIN of this state starts with ${code}.` }];
+      return open.has(stateCode)
+        ? gstinProblems(stateCode, gstin, gstinCheck).map((message) => ({
+            path: `${path}.gstin`,
+            message,
+          }))
+        : [{ path: `${path}.stateCode`, message: NO_WAREHOUSE_IN_STATE }];
     }),
   );
+}
+
+/** The GSTIN of one more state of a store (D-553 rule 10), sent with its certificate. */
+export function checkStateGstin(
+  { stateCode, gstin, certified }: { stateCode: number; gstin: string; certified: boolean },
+  gstinCheck: GstinCheck,
+): void {
+  refuse([
+    ...gstinProblems(stateCode, gstin, gstinCheck).map((message) => ({ path: 'gstin', message })),
+    ...(certified ? [] : [{ path: 'document', message: 'Add the GST certificate of this state.' }]),
+  ]);
 }

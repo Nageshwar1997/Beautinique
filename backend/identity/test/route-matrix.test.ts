@@ -11,7 +11,9 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import {
   APPS,
   AREA_ROLES,
+  catalogPermissions,
   CONTRACT_ROUTES,
+  NATIONAL_ROLES,
   type AnyRoute,
   type App,
   type AreaRole,
@@ -62,15 +64,29 @@ function subRoleUnder(base: AreaRole, chosen: readonly string[]): Grant[] {
   return grantsIn(id, permissionsOfSubRole(id, chosen), PLACES[base]);
 }
 
+/** The Account Owner's grants in their store (D-553 rule 7), as `Grants.ofSeller` gives them. */
+const IN_STORE: Grant[] = [catalogPermissions.storeRead, catalogPermissions.storeStateAdd].map(
+  ({ name }) => ({
+    role: 'accountOwner',
+    permission: name,
+    scope: { type: 'seller', id: 'e'.repeat(24) },
+  }),
+);
+
 /** Each kind of account. A sub-role is there twice: with all that Master may choose, and with nothing. */
 const KINDS: ReadonlyMap<string, Grant[]> = new Map([
   ['customer', ownGrantsOf('customer')],
   ['seller', ownGrantsOf('seller')],
+  ['accountOwner', [...ownGrantsOf('seller'), ...IN_STORE]],
   ['master', grantsIn('master', SYSTEM_ROLES.master, { type: 'global' })],
   ...AREA_ROLES.flatMap((role): [string, Grant[]][] => [
     [role, grantsIn(role, SYSTEM_ROLES[role], PLACES[role])],
     [`${role}/sub`, subRoleUnder(role, SUB_ROLE_CHOICES[role])],
     [`${role}/bare`, subRoleUnder(role, [])],
+  ]),
+  ...NATIONAL_ROLES.map((role): [string, Grant[]] => [
+    role,
+    grantsIn(role, SYSTEM_ROLES[role], { type: 'national' }),
   ]),
 ]);
 
@@ -103,6 +119,10 @@ const IN_SUPER_ADMIN = ['stateAdmin', 'superAdmin'].flatMap((role) =>
   ['', '/sub', '/bare'].map((sub) => `${role}${sub}@super-admin`),
 );
 const IN_ADMIN = [ADMIN, 'admin/sub@admin', 'admin/bare@admin'];
+const LEAD = 'sellerOpsLead@admin';
+const SELLER_OPS = [LEAD, 'sellerOpsExecutive@admin'];
+/** A seller before the approval and after it: what is the account's own is the same. */
+const SELLERS = ['seller@seller', 'accountOwner@seller'];
 const EVERY_STAFF = [
   'master@master',
   'master@super-admin',
@@ -110,6 +130,7 @@ const EVERY_STAFF = [
   'master@support-desk',
   ...IN_SUPER_ADMIN,
   ...IN_ADMIN,
+  ...SELLER_OPS,
 ];
 
 interface Row {
@@ -172,29 +193,22 @@ const MATRIX: readonly Row[] = [
   // What is the account's own.
   {
     scope: 'self',
-    who: ['customer@customer', 'seller@seller', ...EVERY_STAFF],
+    who: ['customer@customer', ...SELLERS, ...EVERY_STAFF],
     routes: [
       'identity.session.current',
       'identity.sessions.end',
       'identity.sessions.end_others',
       'identity.sessions.list',
-    ],
-  },
-  {
-    scope: 'self',
-    who: ['seller@seller', ...EVERY_STAFF],
-    routes: ['identity.authenticator.recovery_codes', 'identity.authenticator.step_up'],
-  },
-  {
-    // The routes are for every app, but a seller has no permission to read an inbox yet.
-    scope: 'self',
-    who: ['customer@customer', ...EVERY_STAFF],
-    routes: [
       'notify.inbox.list',
       'notify.inbox.mark_all_read',
       'notify.inbox.mark_read',
       'notify.inbox.unread_count',
     ],
+  },
+  {
+    scope: 'self',
+    who: [...SELLERS, ...EVERY_STAFF],
+    routes: ['identity.authenticator.recovery_codes', 'identity.authenticator.step_up'],
   },
   {
     scope: 'self',
@@ -210,8 +224,10 @@ const MATRIX: readonly Row[] = [
   },
   {
     scope: 'self',
-    who: ['seller@seller'],
+    who: SELLERS,
     routes: [
+      'catalog.appeal.send',
+      'catalog.appeal.take_back',
       'catalog.application.brand',
       'catalog.application.business',
       'catalog.application.contacts',
@@ -227,6 +243,19 @@ const MATRIX: readonly Row[] = [
       'catalog.document.upload',
       'identity.policy.agree',
       'identity.seller_notice.agree',
+    ],
+  },
+
+  // A seller's store, once it is approved (D-553 rule 7).
+  {
+    scope: 'seller',
+    who: ['accountOwner@seller'],
+    routes: [
+      'catalog.store.mine',
+      'catalog.store_state.document',
+      'catalog.store_state.send',
+      'catalog.store_state.take_back',
+      'catalog.store_state.upload',
     ],
   },
 
@@ -347,8 +376,31 @@ const MATRIX: readonly Row[] = [
     ],
   },
 
-  // The whole country: Seller Ops decides on a seller, and no role is of it yet (D-552 rule 2).
-  { scope: 'national', who: [], routes: ['catalog.seller.approve', 'catalog.seller.reject'] },
+  // The whole country: Seller Ops answers a seller, Master only reads, and an appeal is the Lead's
+  // (D-553 rules 3 and 4).
+  {
+    scope: 'national',
+    who: ['master@master', 'master@admin', ...SELLER_OPS],
+    routes: [
+      'catalog.seller.counts',
+      'catalog.seller.queue',
+      'catalog.seller.review',
+      'catalog.store_state.queue',
+    ],
+  },
+  {
+    scope: 'national',
+    who: SELLER_OPS,
+    routes: [
+      'catalog.seller.approve',
+      'catalog.seller.document',
+      'catalog.seller.reject',
+      'catalog.store_state.approve',
+      'catalog.store_state.open_document',
+      'catalog.store_state.reject',
+    ],
+  },
+  { scope: 'national', who: [LEAD], routes: ['catalog.appeal.approve', 'catalog.appeal.keep'] },
 
   // Master's alone.
   {
@@ -412,17 +464,8 @@ const NOBODY_YET: readonly App[] = [
   'growth-studio',
   'logistics-ops',
 ];
-/** The apps that a route names although nobody who opens them may call it, with why. */
-const IDLE: Readonly<Record<string, readonly App[]>> = {
-  // No role has the permission yet (D-552 rule 2).
-  'catalog.seller.approve': ['admin'],
-  'catalog.seller.reject': ['admin'],
-  // The seller's own role has no `notify.inbox.read`: a 403 in the Seller app.
-  'notify.inbox.list': ['seller'],
-  'notify.inbox.mark_all_read': ['seller'],
-  'notify.inbox.mark_read': ['seller'],
-  'notify.inbox.unread_count': ['seller'],
-};
+/** The apps that a route names although nobody who opens them may call it, with why: none now. */
+const IDLE: Readonly<Record<string, readonly App[]>> = {};
 
 const ROWS: ReadonlyMap<string, Row> = new Map(
   MATRIX.flatMap((row) => row.routes.map((id): [string, Row] => [id, row])),
@@ -479,7 +522,7 @@ describe('RT-35, SR-032: every route with every role', () => {
       for (const who of row.who) expect([...CALLERS.keys()], who).toContain(who);
     }
     expect(sorted([...CALLERS.keys()])).toEqual(
-      sorted(['customer@customer', 'seller@seller', ...EVERY_STAFF]),
+      sorted(['customer@customer', ...SELLERS, ...EVERY_STAFF]),
     );
   });
 

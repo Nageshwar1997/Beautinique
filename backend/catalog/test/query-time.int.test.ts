@@ -1,15 +1,31 @@
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import { createFakeClock } from '@beautinique/shared-clock';
-import { catalogRoutes } from '@beautinique/shared-contracts';
+import {
+  catalogRoutes,
+  SELLER_QUEUES,
+  type SellerStore,
+  type StoreStateReview,
+} from '@beautinique/shared-contracts';
 import type { CommandStartedEvent } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { MAHARASHTRA, openBench, sellerOf, staffOf, type Bench } from './utils/bench.ts';
+import {
+  ANDHRA,
+  gstOf,
+  leadOf,
+  MAHARASHTRA,
+  openBench,
+  ownerOf,
+  sellerOf,
+  staffOf,
+  type Bench,
+} from './utils/bench.ts';
 import { integrationRuns, readTimesOf, watchedClient } from './utils/mongo.ts';
 
 const runs = await integrationRuns('query-time.int.test.ts');
 const NOW = new Date('2026-12-30T06:00:00.000Z');
 const clock = createFakeClock(NOW);
+const ofState = (gstin: string) => ({ registrations: [{ stateCode: MAHARASHTRA, gstin }] });
 
 describe.skipIf(!runs)(
   'docs/ARCHITECTURE.md §10.2 rule 3: the time of the reads of a request',
@@ -93,6 +109,105 @@ describe.skipIf(!runs)(
           body: { version: second.version, problems },
         });
       }
+
+      // What Seller Ops reads, and the appeal of the second one, which the Lead answers.
+      const { id: documentId = '' } = second.documents[0] ?? {};
+      for (const queue of SELLER_QUEUES) {
+        await call('catalog.seller.queue', staff, { query: { queue } });
+      }
+      await call('catalog.seller.queue', staff, {
+        query: { queue: 'toCheck', cursor: `${String(NOW.getTime())}.${'0'.repeat(24)}` },
+      });
+      await call('catalog.seller.counts', staff);
+      await call('catalog.seller.review', staff, params(second.id));
+      await call('catalog.seller.document', staff, {
+        params: { applicationId: second.id, documentId },
+      });
+      const appeal = async () =>
+        call('catalog.appeal.send', two, {
+          body: { version: (await bench.read(two)).version, text: 'The proof is of 2027.' },
+        });
+      const lead = leadOf('e', NOW);
+      const answered = async () => ({
+        ...params(second.id),
+        body: { version: (await bench.read(two)).version },
+      });
+      await appeal();
+      await call('catalog.seller.review', lead, params(second.id));
+      const { body } = await answered();
+      await call('catalog.appeal.keep', lead, {
+        ...params(second.id),
+        body: { ...body, note: 'It ended in May.' },
+      });
+      // The first has their brand and their GSTIN by now.
+      await bench.save(two, 'brand', { name: 'Meghna', relation: 'owner' });
+      await bench.save(two, 'gst', ofState('27DUMMY0002Z1ZB'));
+      await bench.add(two, 'gstCertificate', MAHARASHTRA);
+      await bench.add(two, 'brandProof');
+      await call('catalog.application.send', two, {
+        body: { version: (await bench.read(two)).version },
+      });
+      await call('catalog.seller.reject', staff, {
+        ...(await answered()),
+        body: { ...(await answered()).body, problems },
+      });
+      await appeal();
+      await call('catalog.appeal.take_back', two);
+
+      // A third one is rejected and appeals, and the Lead approves it.
+      const three = sellerOf('c', NOW);
+      const sent = await bench.sent(three, {
+        gst: ofState('27DUMMY0003Z1ZC'),
+        brand: { name: 'Nila', relation: 'owner' },
+      });
+      await call('catalog.seller.reject', staff, {
+        ...params(sent.id),
+        body: { version: sent.version, problems },
+      });
+      await call('catalog.appeal.send', three, {
+        body: { version: sent.version + 1, text: 'The proof is of 2027.' },
+      });
+      const { body: made } = await call('catalog.appeal.approve', lead, {
+        ...params(sent.id),
+        body: { version: sent.version + 2 },
+      });
+
+      // Its store, and one more state of it: sent, taken back, sent back and approved.
+      const owner = ownerOf('c', NOW, (made as { sellerId: string }).sellerId);
+      await call('catalog.store.mine', owner);
+      const state = { stateCode: String(ANDHRA) };
+      const signed = await call('catalog.store_state.upload', owner, {
+        params: state,
+        body: { type: 'pdf', bytes: 10 },
+      });
+      const certificate = (signed.body as { documentId: string }).documentId;
+      const file = bench.files.get(certificate);
+      if (file !== undefined) file.state = 'ready';
+      await call('catalog.store_state.document', owner, {
+        params: { ...state, documentId: certificate },
+      });
+      const sendState = async () => {
+        const { states } = (await bench.call('catalog.store.mine', owner)).body as SellerStore;
+        const version = states.find(({ stateCode }) => stateCode === ANDHRA)?.version ?? 0;
+        await call('catalog.store_state.send', owner, {
+          params: state,
+          body: { version, gstin: gstOf(ANDHRA).registrations[0]?.gstin },
+        });
+        const waiting = await call('catalog.store_state.queue', staff);
+        const [item] = (waiting.body as { items: StoreStateReview[] }).items;
+        if (item === undefined) throw new Error('The state is not on the list.');
+        return { params: { requestId: item.requestId }, body: { version: item.version } };
+      };
+      await sendState();
+      await call('catalog.store_state.take_back', owner, { params: state });
+      const again = await sendState();
+      await call('catalog.store_state.open_document', staff, { params: again.params });
+      await call('catalog.store_state.reject', staff, {
+        ...again,
+        body: { ...again.body, reason: 'numberMismatch', note: null },
+      });
+      await call('catalog.store_state.approve', staff, await sendState());
+
       expect([...called].sort()).toEqual(
         Object.values(catalogRoutes)
           .map(({ id }) => id)

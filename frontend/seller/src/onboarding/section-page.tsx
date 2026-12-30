@@ -10,6 +10,7 @@ import {
   SECTION,
   StateBadge,
   dayOf,
+  isAppealed,
   isOpen,
   problemOf,
   useApplication,
@@ -103,7 +104,9 @@ export function SectionPage({ section, children, details }: SectionPageProps) {
               <Alert tone="info">
                 {application.status === 'approved'
                   ? 'Your application is approved, so nothing here changes on its own.'
-                  : 'This is with Seller Ops. To change it, take your application back on the Home page.'}
+                  : isAppealed(application)
+                    ? 'Your appeal is with Seller Ops. To change this, take the appeal back on the Home page.'
+                    : 'This is with Seller Ops. To change it, take your application back on the Home page.'}
               </Alert>
               {details(application)}
             </>

@@ -453,13 +453,20 @@ const SIGNED_IN_PAGES: Readonly<Record<string, Readonly<Record<string, string>>>
     '/staff?view=invites': 'Staff',
     '/staff?view=roles': 'Staff',
     '/staff?view=sellers': 'Staff',
+    '/sellers': 'Sellers',
+    '/sellers?view=states': 'Sellers',
     '/settings': 'Settings',
     '/account/security': 'Security',
   },
   admin: { '/': 'Choose a sub-district', '/help': 'Help', '/account/security': 'Security' },
   'super-admin': { '/': 'Choose a district', '/help': 'Help', '/account/security': 'Security' },
   'support-desk': { '/': 'Welcome', '/help': 'Help', '/account/security': 'Security' },
-  seller: { '/': 'Welcome', '/help': 'Help', '/account/security': 'Security' },
+  seller: {
+    '/': 'Welcome',
+    '/inbox': 'Inbox',
+    '/help': 'Help',
+    '/account/security': 'Security',
+  },
 };
 
 test("signed in, the first page, Help and the app's own pages pass axe, reflow, focus and reduced motion", async ({

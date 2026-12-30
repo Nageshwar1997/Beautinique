@@ -3,7 +3,7 @@
 export { catalogCollections } from './collections.ts';
 export { catalogConfig, loadCatalogConfig, SERVICE_DIR, type CatalogKeys } from './config.ts';
 export type { CatalogLogger } from './logger.ts';
-export { catalogRegistrations, type CatalogRoutesOptions } from './routes.ts';
+export { catalogRegistrations, type CatalogParts } from './routes.ts';
 export {
   CATALOG_POOL_SIZE,
   CATALOG_SUBSCRIPTIONS,

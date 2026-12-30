@@ -55,6 +55,7 @@ import { createInbox, type AccountItem, type InboxDays } from './inbox/inbox.ts'
 import { INBOX_TEMPLATES, type InboxTemplate } from './inbox/templates.ts';
 import type { NotifyLogger } from './logger.ts';
 import { createNotices } from './notices/notices.ts';
+import { sellerNewsHandlers } from './notices/seller-news.ts';
 import { createStaffShortNews } from './notices/staff-short.ts';
 import { createOtherAlertDevices } from './push/other-devices.ts';
 import { createPersonDevices } from './push/person-devices.ts';
@@ -281,6 +282,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       onEvent(staffShortChangedEvent, async ({ aggregate, data }, { session }) => {
         await staffShort.changed(aggregate.id, aggregate.version, data, session);
       }),
+      ...sellerNewsHandlers({ notices, inbox }),
     ],
   });
   const kit = createServerKit({

@@ -28,6 +28,7 @@ import {
   EMAIL_MAX,
   identityPermissions,
   INVITE_HOURS,
+  isNationalRole,
   PERSON_NAME,
 } from '@beautinique/shared-contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -36,29 +37,29 @@ import { useWatch } from 'react-hook-form';
 import { useLocation } from 'react-router';
 import { custom, email, strictObject, string } from 'zod';
 
-import { inviteStart, isInviteRole, type InviteRole } from './address.ts';
+import { inviteStart, isInviteRole, type InviteRole, type PlaceCodes } from './address.ts';
 import {
   aRole,
   lastDayField,
   lastDayMax,
-  placeCodeField,
-  placeRoleOf,
+  givenRoleOf,
+  PLACE_ASKED,
   placeWords,
   roleName,
+  type GivenRole,
   type GivenRoles,
-  type PlaceRole,
   type StaffInvite,
 } from './parts.ts';
 import { PlaceFields } from './place-fields.tsx';
 import { useGivenRoles, useReadPageAgain, useStaffClient } from './provider.tsx';
 import { ROLE_NAMES, underRole } from './role-names.ts';
 
-// The Staff page's invites (D-545, SR-025): a name, an email of the allowlist, a role in a place and
-// its last day; the code goes to the email alone. An invite waits here until it is accepted,
+// The Staff page's invites (D-545, SR-025): a name, an email of the allowlist, a role in a place or for
+// all of India (D-553), and its last day; the code goes to the email alone. An invite waits here until it is accepted,
 // cancelled, or 30 days past its code's end.
 
 /** The role of the form in words; one that has gone since is said by the role it was under. */
-const chosenRole = (role: InviteRole, { subRoles }: GivenRoles): PlaceRole => ({
+const chosenRole = (role: InviteRole, { subRoles }: GivenRoles): GivenRole => ({
   base: baseRoleOf(role),
   own: subRoles.find(({ id }) => id === role)?.name ?? null,
   deleted: false,
@@ -76,9 +77,18 @@ const inviteSchema = (today: string) =>
       `An email is ${String(EMAIL_MAX)} characters or less.`,
     ),
     role: custom<InviteRole>(isInviteRole, 'Choose the role.'),
-    placeCode: placeCodeField,
+    placeCode: string().nullable(),
     lastDay: lastDayField(today),
+  }).refine(({ role, placeCode }) => isNationalRole(role) || (placeCode ?? '') !== '', {
+    path: ['placeCode'],
+    error: PLACE_ASKED,
   });
+
+/** What the address asked of a role that has a place: the code of it. */
+const codeOf = (role: InviteRole, codes: PlaceCodes): string => {
+  const base = baseRoleOf(role);
+  return isNationalRole(base) ? '' : (codes[AREA_ROLE_LEVELS[base]] ?? '');
+};
 
 const NOT_SENT = 'Its email did not go. Send it again from the list below.';
 
@@ -110,7 +120,7 @@ function InviteForm({
     name: '',
     email: '',
     // The one of the smallest place, which is given the most.
-    role: given.roles.at(-1) ?? 'admin',
+    role: given.roles.findLast((each) => !isNationalRole(each)) ?? given.roles.at(-1) ?? 'admin',
     placeCode: '',
     lastDay: lastDayMax(today),
   };
@@ -120,11 +130,12 @@ function InviteForm({
         ? {
             ...empty,
             role: start.role,
-            placeCode: start.codes[AREA_ROLE_LEVELS[baseRoleOf(start.role)]] ?? '',
+            placeCode: codeOf(start.role, start.codes),
           }
         : empty,
   });
   const role = useWatch({ control: form.control, name: 'role' });
+  const base = baseRoleOf(role);
   // A new invite chooses its place from the start.
   const [round, setRound] = useState(0);
   const noPlace = () => {
@@ -148,7 +159,13 @@ function InviteForm({
           () => undefined,
           async () => {
             const invited = await stepUp.run(
-              () => client.inviteCreate({ body: { ...values, placeCode: Number(placeCode) } }),
+              () =>
+                client.inviteCreate({
+                  body: {
+                    ...values,
+                    placeCode: isNationalRole(values.role) ? null : Number(placeCode),
+                  },
+                }),
               `Invite ${values.email} as ${aRole(chosenRole(values.role, given))}`,
             );
             form.reset(empty);
@@ -204,14 +221,21 @@ function InviteForm({
           isRequired
         />
       </FieldRow>
-      <PlaceFields
-        key={`${role} ${String(round)}`}
-        level={AREA_ROLE_LEVELS[baseRoleOf(role)]}
-        start={isAsked && role === start.role && round === 0 ? start.codes : {}}
-        onAbove={noPlace}
-      >
-        {(field) => <ComboBoxFormField control={form.control} name="placeCode" {...field} />}
-      </PlaceFields>
+      {isNationalRole(base) ? (
+        // A role for all of India has no place to choose (D-553 rule 1).
+        <p className="text-sm text-foreground-muted">
+          For all of India: this role is of no one place.
+        </p>
+      ) : (
+        <PlaceFields
+          key={`${role} ${String(round)}`}
+          level={AREA_ROLE_LEVELS[base]}
+          start={isAsked && role === start.role && round === 0 ? start.codes : {}}
+          onAbove={noPlace}
+        >
+          {(field) => <ComboBoxFormField control={form.control} name="placeCode" {...field} />}
+        </PlaceFields>
+      )}
       <SubmitButton variant="primary" className="self-start" startIcon={<MailIcon size={20} />}>
         Send the invite
       </SubmitButton>
@@ -329,7 +353,7 @@ function InviteCard({
   const stepUp = useStepUp();
   const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
-  const role = placeRoleOf(invite);
+  const role = givenRoleOf(invite);
   const sent = (again: StaffInvite) => {
     toasts.add(
       again.sentAt === null

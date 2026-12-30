@@ -76,9 +76,9 @@ describe('the hours of news that can wait (D-541 rule 3)', () => {
 
 describe('the news that a waited pincode is served (D-541 rule 3)', () => {
   test('the push says so without the pincode: it is read on a locked screen', () => {
-    const push = NOTICE_KINDS['areaOpened@1'].push(DAY);
+    const push = NOTICE_KINDS['areaOpened@1'].push?.(DAY);
     expect(push).toMatchObject({ urgency: 'normal', payload: { tag: 'areaOpened' } });
-    expect(JSON.stringify(push.payload)).not.toMatch(/\d/);
+    expect(JSON.stringify(push?.payload)).not.toMatch(/\d/);
   });
 
   test('the inbox and the email give the pincode, why it came and that it is the only one', () => {
@@ -109,6 +109,109 @@ describe('the news that a waited pincode is served (D-541 rule 3)', () => {
       { pincode: '411001', name: 'Asha' },
     ]) {
       expect(queued?.params.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+});
+
+describe("a seller's own news (D-553 rules 8 and 10)", () => {
+  const day = '2026-12-03';
+  const ANSWERS = [
+    [
+      'sellerApproved@1',
+      { day, by: 'answer' },
+      'Your application is approved',
+      'Your business and your brand are on Beautinique now. Home shows your store.',
+    ],
+    [
+      'sellerApproved@1',
+      { day, by: 'appeal' },
+      'Your appeal was accepted, and your application is approved',
+      'Your business and your brand are on Beautinique now. Home shows your store.',
+    ],
+    [
+      'sellerSentBack@1',
+      { day, sections: 'gst' },
+      'Your application needs a change',
+      'To put right: GST. The app says what is wrong with each. Then send it again.',
+    ],
+    [
+      'sellerSentBack@1',
+      // In the order of the form, whatever the answer's.
+      { day, sections: 'contacts,business,brand' },
+      'Your application needs a change',
+      'To put right: Business, Brand and Contacts for customers. The app says what is wrong with each. Then send it again.',
+    ],
+    [
+      'sellerAppealKept@1',
+      { day },
+      'Your appeal was read, and the answer stays',
+      'Home says why. Put the application right, then send it again.',
+    ],
+    [
+      'storeStateAnswered@1',
+      { day, state: 'Kerala', answer: 'approved' },
+      'Kerala is on your store',
+      'Your GSTIN of Kerala is approved.',
+    ],
+    [
+      'storeStateAnswered@1',
+      { day, state: 'Kerala', answer: 'sentBack' },
+      'Your GSTIN of Kerala needs a change',
+      'Home says what is wrong. Put it right, then send it again.',
+    ],
+  ] as const;
+
+  test.each(ANSWERS)(
+    '%s of %j: the same words in the app and by email',
+    (id, params, title, body) => {
+      const item = INBOX_TEMPLATES.get(id);
+      expect(item?.params?.safeParse(params).success).toBe(true);
+      expect(item?.render({ params })).toEqual({ title, body });
+
+      // By email alone, with nothing asked of a browser; on the line of all the others.
+      const kind = NOTICE_KINDS[id];
+      expect(kind).toEqual({ app: 'seller', email: { line: 'other', template: id } });
+      const queued = QUEUED_TEMPLATES.get(id);
+      expect(queued?.maxAgeDays).toBe(14);
+      expect(queued?.params.safeParse(params).success).toBe(true);
+      const email = queued?.template.render(params as never);
+      expect(email?.subject).toBe(title);
+      for (const part of [email?.text, email?.html]) {
+        expect(part).toContain(`${title}.`);
+        expect(part).toContain(body);
+        expect(part).toContain('This is the answer of 3 December 2026.');
+        expect(part).toContain('Open the Beautinique Seller app to see all of it.');
+      }
+    },
+  );
+
+  test('a state that can be added is news in the app alone, and has no last day', () => {
+    const item = INBOX_TEMPLATES.get('storeStateOpened@1');
+    expect(item?.params?.safeParse({ state: 'Kerala' }).success).toBe(true);
+    expect(item?.render({ params: { state: 'Kerala' } })).toEqual({
+      title: 'You can sell from Kerala now',
+      body: 'A warehouse opened there. To add Kerala to your store, send your GSTIN of it from Home. There is no last day for it.',
+    });
+    expect(Object.keys(NOTICE_KINDS)).not.toContain('storeStateOpened@1');
+    expect(QUEUED_TEMPLATES.has('storeStateOpened@1')).toBe(false);
+  });
+
+  test('its values are the answer alone: no note of the reviewer, and nobody', () => {
+    const wrong: [string, object][] = [
+      ['sellerApproved@1', { day }],
+      ['sellerApproved@1', { day, by: 'someone' }],
+      ['sellerApproved@1', { day: 'today', by: 'answer' }],
+      ['sellerSentBack@1', { day, sections: '' }],
+      ['sellerSentBack@1', { day, sections: 'brand,person' }],
+      ['sellerSentBack@1', { day, sections: 'brand', note: 'It ended in May.' }],
+      ['sellerAppealKept@1', { day, note: 'It ended in May.' }],
+      ['storeStateAnswered@1', { day, state: '', answer: 'approved' }],
+      ['storeStateAnswered@1', { day, state: 'x'.repeat(81), answer: 'approved' }],
+      ['storeStateAnswered@1', { day, state: 'Kerala', answer: 'no' }],
+    ];
+    for (const [id, params] of wrong) {
+      expect(INBOX_TEMPLATES.get(id)?.params?.safeParse(params).success, id).toBe(false);
+      expect(QUEUED_TEMPLATES.get(id)?.params.safeParse(params).success, id).toBe(false);
     }
   });
 });

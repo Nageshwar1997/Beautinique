@@ -10,9 +10,12 @@ import {
   BUSINESS,
   CONTACTS,
   gstOf,
+  KERALA,
   MAHARASHTRA,
   openBench,
+  ownerOf,
   sellerOf,
+  staffOf,
   type Bench,
 } from './utils/bench.ts';
 import { integrationRuns } from './utils/mongo.ts';
@@ -27,7 +30,8 @@ const clock = createFakeClock(NOW);
 const SELLER = sellerOf('a', NOW);
 const OTHER = sellerOf('b', NOW);
 
-type Input = { params?: Record<string, string>; body?: unknown };
+/** What a route is asked with, and as whom: an approved seller has a grant of their store (D-553). */
+type Input = { params?: Record<string, string>; body?: unknown; as?: Actor };
 
 /** What each of the two has: no GSTIN is of both, and the other's words are in no one else's answer. */
 const PARTS = new Map([
@@ -76,6 +80,58 @@ const filled: Ready = async (bench, who) => {
   return { body: { version } };
 };
 
+const rejected: Ready = async (bench, who) => {
+  const { id, version } = await bench.sent(who, PARTS.get(who.accountId));
+  const answer = await bench.call('catalog.seller.reject', staffOf('f', NOW), {
+    params: { applicationId: id },
+    body: { version, problems: [{ section: 'brand', reason: 'proofExpired', note: null }] },
+  });
+  expect(answer.status).toBe(200);
+  return { body: { version: version + 1, text: 'The proof is of 2027.' } };
+};
+const appealed: Ready = async (bench, who) => {
+  const input = await rejected(bench, who);
+  expect((await bench.call('catalog.appeal.send', who, input)).status).toBe(200);
+  return {};
+};
+
+/** The one state that neither of the two has, with a GSTIN of each for it. */
+const NEW_STATE = { params: { stateCode: String(KERALA) } };
+const NEW_GSTINS = new Map([
+  [SELLER.accountId, gstOf(KERALA).registrations[0]?.gstin],
+  [OTHER.accountId, '32DUMMY0001Z1ZB'],
+]);
+const approved: Ready = async (bench, who) => {
+  const letter = who.accountId[0] ?? '';
+  const { owner } = await bench.store(letter, PARTS.get(who.accountId));
+  return { as: owner };
+};
+const newState: Ready = async (bench, who) => ({
+  ...NEW_STATE,
+  ...(await approved(bench, who)),
+  body: { type: 'pdf', bytes: 2_000 },
+});
+const newDocument: Ready = async (bench, who) => {
+  const input = await newState(bench, who);
+  const signed = await bench.call('catalog.store_state.upload', input.as ?? who, input);
+  const { documentId } = signed.body as { documentId: string };
+  const file = bench.files.get(documentId);
+  if (file === undefined) throw new Error('The upload left no file.');
+  file.state = 'ready';
+  return { as: input.as ?? who, params: { ...NEW_STATE.params, documentId } };
+};
+const certified: Ready = async (bench, who) => {
+  const { as = who } = await approved(bench, who);
+  await bench.certify(as, KERALA);
+  return { ...NEW_STATE, as, body: { version: 1, gstin: NEW_GSTINS.get(who.accountId) } };
+};
+const stateSent: Ready = async (bench, who) => {
+  const input = await certified(bench, who);
+  const answer = await bench.call('catalog.store_state.send', input.as ?? who, input);
+  expect(answer.code).toBeUndefined();
+  return { ...NEW_STATE, as: input.as ?? who };
+};
+
 const MATRIX: Readonly<Record<string, Ready>> = {
   'catalog.application.mine': started,
   'catalog.application.options': started,
@@ -93,6 +149,13 @@ const MATRIX: Readonly<Record<string, Ready>> = {
   'catalog.document.add': uploaded,
   'catalog.document.link': document,
   'catalog.document.remove': document,
+  'catalog.appeal.send': rejected,
+  'catalog.appeal.take_back': appealed,
+  'catalog.store.mine': approved,
+  'catalog.store_state.upload': newState,
+  'catalog.store_state.document': newDocument,
+  'catalog.store_state.send': certified,
+  'catalog.store_state.take_back': stateSent,
 };
 
 const readyFor = (id: string): Ready => {
@@ -112,12 +175,12 @@ const SCOPED: readonly AnyRoute[] = CATALOG_ROUTES.filter(
   ({ permission }) => permission !== 'public' && !['national', 'global'].includes(permission.scope),
 );
 
+const scopeOf = ({ permission }: AnyRoute) => permission !== 'public' && permission.scope;
+
 it('RT-35: has an entry for every route of catalog for less than the whole country', () => {
   expect(Object.keys(MATRIX).sort()).toEqual(SCOPED.map((route) => route.id).sort());
-  // All of them are for what is the seller's own.
-  expect(
-    new Set(SCOPED.map((route) => route.permission !== 'public' && route.permission.scope)),
-  ).toEqual(new Set(['self']));
+  // The application is of the account, and the store of an approved one is the grant's.
+  expect(new Set(SCOPED.map(scopeOf))).toEqual(new Set(['self', 'seller']));
 });
 
 describe.skipIf(!runs)('RT-35, SR-034: whose things the routes of catalog reach', () => {
@@ -126,6 +189,8 @@ describe.skipIf(!runs)('RT-35, SR-034: whose things the routes of catalog reach'
 
   beforeAll(async () => {
     bench = await openBench('scope', clock);
+    // One state is of neither seller, and can be added to the store of both.
+    for (const state of bench.others.states) state.warehouse = true;
     collections = (await bench.db.listCollections({ type: 'collection' }).toArray()).map(
       ({ name }) => name,
     );
@@ -164,16 +229,26 @@ describe.skipIf(!runs)('RT-35, SR-034: whose things the routes of catalog reach'
   /** The other seller, as ready for the route as the asker, first in every collection. */
   async function other(route: AnyRoute) {
     const input = await readyFor(route.id)(bench, OTHER);
-    await started(bench, OTHER);
+    if (scopeOf(route) === 'self') await started(bench, OTHER);
     const { id } = await bench.read(OTHER);
-    const marks = [OTHER.accountId, id, 'Meghna', ...Object.values(input.params ?? {})];
+    // What names a thing of theirs: a state is of everybody.
+    const ids = Object.entries(input.params ?? {}).filter(([name]) => name !== 'stateCode');
+    const store = input.as?.grants.find(({ scope }) => scope.type === 'seller')?.scope.id;
+    const marks = [
+      OTHER.accountId,
+      id,
+      'Meghna',
+      ...ids.map(([, value]) => value),
+      ...(store === undefined ? [] : [store]),
+    ];
     return { input, marks, before: await theirs(marks) };
   }
 
   describe.each(SCOPED.map((route): [string, AnyRoute] => [route.id, route]))('%s', (id, route) => {
     it('reaches the asker’s own, and leaves the other seller’s as it is', async () => {
       const { marks, before } = await other(route);
-      const answer = await bench.call(id, SELLER, await readyFor(id)(bench, SELLER));
+      const input = await readyFor(id)(bench, SELLER);
+      const answer = await bench.call(id, input.as ?? SELLER, input);
       expect(answer.code).toBeUndefined();
       expect(answer.status).toBe(route.status);
       for (const mark of marks) expect(JSON.stringify(answer.body)).not.toContain(mark);
@@ -182,18 +257,21 @@ describe.skipIf(!runs)('RT-35, SR-034: whose things the routes of catalog reach'
 
     it('has nothing for a seller who has nothing', async () => {
       const { input, marks, before } = await other(route);
-      const answer = await bench.call(id, SELLER, input);
+      // Of a store that is none: an id that no seller has.
+      const nobody = scopeOf(route) === 'seller' ? ownerOf('a', NOW, 'f'.repeat(24)) : SELLER;
+      const answer = await bench.call(id, nobody, input);
       expect(answer.status).toBe(BEFORE_THE_START.has(id) ? route.status : 404);
       for (const mark of marks) expect(JSON.stringify(answer.body)).not.toContain(mark);
       expect(await theirs(marks)).toEqual(before);
     });
 
-    // The id is in the path: the asker has an application, so only the filter by owner says no.
-    if (route.params !== undefined) {
+    // The id is in the path: the asker has as much, so only the filter by owner says no.
+    if (route.path.includes(':documentId')) {
       it('answers 404 for the other seller’s', async () => {
         const { input, marks, before } = await other(route);
-        await started(bench, SELLER);
-        expect(await bench.call(id, SELLER, input)).toMatchObject({
+        const own = scopeOf(route) === 'seller' ? approved : started;
+        const { as = SELLER } = await own(bench, SELLER);
+        expect(await bench.call(id, as, input)).toMatchObject({
           status: 404,
           code: 'NOT_FOUND',
         });
@@ -201,9 +279,10 @@ describe.skipIf(!runs)('RT-35, SR-034: whose things the routes of catalog reach'
       });
     }
 
-    it('is not for a grant of a place', async () => {
+    it('is not for a grant of a place, or of the other kind', async () => {
+      const asker = scopeOf(route) === 'seller' ? ownerOf('a', NOW, 'f'.repeat(24)) : SELLER;
       const places: Scope[] = [
-        { type: 'seller', id: SELLER.accountId },
+        scopeOf(route) === 'seller' ? { type: 'self' } : { type: 'seller', id: SELLER.accountId },
         { type: 'state', id: '27' },
         { type: 'district', id: '490' },
         { type: 'subDistrict', id: '4185' },
@@ -212,7 +291,7 @@ describe.skipIf(!runs)('RT-35, SR-034: whose things the routes of catalog reach'
         { type: 'national' },
       ];
       for (const scope of places) {
-        const actor = { ...SELLER, grants: SELLER.grants.map((grant) => ({ ...grant, scope })) };
+        const actor = { ...asker, grants: asker.grants.map((grant) => ({ ...grant, scope })) };
         expect(await bench.call(id, actor), scope.type).toMatchObject({
           status: 403,
           code: 'FORBIDDEN',

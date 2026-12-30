@@ -70,6 +70,22 @@ const DELIVERY = [
 const LEGAL = ['state.name', 'areas[].district.name', 'areas[].items[].name'];
 
 const DECIDED: Readonly<Record<string, readonly string[]>> = {
+  // What a seller sent of the business, for whoever checks it (D-553 rule 5): the grievance officer
+  // is the one person in it, whom the law shows to every customer.
+  'catalog.seller.review': [
+    'business.name',
+    'business.addressLines',
+    'brand.name',
+    'brand.name: anything',
+    'contacts.customerCare',
+    'contacts.customerCare.email',
+    'contacts.customerCare.phone',
+    'contacts.grievanceOfficer.name',
+    'contacts.grievanceOfficer.email',
+    'contacts.grievanceOfficer.phone',
+    'states[].name',
+  ],
+  'catalog.store_state.queue': ['items[].stateName'],
   // The person's own email.
   'identity.setup.authenticator': ['email'],
   'identity.session.current': ['email'],

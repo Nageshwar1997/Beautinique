@@ -1,11 +1,13 @@
 import type { Grant } from '@beautinique/backend-server-kit';
 import {
+  APPOINTED_ROLES,
   APPS,
   AREA_ROLES,
   catalogPermissions,
+  NATIONAL_ROLES,
   STAFF_APPS,
   type App,
-  type AreaRole,
+  type AppointedRole,
   type StaffAccountRole,
 } from '@beautinique/shared-contracts';
 import { ObjectId } from 'mongodb';
@@ -23,6 +25,7 @@ import {
   opensApp,
   ownGrantsOf,
   rolesGivenBy,
+  scopeOf,
   SYSTEM_ROLES,
 } from '../src/grants.ts';
 import { checkLastDay, endsSoon } from '../src/staff.ts';
@@ -74,11 +77,31 @@ describe('the roles of an area (D-426, D-545)', () => {
     expect(SYSTEM_ROLES.master).toBe(MASTER_PERMISSIONS);
   });
 
-  it('D-552 rule 2: a seller is approved by no role yet, Master neither (docs/ARCHITECTURE.md §11 rule 6.5)', () => {
-    for (const [role, permissions] of Object.entries(SYSTEM_ROLES)) {
-      expect(permissions, role).not.toContain(catalogPermissions.sellerDecide.name);
-    }
+  it('D-553 rules 3 and 4: Seller Ops answers a seller, the Lead alone an appeal, and Master only reads (docs/ARCHITECTURE.md §11 rule 6.5)', () => {
+    const { appealAnswer, documentOpen, sellerDecide, sellerRead } = catalogPermissions;
+    const having = ({ name }: { name: string }) =>
+      Object.entries(SYSTEM_ROLES).flatMap(([role, names]) => (names.includes(name) ? [role] : []));
+    expect(having(sellerRead)).toEqual(['master', 'sellerOpsLead', 'sellerOpsExecutive']);
+    expect(having(documentOpen)).toEqual(['sellerOpsLead', 'sellerOpsExecutive']);
+    expect(having(sellerDecide)).toEqual(['sellerOpsLead', 'sellerOpsExecutive']);
+    expect(having(appealAnswer)).toEqual(['sellerOpsLead']);
+    // What a seller does in their own store is no role of the staff's.
+    expect(having(catalogPermissions.storeRead)).toEqual([]);
+    expect(having(catalogPermissions.storeStateAdd)).toEqual([]);
     expect(MASTER_PERMISSIONS).toContain(catalogPermissions.settingsChange.name);
+    // Beside these a role of Seller Ops has only what is its own.
+    expect([...SYSTEM_ROLES.sellerOpsExecutive].sort()).toEqual(
+      [...OWN, sellerRead.name, documentOpen.name, sellerDecide.name].sort(),
+    );
+    expect(SYSTEM_ROLES.sellerOpsLead).toHaveLength(SYSTEM_ROLES.sellerOpsExecutive.length + 1);
+  });
+
+  it('D-553 rule 1: a role is given in the place of its level, or for all of India with none', () => {
+    expect(scopeOf('admin', 4185)).toEqual({ type: 'subDistrict', id: '4185' });
+    for (const role of NATIONAL_ROLES) {
+      expect(scopeOf(role, null)).toEqual({ type: 'national' });
+    }
+    expect(() => scopeOf('admin', null)).toThrow(RangeError);
   });
 
   it('gives no role of an area what is Master’s alone', () => {
@@ -97,13 +120,15 @@ describe('the roles of an area (D-426, D-545)', () => {
     }
   });
 
-  test.each<[StaffAccountRole, AreaRole[]]>([
-    ['master', ['stateAdmin', 'superAdmin', 'admin']],
+  test.each<[StaffAccountRole, AppointedRole[]]>([
+    ['master', ['stateAdmin', 'superAdmin', 'admin', 'sellerOpsLead', 'sellerOpsExecutive']],
     ['stateAdmin', ['superAdmin']],
     ['superAdmin', ['admin']],
     ['admin', []],
+    ['sellerOpsLead', []],
+    ['sellerOpsExecutive', []],
   ])('AC-MASTER-6, SR-037: %s appoints %j, never its own role or one above it', (role, given) => {
-    for (const one of AREA_ROLES) {
+    for (const one of APPOINTED_ROLES) {
       const own = grantOf(role);
       if (given.includes(one)) expect(appointingGrant([own], one)).toBe(own);
       else {
@@ -143,10 +168,22 @@ describe('the roles of an area (D-426, D-545)', () => {
   });
 
   it('the roles that one gives, the highest first; a sub-role and one of a later version give none', () => {
-    expect(rolesGivenBy('master')).toEqual(['stateAdmin', 'superAdmin', 'admin']);
+    expect(rolesGivenBy('master')).toEqual([
+      'stateAdmin',
+      'superAdmin',
+      'admin',
+      'sellerOpsLead',
+      'sellerOpsExecutive',
+    ]);
     expect(rolesGivenBy('stateAdmin')).toEqual(['superAdmin']);
     expect(rolesGivenBy('superAdmin')).toEqual(['admin']);
-    for (const role of ['admin', `superAdmin${'0'.repeat(24)}`, 'later', 'toString']) {
+    for (const role of [
+      'admin',
+      'sellerOpsLead',
+      `superAdmin${'0'.repeat(24)}`,
+      'later',
+      'toString',
+    ]) {
       expect(rolesGivenBy(role), role).toEqual([]);
     }
   });
@@ -173,6 +210,11 @@ describe('the roles of an area (D-426, D-545)', () => {
     const lost = { role: 'admin' as PlaceRole, area: {} };
     expect(givingGrant([right], lost)).toBeUndefined();
     expect(givingGrant([right, master], lost)).toBe(master);
+    // A role for all of India is in no area, and one held for it reaches no place.
+    const india = { role: 'sellerOpsExecutive' as const, area: {} };
+    expect(givingGrant([right, master], india)).toBe(master);
+    expect(givingGrant([right, held('sellerOpsLead', 'national')], india)).toBeUndefined();
+    expect(givingGrant([held('superAdmin', 'national')], { role: 'admin', area })).toBeUndefined();
   });
 
   test.each<[string, App[]]>([
@@ -180,6 +222,8 @@ describe('the roles of an area (D-426, D-545)', () => {
     ['stateAdmin', ['super-admin']],
     ['superAdmin', ['super-admin']],
     ['admin', ['admin']],
+    ['sellerOpsLead', ['admin']],
+    ['sellerOpsExecutive', ['admin']],
     ['later', []],
     ['toString', []],
   ])('D-545: %s opens %j', (role, apps) => {
@@ -198,6 +242,7 @@ describe('the roles of an area (D-426, D-545)', () => {
       'identity.consent.give',
       'identity.session.manage',
       'identity.session.read',
+      'notify.inbox.read',
     ]);
     for (const grant of own)
       expect(grant).toMatchObject({ role: 'seller', scope: { type: 'self' } });

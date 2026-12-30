@@ -23,14 +23,14 @@ import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-rout
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, HOST } from '../src/app.ts';
-import { SUPER_ADMIN_ROUTES, createSuperAdminClient } from '../src/client.ts';
+import { SUPER_ADMIN_ROUTES } from '../src/client.ts';
 import { DistrictPage } from '../src/district.tsx';
 import {
   ChooseDistrict,
   ChooseState,
   Inbox,
   NAV,
-  SessionLayout,
+  SuperAdminSession,
   SuperAdminHelp,
 } from '../src/pages.tsx';
 import { SUPER_ADMIN_PITCH } from '../src/pitch.tsx';
@@ -111,19 +111,6 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
     for (const route of Object.values(SUPER_ADMIN_ROUTES)) {
       expect(route.apps, route.id).toContain('super-admin');
     }
-    const client = createSuperAdminClient({
-      appVersion: '1.0.0',
-      sessionEvents: createSessionEvents(),
-      shellEvents: createShellEvents(),
-    });
-    expect(typeof client.clientErrors).toBe('function');
-    const elsewhere = createSuperAdminClient({
-      appVersion: '1.0.0',
-      sessionEvents: createSessionEvents(),
-      shellEvents: createShellEvents(),
-      baseUrl: 'http://127.0.0.1:3004',
-    });
-    expect(typeof elsewhere.signInPassword).toBe('function');
   });
 
   it('the nav has the district, the state for whoever answers for a whole one, the staff for whoever appoints, the Inbox and Security', () => {
@@ -207,7 +194,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
     const { session, pages } = sessionOf(all);
     const lazyOf = async (route: RouteObject | undefined) =>
       typeof route?.lazy === 'function' ? (await route.lazy()).Component : undefined;
-    expect(await lazyOf(session)).toBe(SessionLayout);
+    expect(await lazyOf(session)).toBe(SuperAdminSession);
     const loaded = await Promise.all(
       // Security and Credits are the package's own pages.
       pages

@@ -2,7 +2,15 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { DONE, apiError, application, fails, openSeller, whole } from './utils/harness.tsx';
+import {
+  DONE,
+  apiError,
+  application,
+  fails,
+  openSeller,
+  storeOf,
+  whole,
+} from './utils/harness.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
@@ -36,7 +44,7 @@ describe('the application on Home (D-552 rules 3, 7 and 11)', () => {
       expect(fake.inputs('applicationStart')).toHaveLength(1);
     });
     expect(fake.inputs('sellerNoticeAgree')).toMatchObject([
-      { body: { version: 'v1.0.0', agreed: true } },
+      { body: { version: 'v1.0.1', agreed: true } },
     ]);
   });
 
@@ -68,6 +76,7 @@ describe('the application on Home (D-552 rules 3, 7 and 11)', () => {
             { section: 'brand', reason: 'proofExpired', note: 'It ended in 2024.' },
             { section: 'business', reason: 'documentWrong', note: 'Put right since.' },
           ],
+          appeal: { state: 'closed', text: null, sentAt: null, note: null },
         },
         documentsDeletedOn: '2027-01-29T06:30:00.000Z',
       }),
@@ -78,6 +87,8 @@ describe('the application on Home (D-552 rules 3, 7 and 11)', () => {
     expect(back.getByText('It ended in 2024.')).toBeInTheDocument();
     expect(back.queryByText('Put right since.')).toBeNull();
     expect(back.getByText(/30 Dec 2026/)).toBeInTheDocument();
+    // It was changed since, so there is nothing to appeal.
+    expect(back.queryByRole('button', { name: 'Appeal' })).toBeNull();
   });
 
   it('takes a sent one back', async () => {
@@ -92,8 +103,16 @@ describe('the application on Home (D-552 rules 3, 7 and 11)', () => {
   });
 
   it('says that it is approved', async () => {
-    openSeller({ application: application({ status: 'approved', sections: DONE }) });
+    openSeller({
+      application: application({ status: 'approved', sections: DONE }),
+      replies: { store: () => Promise.resolve(storeOf()) },
+    });
     expect(await card('You are approved')).toBeInTheDocument();
+    const store = within(await card('Your store'));
+    expect(store.getByText('Lotus')).toBeInTheDocument();
+    expect(store.getByText('27DUMMY1234A1Z0')).toBeInTheDocument();
+    // No other state has a warehouse.
+    expect(screen.queryByRole('region', { name: 'Sell from more states' })).toBeNull();
   });
 });
 

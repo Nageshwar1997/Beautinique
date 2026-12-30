@@ -1,7 +1,7 @@
-import { serverClockOf } from '@beautinique/frontend-api-client';
+import { clientWithRoutes, serverClockOf, type ApiClient } from '@beautinique/frontend-api-client';
 import type { ToastQueue } from '@beautinique/frontend-components';
 import { systemClock, type Clock } from '@beautinique/shared-clock';
-import type { PasswordApp } from '@beautinique/shared-contracts';
+import type { AnyRoute, PasswordApp } from '@beautinique/shared-contracts';
 import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
 
 import type { DashboardAuthClient } from './client.ts';
@@ -144,4 +144,15 @@ export function useDashboardAuth(): DashboardAuth {
   if (auth === null)
     throw new Error('useDashboardAuth needs a DashboardAuthProvider around the router.');
   return auth;
+}
+
+/**
+ * The app's one client with `routes`: those of the pages that load after the first load, whose
+ * contracts come with them (DS-10.9, D-506). `routes` is made once, outside the component.
+ */
+export function usePagesClient<const Routes extends Readonly<Record<string, AnyRoute>>>(
+  routes: Routes,
+): ApiClient<Routes> {
+  const { client } = useDashboardAuth();
+  return useMemo(() => clientWithRoutes(client, routes), [client, routes]);
 }

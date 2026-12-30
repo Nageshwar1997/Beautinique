@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.56 (2026-12-30). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.57 (2026-12-30). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -99,12 +99,24 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 - **Kab kaam aata hai:** kisi ko State Admin, Super Admin ya Admin banana, uski jagah ya aakhri din badalna, ya kaam chhodne pe hatana. Kadam: [COMMON.md](../COMMON.md#staff-log-jagah-aur-invites).
 - **Aapka farak:**
-  - Chaar tabs: "People", "Invites", "Roles" aur "Sellers". Aapko har staff dikhta hai, aur aap teeno role de sakte hain: State Admin ka state, Super Admin ka district, Admin ka sub-district.
+  - Chaar tabs: "People", "Invites", "Roles" aur "Sellers". Aapko har staff dikhta hai, aur aap paanch role de sakte hain: State Admin ka state, Super Admin ka district, Admin ka sub-district, aur poore desh ke "Seller Ops Executive" aur "Seller Ops Lead" (jagah nahi maangi jaati).
+  - Seller Ops me kam se kam do log rakhein, ek Executive aur ek Lead: jo application wapas bhejta hai wo uski appeal nahi dekh sakta. Akela Lead khud wapas bheje to appeal doosre Lead ka intezaar karti hai.
+  - Jisne khud bechne ki application bheji ho, use Seller Ops ka role dene se fayda nahi: wo kisi seller ka jawab nahi de sakta.
   - Naye email ko pehle "Access" ke "Allowlist" pe jodein. State Admin ya Super Admin invite karein aur email list me na ho to unhe "Ask the Master to add it." dikhta hai: wo aapse kahenge.
   - "Reset the authenticator" sirf aapke paas: phone kho gaya aur recovery code bhi nahi. Setup token ek hi baar dikhta hai: khud us insaan ko dein, phir "I gave it to them". Token dikhte hue page chhodenge to app pehle poochhti hai. Token nahi aaya to dobara reset karein.
   - State Admin aur Super Admin ke bheje invites bhi yahan dikhte hain. Kisi ki jagah hatayi aur uska bheja invite "Stopped" ho gaya: "Send again" se aap bhejein, ya "Cancel".
 - **Dhyaan rahe:** aapka apna role laptop ke command se hi badhta hai. Har naye role pe aur role khatam hone se 30 din pehle Inbox me alert. Audit me `identity.grant.*` aur `identity.invite.*`.
 - **Niyam:** D-545, D-547, SR-025, SR-037, D-200.
+
+### Sellers: kaun bechna chahta hai (sirf padhna)
+
+- **Kab kaam aata hai:** Seller Ops ka kaam dekhne ke liye: kaun intezaar me hai, kise kya jawab mila (`/sellers`, nav me "Sellers").
+- **Kadam:** 1. Tabs "To check", "Appeals", "Sent back", "Approved" aur "New states"; "Late" ka matlab 3 din se zyada intezaar. 2. Naam dabayein: form ke paanchon hisse, aur jawab ho to uski wajah.
+- **Dhyaan rahe:**
+  - Yahan koi jawab nahi diya jaata, aur dastavez ke sirf naam dikhte hain ("Only to read"). Jawab Seller Ops Admin app me deta hai ([SELLER_OPS_EXECUTIVE.md](../admin/SELLER_OPS_EXECUTIVE.md)).
+  - Seller Ops ne kaunsa dastavez kab khola aur kya jawab diya, sab Audit me: `catalog.document.opened`, `catalog.application.approved`, `catalog.application.rejected`, `catalog.appeal.answered`, `catalog.storeState.approved` aur `.rejected`.
+  - "Late" ke din Settings ke "Catalog" tab me: "Days before an application is late" (1 se 30).
+- **Niyam:** D-552, D-553 niyam 4, D-047.
 
 ### Staff: sellers ka khoya authenticator
 
@@ -217,7 +229,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 ### Settings: services ke number
 
-- **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media), seller ki bina chhui application aur reject hui application ki files kitne din rahein (Catalog). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
+- **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media), seller ki bina chhui application aur reject hui application ki files kitne din rahein, aur kitne din ke intezaar pe "Late" (Catalog). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
 - **Kadam:**
   1. Har tab me settings apne group me (jaise "Sign-in lock", "Emailed codes"). Har setting: naam, kya karti hai, abhi ki value unit ke saath (size MB ya GB me), default se alag ho to "Default ...", aur aakhri badlav kab aur kisne ("Never changed" agar kabhi nahi badli). Laptop pe rows, phone pe har setting ek card. Upar "As of" ka samay aur Refresh.
   2. **Change:** setting ka "Change", dialog me "New value" (sirf ank: akshar, chinh ya bindu type ya paste karne pe field me aate hi nahi; seema field ke neeche, jaise "A whole number of minutes, from 1 to 1,440."; seema se bahar ka number pe galti usi field pe) aur "Reason" (10 se 500 akshar, ginti ke saath), phir "Change" aur code. Naya number turant lagta hai; toast me naya number.
@@ -261,4 +273,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.49 se v1.1.50 | 2026-12-27 | Staff: invite se account ban jaane pe kya dikhta hai, aur "Refresh" dono tabs ka. Naya hissa "Staff: apne banaye roles" (D-546). |
 | v1.1.51 se v1.1.52 | 2026-12-28 | Staff ke saajhe kadam [COMMON.md](../COMMON.md) me, yahan sirf Master ka farak; State Admin aur Super Admin ke bheje invites (D-547). Inbox: jis kam staff wali jagah ka koi zimmedar nahi uska alert; Staff list badalne ki khabar (D-549). |
 | v1.1.53 se v1.1.54 | 2026-12-29 | Support Desk app me bhi Master ka account (D-550). Kill switch "Sign-ups" aur Staff ka "Sellers" tab (D-551). |
-| v1.1.55 se v1.1.56 | 2026-12-30 | Settings me naya tab "Catalog" (D-552). "Uploads" ka switch ab Seller app ke dastavez rokta hai. |
+| v1.1.55 se v1.1.57 | 2026-12-30 | Settings me naya tab "Catalog" (D-552). "Uploads" ka switch ab Seller app ke dastavez rokta hai. Naya "Sellers" page, sirf padhna; Staff me Seller Ops ke do role, bina jagah; Catalog ki setting "Late" (D-553). |

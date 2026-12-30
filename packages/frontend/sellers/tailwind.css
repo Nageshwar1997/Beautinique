@@ -1,0 +1,2 @@
+/* Import this in every app and playground that shows this package's components (docs/RULES.md CR-33). */
+@source './dist';

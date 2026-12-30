@@ -1,26 +1,22 @@
 import { Badge } from '@beautinique/frontend-components';
+import {
+  BrandDetails,
+  BusinessDetails,
+  ContactsDetails,
+  DocumentList,
+  GstDetails,
+  documentsOf,
+} from '@beautinique/frontend-sellers';
 import type { SellerApplication, SellerSection } from '@beautinique/shared-contracts';
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
 
 import { useSellerClient } from '../seller.tsx';
 import { dayOf } from './application.tsx';
-import { DocumentList, documentsOf } from './documents.tsx';
+import { useOpenDocument } from './documents.tsx';
 
-// Each part to read: before it is sent, while it is with Seller Ops, and once it is approved.
+// Each part to read: before it is sent, while it is with Seller Ops, and once it is approved. It
+// looks as it does to Seller Ops.
 
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5 sm:grid sm:grid-cols-[12rem_1fr] sm:gap-4">
-      <dt className="text-sm text-foreground-muted">{label}</dt>
-      <dd className="min-w-0 wrap-anywhere">{children}</dd>
-    </div>
-  );
-}
-
-const Details = ({ children }: { children: ReactNode }) => (
-  <dl className="flex flex-col gap-3">{children}</dl>
-);
 const Nothing = () => <p className="text-foreground-muted">Nothing is filled in yet.</p>;
 
 /** What the forms choose from: a state by its code, and whether the numbers are dummy ones. */
@@ -30,113 +26,9 @@ function useOptions() {
   const names = new Map(options.data?.states.map(({ code, name }) => [code, name]));
   return {
     /** Its code while the list is not there. */
-    nameOf: (code: number) => names.get(code) ?? `State ${String(code)}`,
-    dummy: options.data?.gstinCheck === 'dummy' ? <Badge tone="warning">DUMMY</Badge> : null,
+    stateName: (code: number) => names.get(code) ?? `State ${String(code)}`,
+    numberNote: options.data?.gstinCheck === 'dummy' ? <Badge tone="warning">DUMMY</Badge> : null,
   };
-}
-
-function BusinessDetails({ application }: { application: SellerApplication }) {
-  const { nameOf, dummy } = useOptions();
-  const { value } = application.business;
-  if (value === null) return <Nothing />;
-  return (
-    <Details>
-      <Detail label="Name">{value.name}</Detail>
-      <Detail label="Address">
-        {[...value.addressLines, value.city, nameOf(value.stateCode)].join(', ')} {value.pincode}
-      </Detail>
-      <Detail label="Website">{value.website ?? 'None'}</Detail>
-      <Detail label="MSME number">
-        {value.msmeNumber === null ? (
-          'None'
-        ) : (
-          <>
-            {value.msmeNumber} {dummy}
-          </>
-        )}
-      </Detail>
-      <Detail label="Plastic EPR">
-        {value.epr.kind === 'registered' ? (
-          <>
-            {value.epr.number} {dummy}
-          </>
-        ) : (
-          'A micro or small enterprise, so none is asked for'
-        )}
-      </Detail>
-      <Detail label="Related to Beautinique">
-        {value.relatedParty
-          ? `Yes, ${String(value.platformEquityPercent)}% is owned by its group`
-          : 'No'}
-      </Detail>
-    </Details>
-  );
-}
-
-export const RELATION_WORDS = Object.freeze({
-  owner: 'We own the brand',
-  distributor: 'We are its authorised distributor',
-});
-
-function BrandDetails({ application }: { application: SellerApplication }) {
-  const { value } = application.brand;
-  if (value === null) return <Nothing />;
-  return (
-    <Details>
-      <Detail label="Brand">{value.name}</Detail>
-      <Detail label="Your right to it">{RELATION_WORDS[value.relation]}</Detail>
-    </Details>
-  );
-}
-
-function GstDetails({ application }: { application: SellerApplication }) {
-  const { nameOf, dummy } = useOptions();
-  const { value } = application.gst;
-  if (value === null) return <Nothing />;
-  return (
-    <div className="flex flex-col gap-5">
-      {value.registrations.map(({ stateCode, gstin }) => (
-        <div key={stateCode} className="flex flex-col gap-3">
-          <Details>
-            <Detail label={nameOf(stateCode)}>
-              {gstin} {dummy}
-            </Detail>
-          </Details>
-          <DocumentList
-            label={`GST certificate of ${nameOf(stateCode)}`}
-            documents={documentsOf(application, 'gstCertificate', stateCode)}
-          />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ContactsDetails({ application }: { application: SellerApplication }) {
-  const { value } = application.contacts;
-  if (value === null) return <Nothing />;
-  const { customerCare, grievanceOfficer } = value;
-  return (
-    <Details>
-      <Detail label="Customer care">
-        {customerCare.email}, {customerCare.phone}
-      </Detail>
-      <Detail label="Grievance officer">
-        {grievanceOfficer.name}, {grievanceOfficer.email}, {grievanceOfficer.phone}
-      </Detail>
-    </Details>
-  );
-}
-
-function AgreementDetails({ application }: { application: SellerApplication }) {
-  const { agreed } = application.agreement;
-  return (
-    <p>
-      {agreed === null
-        ? 'You have not agreed to it yet.'
-        : `You agreed to version ${agreed.version} on ${dayOf(agreed.at)}, and gave its undertaking.`}
-    </p>
-  );
 }
 
 /** A part to read, with its documents. */
@@ -147,29 +39,57 @@ export function SectionDetails({
   section: SellerSection;
   application: SellerApplication;
 }) {
+  const options = useOptions();
+  const open = useOpenDocument();
+  const { business, brand, gst, contacts, agreement, documents } = application;
   switch (section) {
     case 'business':
       return (
         <div className="flex flex-col gap-5">
-          <BusinessDetails application={application} />
-          <DocumentList label="PAN card" documents={documentsOf(application, 'pan')} />
+          {business.value === null ? (
+            <Nothing />
+          ) : (
+            <BusinessDetails value={business.value} {...options} />
+          )}
+          <DocumentList label="PAN card" documents={documentsOf(documents, 'pan')} open={open} />
         </div>
       );
     case 'brand':
       return (
         <div className="flex flex-col gap-5">
-          <BrandDetails application={application} />
+          {brand.value === null ? <Nothing /> : <BrandDetails value={brand.value} />}
           <DocumentList
             label="Proof of the brand"
-            documents={documentsOf(application, 'brandProof')}
+            documents={documentsOf(documents, 'brandProof')}
+            open={open}
           />
         </div>
       );
     case 'gst':
-      return <GstDetails application={application} />;
+      return gst.value === null ? (
+        <Nothing />
+      ) : (
+        <GstDetails
+          value={gst.value}
+          {...options}
+          certificate={(stateCode, name) => (
+            <DocumentList
+              label={`GST certificate of ${name}`}
+              documents={documentsOf(documents, 'gstCertificate', stateCode)}
+              open={open}
+            />
+          )}
+        />
+      );
     case 'contacts':
-      return <ContactsDetails application={application} />;
+      return contacts.value === null ? <Nothing /> : <ContactsDetails value={contacts.value} />;
     case 'agreement':
-      return <AgreementDetails application={application} />;
+      return (
+        <p>
+          {agreement.agreed === null
+            ? 'You have not agreed to it yet.'
+            : `You agreed to version ${agreement.agreed.version} on ${dayOf(agreement.agreed.at)}, and gave its undertaking.`}
+        </p>
+      );
   }
 }

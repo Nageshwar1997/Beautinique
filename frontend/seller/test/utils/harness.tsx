@@ -10,10 +10,14 @@ import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import {
   ApiError,
+  SELLER_NOTICE_VERSION,
   type SellerApplication,
   type SellerDocument,
+  type SellerStore,
+  type StoreState,
 } from '@beautinique/shared-contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { act } from '@testing-library/react';
 import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 
 import { APP, APP_NAME, HOST } from '../../src/app.ts';
@@ -24,8 +28,8 @@ import { BusinessPage } from '../../src/onboarding/business.tsx';
 import { ContactsPage } from '../../src/onboarding/contacts.tsx';
 import { GstPage } from '../../src/onboarding/gst.tsx';
 import { ReviewPage } from '../../src/onboarding/review.tsx';
-import { Home, SessionLayout } from '../../src/pages.tsx';
-import { SellerProvider } from '../../src/seller.tsx';
+import { Home, Inbox, SellerSession } from '../../src/pages.tsx';
+import { StatePage } from '../../src/store/state.tsx';
 
 export const MAHARASHTRA = { code: 27, name: 'Maharashtra', gstCode: '27', warehouse: true };
 export const GOA = { code: 30, name: 'Goa', gstCode: '30', warehouse: false };
@@ -54,6 +58,7 @@ export interface OpenOptions {
   /** Null before it is started. */
   application?: SellerApplication | null;
   isAgreed?: boolean;
+  permissions?: readonly string[];
   replies?: Parameters<typeof fakeApiClient<typeof SELLER_ROUTES>>[1];
 }
 
@@ -62,6 +67,7 @@ export function openSeller({
   path = '/',
   application: its = application(),
   isAgreed = true,
+  permissions = [],
   replies,
 }: OpenOptions = {}) {
   const fake = fakeApiClient(SELLER_ROUTES, {
@@ -70,13 +76,16 @@ export function openSeller({
         accountId: 'b'.repeat(24),
         email: 'asha@example.com',
         app: APP,
-        permissions: [],
+        permissions,
         stepUpUntil: null,
         idleExpiresAt: '2099-01-01T00:30:00.000Z',
         endsAt: '2099-01-01T12:00:00.000Z',
       }),
     application: () =>
-      Promise.resolve({ notice: { version: 'v1.0.0', agreed: isAgreed }, application: its }),
+      Promise.resolve({
+        notice: { version: SELLER_NOTICE_VERSION, agreed: isAgreed },
+        application: its,
+      }),
     applicationOptions: () =>
       Promise.resolve({ states: [GOA, MAHARASHTRA], gstinCheck: 'dummy' as const }),
     policy: () =>
@@ -116,7 +125,7 @@ export function openSeller({
         children: [
           ...dashboardAuthRoutes(),
           {
-            element: <SessionLayout />,
+            element: <SellerSession />,
             children: [
               {
                 errorElement: <RouteError />,
@@ -128,6 +137,8 @@ export function openSeller({
                   page('application/contacts', 'Contacts for customers', <ContactsPage />),
                   page('application/agreement', 'Agreement', <AgreementPage />),
                   page('application/review', 'Your application', <ReviewPage />),
+                  page('states/:stateCode', 'One more state', <StatePage />),
+                  page('inbox', 'Inbox', <Inbox />),
                 ],
               },
             ],
@@ -137,8 +148,9 @@ export function openSeller({
     ],
     { initialEntries: [path] },
   );
+  const queryClient = createQueryClient();
   const { user } = renderUi(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <DashboardAuthProvider
         config={{
           app: APP,
@@ -149,13 +161,17 @@ export function openSeller({
           toasts,
         }}
       >
-        <SellerProvider client={client}>
-          <RouterProvider router={router} />
-        </SellerProvider>
+        <RouterProvider router={router} />
       </DashboardAuthProvider>
     </QueryClientProvider>,
   );
-  return { fake, user, where: () => router.state.location.pathname };
+  return {
+    fake,
+    user,
+    where: () => router.state.location.pathname,
+    /** Reads everything again behind the page, as coming back to the tab does. */
+    readAgain: () => act(() => queryClient.invalidateQueries()),
+  };
 }
 
 export function apiError(status: number, code: string, message: string, more: ErrorMore = {}) {
@@ -199,6 +215,38 @@ export const documentOf = (its: Partial<SellerDocument> = {}): SellerDocument =>
   bytes: 1_258_291,
   addedAt: '2026-12-30T06:30:00.000Z',
   ...its,
+});
+
+/** A state of the store that nothing is sent of. */
+export const stateOf = (its: Partial<StoreState> = {}): StoreState => ({
+  stateCode: 24,
+  name: 'Gujarat',
+  gstCode: '24',
+  status: 'toDo',
+  version: 0,
+  gstin: null,
+  document: null,
+  rejection: null,
+  ...its,
+});
+
+/** The store of an approved seller in Maharashtra, with these states besides it. */
+export const storeOf = (...states: StoreState[]): SellerStore => ({
+  sellerId: '5'.repeat(24),
+  business: BUSINESS.name,
+  brands: [{ name: 'Lotus', relation: 'owner' }],
+  approvedAt: '2026-12-30T06:30:00.000Z',
+  states: [
+    stateOf({
+      stateCode: 27,
+      name: 'Maharashtra',
+      gstCode: '27',
+      status: 'approved',
+      gstin: '27DUMMY1234A1Z0',
+    }),
+    ...states,
+  ],
+  gstinCheck: 'dummy',
 });
 
 /** All of it filled in, as it is before it is sent. */

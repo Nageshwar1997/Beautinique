@@ -1,6 +1,6 @@
 # TASK 17: Seller app (sellers ki team aur Unibelle)
 
-> **Status:** v1.0.5 (2026-12-30). Halat: implementation; charan 4 ka kram aur ST-1 ka roop tay (D-551); ST-1 ka code PR #260 se merge (`49425541`), roop §3 ke neeche; Vercel project aur live jaanch baaki (OT-48); ST-2 ka backend `11` ST-1 ke PR #261 se merge, screens branch `feat/seller-onboarding-app` pe (roop §3 ke neeche); merge ke baad "Ho gaya". Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 0 / 25 points.
+> **Status:** v1.0.7 (2026-12-30). Halat: implementation; charan 4 ka kram aur ST-1 ka roop tay (D-551); ST-1 ka code PR #260 se merge (`49425541`), roop §3 ke neeche; Vercel project aur live jaanch baaki (OT-48); ST-2 ho gaya (D-552): backend `11` ST-1 ke PR #261 se, screens PR #262 se merge (`33666567`), roop §3 ke neeche, live nahi (release teesre PR ke baad). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 4 / 25 points.
 
 ## 1. Lakshya
 
@@ -46,7 +46,15 @@ Tests: auth-ui me sign-up ke, identity me [08-identity](../08-identity/TASK.md) 
 - **GST (`gst.tsx`):** sirf chalu warehouse wale states; jiska GSTIN pehle se hai par warehouse band ho gaya wo bhi dikhta hai, hatane ke liye. Tick hatake Save se us state ka certificate delete, isliye pehle chetavni.
 - **CSP:** sirf Seller ki `connect-src` me B2 ka bucket ([27-operations](../27-operations/TASK.md)).
 
-Pehli load JS 343.2 kB (350 tak, D-506). Tests: app ke 73 (Vitest: pages ke raaste, forms contract jitne sakht, dastavez ke har kadam ki galti), aur E2E `fl-15-onboarding.spec.ts` (asli upload Garage pe, reload, do tab, bhejna, wapas lena, bina warehouse, storage band, galat file, har page pe axe). Wapas aayi aur manzoor halat test database me likhi jaati hai (`e2e/harness/seed-applications.ts`), kyunki manzoori ki screen ST-4 (`18`) ke saath aayegi.
+Pehli load JS 343.2 kB (350 tak, D-506). Tests: app ke 73 (Vitest: pages ke raaste, forms contract jitne sakht, dastavez ke har kadam ki galti), aur E2E `fl-15-onboarding.spec.ts` (asli upload Garage pe, reload, do tab, bhejna, wapas lena, bina warehouse, storage band, galat file, har page pe axe). Wapas aayi aur manzoor halat asli raaste se `fl-15-approval.spec.ts` me.
+
+**Jod (D-553, `18` ST-4 ke PR me):**
+
+- **Appeal (`onboarding/appeal.tsx`):** wapas aayi application ke card pe "Appeal", jab tak kuch badla na ho; dialog me "Why the answer is wrong". Bhejne ke baad apna card ("Take the appeal back") aur saare hisse sirf padhne ke. Lead ne jawab rakha to uska note usi card pe.
+- **Dukaan (`src/store/`):** manzoori ke baad Home pe "Your store" (business, brand, manzoori ka din, har state ka GSTIN). Account Owner ka role event se aata hai, isliye pehle pal "It is being opened" aur page khud dobara poochhta hai. "Sell from more states" sirf tab jab koi aur state khula ho; `/states/:stateCode` pe GSTIN aur certificate ka form.
+- **Inbox:** saajhe package se page aur ghanti (`notify.inbox.read`); push nahi.
+- **Saajhe hisse:** application ka padhne wala roop, dastavez ki list aur hisson ke naam ab `@beautinique/frontend-sellers` se, jo Seller Ops bhi dekhta hai; GSTIN ka field (`gstin.tsx`) aur file ka field (`FileField`) dono jagah ek.
+- **Notice `v1.0.1`:** "Who sees it" me ab ye bhi ki Beautinique ka owner form padh sakta hai, dastavez khole bina. Purana version maana hua ho to naya dobara maanna padta hai.
 
 ## 4. Niyam
 
@@ -80,7 +88,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | #    | Subtask                                                                  | Charan | Size   | Halat |
 | ---- | ------------------------------------------------------------------------ | ------ | ------ | ----- |
 | ST-1 | App ka dhaancha, sign-up aur sign-in, Vercel project, manual aur testing | 4      | L (4)  | Baaki |
-| ST-2 | Onboarding: brand ka saboot, KYC, GSTIN, agreement aur seller ka block   | 4      | L (4)  | Baaki |
+| ST-2 | Onboarding: brand ka saboot, KYC, GSTIN, agreement aur seller ka block   | 4      | L (4)  | Ho gaya |
 | ST-3 | Seller ka staff aur Own-Brand Manager                                    | 4      | M (2)  | Baaki |
 | ST-4 | Listings, variants aur daam                                              | 5      | L (4)  | Baaki |
 | ST-5 | Compliance & Quality: licence, claims ke saboot aur label                | 5      | M (2)  | Baaki |
@@ -96,4 +104,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 17 ka pehla spec aur 9 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.2 | 2026-12-29 | §3 niyam 1: ST-1 ka roop (D-551), aur uske code ka roop. |
-| v1.0.3 se v1.0.5 | 2026-12-30 | ST-1 ka code PR #260 se merge. ST-2 ke sawal (G82) aur unka faisla (D-552): §3 niyam 2; uska code ka roop §3 ke neeche. |
+| v1.0.3 se v1.0.7 | 2026-12-30 | ST-1 ka code PR #260 se merge. ST-2 ke sawal (G82) aur unka faisla (D-552): §3 niyam 2; uska code ka roop §3 ke neeche. ST-2 ho gaya: PR #262 merge (`33666567`), live nahi; 4 / 25. §3: appeal, dukaan, naya state aur Inbox (D-553), `18` ST-4 ke PR me; branch `feat/seller-approval` pe. |

@@ -3,6 +3,7 @@ import {
   dashboardAppRoutes,
   type DashboardAppParts,
 } from '@beautinique/frontend-auth-ui';
+import { INBOX_PERMISSION } from '@beautinique/frontend-inbox';
 import type { RouteObject } from 'react-router';
 
 import { APP_NAME, DATA_NOTICE_PATH } from './app.ts';
@@ -52,7 +53,7 @@ export function sellerRoutes(parts: DashboardAppParts): RouteObject[] {
   return dashboardAppRoutes({
     ...parts,
     appName: APP_NAME,
-    layout: async () => (await pages()).SessionLayout,
+    layout: async () => (await pages()).SellerSession,
     help: async () => (await pages()).SellerHelp,
     pages: [
       {
@@ -61,6 +62,16 @@ export function sellerRoutes(parts: DashboardAppParts): RouteObject[] {
         lazy: async () => ({ Component: (await pages()).Home }),
       },
       ...applicationPages,
+      {
+        path: 'states/:stateCode',
+        handle: { title: 'One more state' },
+        lazy: async () => ({ Component: (await import('./store/state.tsx')).StatePage }),
+      },
+      {
+        path: 'inbox',
+        handle: { title: 'Inbox', permission: INBOX_PERMISSION },
+        lazy: async () => ({ Component: (await pages()).Inbox }),
+      },
     ],
     publicPages: [
       {

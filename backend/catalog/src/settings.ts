@@ -12,16 +12,18 @@ const days = (words: {
   key: `catalog.${string}`;
   title: string;
   defaultValue: number;
+  /** 7 unless it says another. */
+  min?: number;
   max: number;
   description: string;
 }) => {
-  const { max, ...rest } = words;
+  const { min = 7, max, ...rest } = words;
   return defineSetting({
     ...rest,
     group: GROUP,
     unit: 'days',
     schema: int(`${words.key} is a whole number of days.`)
-      .min(7, `${words.key} is 7 or more.`)
+      .min(min, `${words.key} is ${String(min)} or more.`)
       .max(max, `${words.key} is ${String(max)} or less.`),
     change: catalogPermissions.settingsChange,
   });
@@ -43,7 +45,17 @@ export const REJECTED_DOCUMENT_DAYS = days({
   max: 180,
   description: 'The files of a rejected application that is not sent again go after this long.',
 });
-export const CATALOG_SETTINGS = [DRAFT_DAYS, REJECTED_DOCUMENT_DAYS];
+/** When Seller Ops' list says that an application waits too long (D-553 rule 5). */
+export const LATE_DAYS = days({
+  key: 'catalog.application.lateDays',
+  title: 'Days before an application is late',
+  defaultValue: 3,
+  min: 1,
+  max: 30,
+  description:
+    'An application, an appeal or a new state that waits for Seller Ops longer than this is marked “Late”.',
+});
+export const CATALOG_SETTINGS = [DRAFT_DAYS, REJECTED_DOCUMENT_DAYS, LATE_DAYS];
 
 /**
  * Which GSTINs the forms take (D-552 rule 9). Not a number, so it changes only with a release: with

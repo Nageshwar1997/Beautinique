@@ -60,13 +60,46 @@ export const applicationNotSent = (): AppError =>
     'This application changed since you opened it. Load it again.',
   );
 
+export const appealClosed = (): AppError =>
+  answer(
+    'CATALOG_APPEAL_CLOSED',
+    'This answer cannot be appealed now. Put it right and send it again.',
+  );
+
+export const appealSent = (): AppError =>
+  answer('CATALOG_APPEAL_SENT', 'Your appeal is with Seller Ops. Take it back to change the form.');
+
+export const appealNotSent = (): AppError =>
+  answer('CATALOG_APPEAL_NOT_SENT', 'This appeal was answered or taken back. Load it again.');
+
+export const storeStateClosed = (): AppError =>
+  answer('CATALOG_STORE_STATE_CLOSED', 'This state cannot be added now. Load the page again.');
+
+export const storeStateSent = (): AppError =>
+  answer(
+    'CATALOG_STORE_STATE_SENT',
+    'This state’s GSTIN is with Seller Ops. Take it back to change it.',
+  );
+
+export const storeStateNotSent = (): AppError =>
+  answer(
+    'CATALOG_STORE_STATE_NOT_SENT',
+    'This state’s GSTIN was answered or taken back. Load it again.',
+  );
+
+const mayNot = (message: string): AppError =>
+  new AppError({ status: COMMON_ERRORS.FORBIDDEN, code: 'FORBIDDEN', message });
+
+/** D-553 rule 11: who applied to sell, from any account of theirs, answers no seller. */
+export const relatedToSeller = (): AppError =>
+  mayNot('You applied to sell on Beautinique, so you cannot answer for a seller.');
+
+/** D-553 rule 3: the appeal of a rejection is answered by another one than who gave it. */
+export const ownRejection = (): AppError =>
+  mayNot('You sent this application back, so someone else answers its appeal.');
+
 /** SR-038: whoever applies does not answer, whatever other account they do it from. */
-export const ownApplication = (): AppError =>
-  new AppError({
-    status: COMMON_ERRORS.FORBIDDEN,
-    code: 'FORBIDDEN',
-    message: 'You cannot answer your own application.',
-  });
+export const ownApplication = (): AppError => mayNot('You cannot answer your own application.');
 
 /** Changed in another tab since it was opened (D-552 rule 3): neither saved nor sent. */
 export const formChanged = (): AppError =>

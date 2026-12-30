@@ -466,6 +466,7 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
       'identity.consent.give',
       'identity.session.manage',
       'identity.session.read',
+      'notify.inbox.read',
     ]);
     // Seven days without an act, and thirty at most (D-181).
     const signedInAt = clock.now().getTime() - 30 * SECOND;

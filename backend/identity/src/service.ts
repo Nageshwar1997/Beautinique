@@ -12,6 +12,7 @@ import {
   createOutbox,
   createSettings,
   createTicker,
+  openDeadLetters,
   killSwitchesFacadeOf,
   killSwitchesImplementation,
   outboxAgeSeconds,
@@ -85,6 +86,7 @@ import { sleep as realSleep, type Sleep } from './pace.ts';
 import { createPasswordReset } from './reset.ts';
 import { BROWSER_MAX, identityRegistrations, type RequestPlace } from './routes.ts';
 import { createSessionCache, noSessionCache, type CacheClient } from './session-cache.ts';
+import { createSellerOwnerInbox } from './seller-owner.ts';
 import { createSellers } from './sellers.ts';
 import { createSetup, type Setup } from './setup.ts';
 import { createSessions, type GrantSource, type SessionRecord, type Sessions } from './sessions.ts';
@@ -292,7 +294,10 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   const grants = createGrants(db, clock);
   const grantsOf: GrantSource =
     options.grants ??
-    (async (accountId, family) => [...ownGrantsOf(family), ...(await grants.of(accountId))]);
+    (async (accountId, family) => [
+      ...ownGrantsOf(family),
+      ...(await (family === 'seller' ? grants.ofSeller(accountId) : grants.of(accountId))),
+    ]);
 
   // A lock is a security event and the owner's alert (D-182, SR-014).
   const onLocked = (lock: LockedEvent): Promise<void> =>
@@ -361,6 +366,17 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       isGood: (sessionId, secret, seal) =>
         hasher.verify(secret, seal, { purpose: 'refresh_seal', ref: sessionId }),
     },
+  });
+  // The events of the other services that change a role here (D-553 rule 7).
+  const events = createSellerOwnerInbox({
+    client,
+    db,
+    clock,
+    grants,
+    sessions,
+    outbox,
+    logger,
+    alert: options.alert,
   });
   const subRoles = createSubRoles({ client, db, clock, sessions, outbox });
   const places = createStaffPlaces(logistics, logger);
@@ -524,7 +540,10 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
           app: STAFF_ROLE_APPS[baseRoleOf(grant.role)][0],
           kind: 'roleEnding',
           at: grant.validUntil.toISOString(),
-          place: [view.name, view.within].filter((part) => part !== '').join(', '),
+          place:
+            view === null
+              ? 'All of India'
+              : [view.name, view.within].filter((part) => part !== '').join(', '),
         },
         call(),
       );
@@ -670,9 +689,12 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       { name: 'ticker:identity', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: options.leakCheck.name === 'fake' ? [LEAK_CHECK_FAKE] : [],
-    // Its part of the ops snapshot: its outbox's age and its pool's longest wait (D-494).
+    inboxes: [events],
+    // Its part of the ops snapshot: its outbox's age, its dead letters and its pool's longest wait
+    // (D-494).
     probe: async () => ({
       outboxAgeSeconds: await outboxAgeSeconds(db, clock.now()),
+      deadLetters: await openDeadLetters(db),
       dbPoolWaitMs: poolWait.take(),
     }),
     accounts,

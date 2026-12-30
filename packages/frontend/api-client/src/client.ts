@@ -7,6 +7,7 @@ import {
   type RequestOptions,
   type RouteInput,
   type RouteOutput,
+  type Transport,
 } from '@beautinique/shared-contracts';
 import type { QueryFunctionContext } from '@tanstack/react-query';
 
@@ -17,7 +18,7 @@ import {
   type ApiQueryKey,
   type ApiRouteKey,
 } from './query.ts';
-import { bindServerClock, createServerClock } from './server-clock.ts';
+import { bindServerClock, createServerClock, type ServerClock } from './server-clock.ts';
 import { sleep as realSleep, type Sleep } from './sleep.ts';
 import { DEFAULT_TIMEOUT_MS } from './timeouts.ts';
 import { createAxiosTransport } from './transport.ts';
@@ -94,6 +95,14 @@ export type ApiClient<Routes extends Readonly<Record<string, AnyRoute>>> = {
 
 type Call = (input?: unknown, options?: RequestOptions) => Promise<unknown>;
 
+/** What a client's calls go over: one for an app, however many of its pages bring routes of their own. */
+interface Wire {
+  transport: Transport;
+  clock: ServerClock;
+}
+
+const wires = new WeakMap<object, Wire>();
+
 /**
  * The one client of an app (docs/RULES.md CR-27): a function per route of the contracts, typed from
  * them, over the axios transport with its headers, timeout, retry, refresh and 426.
@@ -115,9 +124,40 @@ export function createApiClient<const Routes extends Readonly<Record<string, Any
     sleep: config.sleep ?? realSleep,
     random: config.random ?? Math.random,
   });
-  const base = createClient(config.routes, transport) as unknown as Readonly<Record<string, Call>>;
+  return clientOver({ transport, clock }, config.routes);
+}
 
-  const entries = Object.entries(config.routes).map(([name, route]) => {
+/**
+ * An app's client with the routes of pages that load after its first load, whose contracts come with
+ * them (docs/DESIGN.md DS-10.9, D-506). The calls go over the same transport, so the session, its
+ * refresh and the server's time are one.
+ *
+ * A test's client has no transport: it has every route itself, and is given back as it is.
+ */
+export function clientWithRoutes<const Routes extends Readonly<Record<string, AnyRoute>>>(
+  client: object,
+  routes: Routes,
+): ApiClient<Routes> {
+  const wire = wires.get(client);
+  if (wire !== undefined) return clientOver(wire, routes);
+  const missing = Object.keys(routes).filter((name) => !(name in client));
+  if (missing.length > 0) {
+    throw new RangeError(
+      `This client is not of createApiClient, and it has no ${missing.join(', ')}.`,
+    );
+  }
+  return client as ApiClient<Routes>;
+}
+
+/** The functions of the routes, over the wire. */
+function clientOver<const Routes extends Readonly<Record<string, AnyRoute>>>(
+  wire: Wire,
+  routes: Routes,
+): ApiClient<Routes> {
+  const { transport, clock } = wire;
+  const base = createClient(routes, transport) as unknown as Readonly<Record<string, Call>>;
+
+  const entries = Object.entries(routes).map(([name, route]) => {
     const call = base[name] as Call;
     const method = Object.assign(
       (input?: unknown, options?: RequestOptions) => call(input, options),
@@ -154,5 +194,6 @@ export function createApiClient<const Routes extends Readonly<Record<string, Any
   });
   const client = Object.freeze(Object.fromEntries(entries)) as unknown as ApiClient<Routes>;
   bindServerClock(client, clock);
+  wires.set(client, wire);
   return client;
 }

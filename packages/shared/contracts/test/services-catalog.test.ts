@@ -324,6 +324,7 @@ describe('the seller’s view of it', () => {
       rejection: {
         at: AT,
         problems: [{ section: 'business', reason: 'nameMismatch', note: null }],
+        appeal: { state: 'open', text: null, sentAt: null, note: null },
       },
       deletedOn: null,
       documentsDeletedOn: AT,
@@ -356,6 +357,8 @@ describe('the seller’s view of it', () => {
 });
 
 describe('who may do what', () => {
+  const national = { scope: 'national', authenticator: true, stepUp: false, subRoleAllowed: false };
+
   it('the seller’s routes are of their own application, with an authenticator (D-184)', () => {
     expect(catalogPermissions.applicationManage).toEqual({
       name: 'catalog.application.manage',
@@ -364,7 +367,9 @@ describe('who may do what', () => {
       stepUp: false,
       subRoleAllowed: false,
     });
-    const own = CATALOG_ROUTES.filter((route) => route.apps.includes('seller'));
+    const own = CATALOG_ROUTES.filter(
+      (route) => route.permission === catalogPermissions.applicationManage,
+    );
     expect(own.map((route) => `${route.method} ${route.path} ${route.rateLimit}`)).toEqual([
       'GET /api/v1/catalog/application read',
       'GET /api/v1/catalog/application/options read',
@@ -379,28 +384,92 @@ describe('who may do what', () => {
       'POST /api/v1/catalog/application/documents/:documentId/link read',
       'POST /api/v1/catalog/application/send write',
       'POST /api/v1/catalog/application/take-back write',
+      'POST /api/v1/catalog/application/appeal write',
+      'POST /api/v1/catalog/application/appeal/take-back write',
     ]);
-    for (const route of own) {
-      expect(route.apps, route.id).toEqual(['seller']);
-      expect(route.permission, route.id).toBe(catalogPermissions.applicationManage);
-    }
+    for (const route of own) expect(route.apps, route.id).toEqual(['seller']);
+  });
+
+  it('those of an approved store are the grant’s, and a change of it has a permission of its own', () => {
+    const { storeRead, storeStateAdd } = catalogPermissions;
+    const ofStore = { scope: 'seller', authenticator: true, stepUp: false, subRoleAllowed: false };
+    expect([storeRead, storeStateAdd]).toEqual([
+      { name: 'catalog.store.read', ...ofStore },
+      { name: 'catalog.store_state.add', ...ofStore },
+    ]);
+    const own = CATALOG_ROUTES.filter(
+      ({ permission }) => permission !== 'public' && permission.scope === 'seller',
+    );
+    expect(
+      own.map((route) => [
+        `${route.method} ${route.path} ${route.rateLimit}`,
+        route.permission === storeRead ? 'read' : 'add',
+      ]),
+    ).toEqual([
+      ['GET /api/v1/catalog/store read', 'read'],
+      ['POST /api/v1/catalog/store/states/:stateCode/document upload', 'add'],
+      ['PUT /api/v1/catalog/store/states/:stateCode/document/:documentId write', 'add'],
+      ['POST /api/v1/catalog/store/states/:stateCode/send write', 'add'],
+      ['POST /api/v1/catalog/store/states/:stateCode/take-back write', 'add'],
+    ]);
+    for (const route of own) expect(route.apps, route.id).toEqual(['seller']);
   });
 
   it('SR-038, D-084: an application is answered in Admin, with a permission for all of India', () => {
-    expect(catalogPermissions.sellerDecide).toEqual({
-      name: 'catalog.seller.decide',
-      scope: 'national',
-      authenticator: true,
-      stepUp: false,
-      subRoleAllowed: false,
-    });
+    expect(catalogPermissions.sellerDecide).toEqual({ name: 'catalog.seller.decide', ...national });
     for (const route of [catalogRoutes.sellerApprove, catalogRoutes.sellerReject]) {
       expect(route.apps).toEqual(['admin']);
       expect(route.permission).toBe(catalogPermissions.sellerDecide);
       expect(messages(route.params, { applicationId: 'x' })).toEqual(['applicationId is an id.']);
     }
-    expect(CATALOG_ROUTES).toHaveLength(15);
+    expect(CATALOG_ROUTES).toHaveLength(32);
     for (const route of CATALOG_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
+  });
+
+  it('D-553 rules 3 and 4: Master reads, and opens and answers nothing; an appeal is the Lead’s', () => {
+    const { sellerRead, documentOpen, sellerDecide, appealAnswer } = catalogPermissions;
+    expect([sellerRead, documentOpen, appealAnswer]).toEqual([
+      { name: 'catalog.seller.read', ...national },
+      { name: 'catalog.document.open', ...national },
+      { name: 'catalog.appeal.answer', ...national },
+    ]);
+    const staff = CATALOG_ROUTES.filter(
+      ({ permission }) => permission !== 'public' && permission.scope === 'national',
+    );
+    const names = new Map([
+      [sellerRead, 'read'],
+      [documentOpen, 'open'],
+      [sellerDecide, 'decide'],
+      [appealAnswer, 'appeal'],
+    ]);
+    expect(
+      staff.map((route) => [
+        `${route.method} ${route.path} ${route.rateLimit}`,
+        route.permission === 'public' ? 'public' : names.get(route.permission),
+        route.apps,
+      ]),
+    ).toEqual([
+      ['GET /api/v1/catalog/applications read', 'read', ['admin', 'master']],
+      ['GET /api/v1/catalog/applications/counts read', 'read', ['admin', 'master']],
+      ['GET /api/v1/catalog/applications/:applicationId read', 'read', ['admin', 'master']],
+      [
+        'POST /api/v1/catalog/applications/:applicationId/documents/:documentId/link read',
+        'open',
+        ['admin'],
+      ],
+      ['POST /api/v1/catalog/applications/:applicationId/approve write', 'decide', ['admin']],
+      ['POST /api/v1/catalog/applications/:applicationId/reject write', 'decide', ['admin']],
+      [
+        'POST /api/v1/catalog/applications/:applicationId/appeal/approve write',
+        'appeal',
+        ['admin'],
+      ],
+      ['POST /api/v1/catalog/applications/:applicationId/appeal/keep write', 'appeal', ['admin']],
+      ['GET /api/v1/catalog/store-states read', 'read', ['admin', 'master']],
+      ['POST /api/v1/catalog/store-states/:requestId/document/link read', 'open', ['admin']],
+      ['POST /api/v1/catalog/store-states/:requestId/approve write', 'decide', ['admin']],
+      ['POST /api/v1/catalog/store-states/:requestId/reject write', 'decide', ['admin']],
+    ]);
   });
 
   it('its settings are Master’s, with a fresh code (D-522)', () => {
@@ -428,6 +497,12 @@ describe('what others hear', () => {
       CATALOG_DOCUMENTS_FULL: 409,
       CATALOG_DOCUMENT_REFUSED: 422,
       CATALOG_APPLICATION_NOT_SENT: 409,
+      CATALOG_APPEAL_CLOSED: 409,
+      CATALOG_APPEAL_SENT: 409,
+      CATALOG_APPEAL_NOT_SENT: 409,
+      CATALOG_STORE_STATE_CLOSED: 409,
+      CATALOG_STORE_STATE_SENT: 409,
+      CATALOG_STORE_STATE_NOT_SENT: 409,
     });
   });
 
@@ -439,6 +514,14 @@ describe('what others hear', () => {
       ['catalog.application.takenBack', ['status']],
       ['catalog.application.approved', ['status', 'sellerId']],
       ['catalog.application.rejected', ['status', 'sections']],
+      ['catalog.document.opened', ['kind', 'documentId']],
+      ['catalog.appeal.sent', ['appeal']],
+      ['catalog.appeal.takenBack', ['appeal']],
+      ['catalog.appeal.answered', ['appeal', 'status', 'sellerId']],
+      ['catalog.storeState.sent', ['state', 'status']],
+      ['catalog.storeState.takenBack', ['state', 'status']],
+      ['catalog.storeState.approved', ['state', 'status']],
+      ['catalog.storeState.rejected', ['state', 'status', 'reason']],
       ['catalog.setting.changed', ['value', 'usesDefault']],
     ]);
   });
@@ -455,12 +538,19 @@ describe('what others hear', () => {
       correlationId: 'r',
       causationId: 'r',
     };
-    const data = { applicationId: ID, accountId: ID, status: 'approved', sellerId: ID };
+    const data = {
+      applicationId: ID,
+      accountId: ID,
+      status: 'approved',
+      sellerId: ID,
+      sections: [],
+      byAppeal: true,
+    };
     expect(sellerStatusChangedEvent.schema.parse({ ...envelope, data })).toMatchObject({ data });
     expect(
       sellerStatusChangedEvent.schema.safeParse({
         ...envelope,
-        data: { ...data, status: 'draft', sellerId: null },
+        data: { ...data, status: 'rejected', sellerId: null, sections: ['brand', 'gst'] },
       }).success,
     ).toBe(true);
     expect(

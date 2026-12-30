@@ -1,5 +1,4 @@
 import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
-import { NO_WORD_KINDS, toUiError, type UiError } from '@beautinique/frontend-api-client';
 import {
   Alert,
   Badge,
@@ -26,12 +25,17 @@ import {
 } from '@beautinique/shared-contracts';
 import { useState, type ReactNode } from 'react';
 
+import { useFocusOnNew } from '../focus.ts';
 import { useSellerClient } from '../seller.tsx';
+import { StoreOnHome } from '../store/home.tsx';
+import { Failure, useAct } from './act.tsx';
+import { AppealPart, AppealedCard } from './appeal.tsx';
 import {
   REVIEW_PATH,
   SECTION,
   StateBadge,
   dayOf,
+  isAppealed,
   isOpen,
   openSections,
   problemOf,
@@ -51,46 +55,13 @@ const ICONS: Readonly<Record<SellerSection, ReactNode>> = Object.freeze({
   agreement: <AgreementIcon size={20} />,
 });
 
-/** A call of a button, with its failure for the card. */
-function useAct() {
-  const { readAgain } = useKeep();
-  const [isPending, setPending] = useState(false);
-  const [failure, setFailure] = useState<UiError>();
-  return {
-    isPending,
-    failure,
-    run: async (act: () => Promise<void>) => {
-      setPending(true);
-      setFailure(undefined);
-      try {
-        await act();
-      } catch (error) {
-        const failed = toUiError(error);
-        setFailure(failed);
-        if (failed.kind === 'conflict' || NO_WORD_KINDS.has(failed.kind)) void readAgain();
-      } finally {
-        setPending(false);
-      }
-    },
-  };
-}
-
-function Failure({ failure }: { failure: UiError | undefined }) {
-  if (failure === undefined) return null;
-  return (
-    <Alert tone="error" live title={failure.message}>
-      {failure.requestId === undefined ? null : <p>Ref {failure.requestId}</p>}
-    </Alert>
-  );
-}
-
 /** The notice about the business's details, with one empty tick (D-552 rule 7). */
 function NoticeCard({ version, isStarted }: { version: string; isStarted: boolean }) {
   const client = useSellerClient();
   const { readAgain } = useKeep();
   const [isAgreed, setAgreed] = useState(false);
   const [isAsked, setAsked] = useState(false);
-  const { isPending, failure, run } = useAct();
+  const { isPending, failure, run } = useAct(readAgain);
   // Nobody agrees to a text that this app does not have: the one it shows is of its own version.
   const isOld = version !== SELLER_NOTICE_VERSION;
   return (
@@ -165,7 +136,7 @@ function NoticeCard({ version, isStarted }: { version: string; isStarted: boolea
 function StartCard() {
   const client = useSellerClient();
   const { readAgain } = useKeep();
-  const { isPending, failure, run } = useAct();
+  const { isPending, failure, run } = useAct(readAgain);
   return (
     <Card title="Your application to sell" index={0} headingLevel={2}>
       <Failure failure={failure} />
@@ -325,14 +296,15 @@ function RejectedCard({ application }: { application: SellerApplication }) {
           again before that.
         </p>
       )}
+      <AppealPart application={application} />
     </Card>
   );
 }
 
 function SentCard({ application }: { application: SellerApplication }) {
   const client = useSellerClient();
-  const { keep, say } = useKeep();
-  const { isPending, failure, run } = useAct();
+  const { keep, readAgain, say } = useKeep();
+  const { isPending, failure, run } = useAct(readAgain);
   return (
     <Card
       title="Your application is with Seller Ops"
@@ -395,6 +367,10 @@ function ApprovedCard({ application }: { application: SellerApplication }) {
   );
 }
 
+/** Which card it is: another one is another thing to do. */
+const cardOf = (application: SellerApplication) =>
+  isAppealed(application) ? 'appealed' : application.status;
+
 function StatusCard({ application }: { application: SellerApplication }) {
   switch (application.status) {
     case 'draft':
@@ -402,9 +378,18 @@ function StatusCard({ application }: { application: SellerApplication }) {
     case 'submitted':
       return <SentCard application={application} />;
     case 'rejected':
-      return <RejectedCard application={application} />;
+      return isAppealed(application) ? (
+        <AppealedCard application={application} />
+      ) : (
+        <RejectedCard application={application} />
+      );
     case 'approved':
-      return <ApprovedCard application={application} />;
+      return (
+        <>
+          <ApprovedCard application={application} />
+          <StoreOnHome />
+        </>
+      );
   }
 }
 
@@ -412,6 +397,9 @@ function StatusCard({ application }: { application: SellerApplication }) {
 export function ApplicationOnHome() {
   const client = useSellerClient();
   const page = useApplication();
+  const its = page.data?.application;
+  const card = its == null ? undefined : cardOf(its);
+  const part = useFocusOnNew(card);
   if (page.isPending) {
     return (
       <div aria-busy="true">
@@ -435,7 +423,13 @@ export function ApplicationOnHome() {
       ) : application === null ? (
         <StartCard />
       ) : (
-        <StatusCard key={application.status} application={application} />
+        <div
+          ref={part}
+          tabIndex={-1}
+          className="flex flex-col gap-6 rounded-xl focus-visible:focus-ring"
+        >
+          <StatusCard key={card} application={application} />
+        </div>
       )}
     </>
   );

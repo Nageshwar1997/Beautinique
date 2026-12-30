@@ -11,11 +11,12 @@ import { APP_NAMES, accountAppOf, sessionFileOf } from './harness/staff.ts';
 // With one worker, projects ready at the same time run in the order of APP_PORTS: Master's flows (and
 // their "End all sessions") end before Admin signs in. A run of every app also waits for the flows of the apps
 // before it on the same account: "My devices" signs out the account's other sessions (D-535).
-// Seller's account is its own (D-551), made in its setup, which waits for Master's: that one starts
-// from an empty identity. Customer has no sign-in yet (D-542): no setup and no session, and its own
-// spec files alone, which the dashboard apps leave out. `npm run test:e2e` builds first (harness/build.ts); the real containers
-// are up (`npm run infra:up -- backend media mail`). CI refuses `.only` (RT-26) and retries nothing, so
-// a flaky flow shows.
+// Seller's account is its own (D-551), made in its setup, which waits for Master's in every run: that
+// one starts from an empty identity, and it is Master who invites the Seller Ops of FL-15 (D-553).
+// Customer has no sign-in yet (D-542): no setup and no session, and its own spec files alone, which
+// the dashboard apps leave out. `npm run test:e2e` builds first (harness/build.ts); the real
+// containers are up (`npm run infra:up -- backend media mail`). CI refuses `.only` (RT-26) and
+// retries nothing, so a flaky flow shows.
 const ci = Boolean(process.env.CI);
 /** A run of named apps (`--project`), as each job of CI: it waits for no other app's flows. */
 const named = process.argv.some((arg) => arg.startsWith('--project'));
@@ -23,7 +24,7 @@ const named = process.argv.some((arg) => arg.startsWith('--project'));
 /** What an app's setup waits for: its account's setup, and the account's flows before it. */
 function setupAfter(app: string): string[] {
   const account = accountAppOf(app);
-  if (account === app) return app === 'master' || named ? [] : ['master-setup'];
+  if (account === app) return app === 'master' ? [] : ['master-setup'];
   const apps = Object.keys(APP_PORTS);
   const before = apps
     .slice(0, apps.indexOf(app))

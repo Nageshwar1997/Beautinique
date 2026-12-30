@@ -29,6 +29,8 @@ describe("Master's Staff page (AC-MASTER-6, D-545)", () => {
       'State Admin',
       'Super Admin',
       'Admin',
+      'Seller Ops Lead',
+      'Seller Ops Executive',
     ]);
   });
 

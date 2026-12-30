@@ -27,9 +27,16 @@ A dashboard app is its pages and one call (D-550, D-551):
 
 ```tsx
 // client.ts
+// Only pages.tsx and the pages import this: it stays out of the first load.
 export const MASTER_ROUTES = Object.freeze({ ...DASHBOARD_APP_ROUTES, ...masterRoutes });
-export const createMasterClient = (parts: DashboardClientParts) =>
-  createDashboardClient({ app: 'master', routes: MASTER_ROUTES, ...parts });
+export type MasterClient = ApiClient<typeof MASTER_ROUTES>;
+
+// pages.tsx: the layout gives the pages their client.
+export const MasterSession = () => (
+  <MasterProvider client={usePagesClient(MASTER_ROUTES)}>
+    <SessionLayout /> {/* a DashboardSession with the app's nav */}
+  </MasterProvider>
+);
 
 // routes.tsx: the pages inside the session are one lazy chunk.
 const pages = () => import('./pages.tsx');
@@ -37,7 +44,7 @@ export const masterRoutesOf = (parts: DashboardAppParts) =>
   dashboardAppRoutes({
     ...parts,
     appName: 'Master',
-    layout: async () => (await pages()).SessionLayout, // a DashboardSession with the app's nav
+    layout: async () => (await pages()).MasterSession,
     help: async () => (await pages()).MasterHelp, // a HelpPage
     pages: [
       {
@@ -56,7 +63,6 @@ startDashboardApp({
   pitch: MASTER_PITCH,
   appVersion: __BQ_APP_VERSION__,
   wakeUrl: __BQ_WAKE_URL__,
-  createClient: createMasterClient,
   routes: masterRoutesOf,
 });
 ```
@@ -173,9 +179,10 @@ await stepUp.run(
 
 A whole dashboard app (D-550):
 
-- `startDashboardApp` (`app`, `appName`, `host`, `pitch`, `appVersion`, `wakeUrl`, `createClient`, `routes`, `Provider?`): makes the app's one client, its stores, the error reporter (which listens before the first render) and the router, and renders into `#root`. `Provider` (`client`, `children`) holds what the app's own pages need, around the router. It gives back a function that stops it all, for tests.
+- `startDashboardApp` (`app`, `appName`, `host`, `pitch`, `appVersion`, `wakeUrl`, `routes`, `createClient?`): makes the app's one client, its stores, the error reporter (which listens before the first render) and the router, and renders into `#root`. The client has `DASHBOARD_APP_ROUTES`; the pages inside the session bring their own. It gives back a function that stops it all, for tests.
 - `dashboardAppRoutes` (`appName`, `layout`, `help`, `pages`, `publicPages?`, and the `DashboardAppParts` that `startDashboardApp` gives): the root, `dashboardAuthRoutes()`, the app's own pages outside the session (`publicPages`, such as a sign-up), and inside the session the app's pages, then Security, Help, Credits and "Not found", each with its error screen. The layout, Help and Credits load only when they are asked for.
 - `createDashboardClient` (`app`, `routes`, `appVersion`, `sessionEvents`, `shellEvents`, `baseUrl?`): the app's API client, which refreshes with `DASHBOARD_REFRESH_ROUTE` and tells the stores. `DASHBOARD_APP_ROUTES`: `DASHBOARD_AUTH_ROUTES` and logs' `clientErrors`. `DashboardAppClient`, `DashboardClientParts`.
+- `usePagesClient(routes)`: the app's one client with the routes of pages that load later, whose contracts come with their chunk and not with the first load (DS-10.9, D-506).
 - `DashboardSignInHelp` (`children?`): the "Signing in" part of a Help page: a lost phone, a forgotten password, and who resets the authenticator (`children` in place of the words of the app's family, "Ask the Master ..." for the staff).
 - `dashboardFamilyOf(app)` (`DashboardFamily`): `staff`, whose accounts come from an invite, or `partner`, whose people sign up by themselves. It decides the words of the sign-in pages ("Work email" or "Email"), whether sign-in offers "Create your account", and how long the shell waits without an act: 30 minutes for the staff, 7 days for a partner (D-181).
 

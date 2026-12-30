@@ -16,7 +16,6 @@ import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-rout
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, HOST } from '../src/app.ts';
-import { SUPPORT_DESK_ROUTES, createSupportDeskClient } from '../src/client.ts';
 import { Home, HomeView, NAV, SessionLayout, SupportDeskHelp } from '../src/pages.tsx';
 import { SUPPORT_DESK_PITCH } from '../src/pitch.tsx';
 import { supportDeskRoutes } from '../src/routes.tsx';
@@ -68,18 +67,9 @@ describe('Support Desk (21-app-support-desk ST-1, D-505, D-550)', () => {
   });
 
   it("calls the staff sign-in and session routes and logs' client errors, all open to Support Desk", () => {
-    expect(SUPPORT_DESK_ROUTES).toEqual(DASHBOARD_APP_ROUTES);
-    for (const route of Object.values(SUPPORT_DESK_ROUTES)) {
+    for (const route of Object.values(DASHBOARD_APP_ROUTES)) {
       expect(route.apps, route.id).toContain('support-desk');
     }
-    const sessionEvents = createSessionEvents();
-    const client = createSupportDeskClient({
-      appVersion: '1.0.0',
-      sessionEvents,
-      shellEvents: createShellEvents(),
-    });
-    expect(Object.keys(client).sort()).toEqual(Object.keys(SUPPORT_DESK_ROUTES).sort());
-    sessionEvents.close();
   });
 
   it('the nav has Home and Security, for everyone who is signed in (D-550)', () => {

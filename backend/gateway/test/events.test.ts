@@ -86,9 +86,10 @@ describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => 
     expect(SERVICES_JOINED.find((entry) => entry.service === 'notify')?.subscribers).toEqual([
       'notify',
     ]);
-    expect(
-      SERVICES_JOINED.find((entry) => entry.service === 'identity')?.subscribers,
-    ).toBeUndefined();
+    // An approved seller comes to identity, for the role in the store (D-553 rule 7).
+    expect(SERVICES_JOINED.find((entry) => entry.service === 'identity')?.subscribers).toEqual([
+      'identity',
+    ]);
   });
 });
 
@@ -128,12 +129,12 @@ describe('bundle mode: an event is a call to the inbox in the process (D-486 rul
     expect(SERVICES_JOINED.map((entry) => entry.service).indexOf('notify')).toBeLessThan(
       SERVICES_JOINED.map((entry) => entry.service).indexOf('audit'),
     );
-    expect([...delivery.subscribers]).toEqual(['notify', 'audit']);
+    expect([...delivery.subscribers]).toEqual(['notify', 'audit', 'identity']);
     // Until audit is open, a try fails and the dispatcher tries again later.
     expect(await delivery.deliver(request)).toBe('failed');
     const { inbox } = fakeInbox('audit');
     modules.push(moduleOf('audit', [inbox]));
-    expect([...delivery.subscribers]).toEqual(['notify', 'audit']);
+    expect([...delivery.subscribers]).toEqual(['notify', 'audit', 'identity']);
     expect(await delivery.deliver(request)).toBe('delivered');
   });
 

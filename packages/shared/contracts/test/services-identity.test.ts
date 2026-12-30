@@ -11,6 +11,7 @@ import {
   AREA_ROLES,
   AUDIT_PRODUCERS,
   AUDIT_VALUE_MAX_LENGTH,
+  APPOINTED_ROLES,
   baseRoleOf,
   buildOpenApi,
   buildRouteManifest,
@@ -31,10 +32,12 @@ import {
   identityPermissions,
   identityRoutes,
   INVITE_HOURS,
+  isNationalRole,
   isSubRoleId,
   PASSWORD_APPS,
   PASSWORD_INPUT_MAX,
   PASSWORD_LENGTH,
+  NATIONAL_ROLES,
   PERSON_NAME,
   placeStaffSchema,
   POLICIES,
@@ -959,7 +962,7 @@ describe('the staff and their invites (D-545)', () => {
     lastDay: '2027-12-26',
   };
 
-  it('three roles of an area, each of its own level, and the apps each role opens', () => {
+  it('three roles of an area, each of its own level, two for all of India, and the apps each opens', () => {
     expect(AREA_ROLES).toEqual(['stateAdmin', 'superAdmin', 'admin']);
     expect(AREA_ROLE_LEVELS).toEqual({
       stateAdmin: 'state',
@@ -968,12 +971,17 @@ describe('the staff and their invites (D-545)', () => {
     });
     // The highest role has the highest place, down to the lowest.
     expect(AREA_ROLES.map((role) => AREA_ROLE_LEVELS[role])).toEqual(AREA_LEVELS);
-    expect(STAFF_ACCOUNT_ROLES).toEqual(['master', ...AREA_ROLES]);
+    expect(NATIONAL_ROLES).toEqual(['sellerOpsLead', 'sellerOpsExecutive']);
+    expect(APPOINTED_ROLES).toEqual([...AREA_ROLES, ...NATIONAL_ROLES]);
+    expect([...APPOINTED_ROLES, 'master', null].filter(isNationalRole)).toEqual(NATIONAL_ROLES);
+    expect(STAFF_ACCOUNT_ROLES).toEqual(['master', ...APPOINTED_ROLES]);
     expect(STAFF_ROLE_APPS).toEqual({
       master: ['master', 'super-admin', 'admin', 'support-desk'],
       stateAdmin: ['super-admin'],
       superAdmin: ['super-admin'],
       admin: ['admin'],
+      sellerOpsLead: ['admin'],
+      sellerOpsExecutive: ['admin'],
     });
     expect(Object.isFrozen(AREA_ROLE_LEVELS)).toBe(true);
     expect(Object.isFrozen(STAFF_ROLE_APPS)).toBe(true);
@@ -1137,7 +1145,7 @@ describe('the staff and their invites (D-545)', () => {
     expect(messages(staffGrantSchema, { ...grant, place: { ...place, code: 1 } })).toBeUndefined();
   });
 
-  it('an invite is a name, an email, a role of an area, its place and its last day', () => {
+  it('an invite is a name, an email, a role, its place or none, and its last day', () => {
     const { body, response, errors, status } = invites.create;
     expect(status).toBe(201);
     expect(response).toBe(staffInviteSchema);
@@ -1145,7 +1153,7 @@ describe('the staff and their invites (D-545)', () => {
     expect(messages(body, {})).toEqual([
       'name is required.',
       'email is required.',
-      'role is a role of an area, or a sub-role.',
+      'role is a role that an invite gives.',
       'placeCode is an LGD code, a whole number.',
       'lastDay is a day, YYYY-MM-DD.',
     ]);
@@ -1164,8 +1172,12 @@ describe('the staff and their invites (D-545)', () => {
       ]);
     // Master's own role is never given by an invite (D-488).
     expect(messages(body, { ...newInvite, role: 'master' })).toEqual([
-      'role is a role of an area, or a sub-role.',
+      'role is a role that an invite gives.',
     ]);
+    // One for all of India has no place (D-553 rule 1).
+    expect(
+      messages(body, { ...newInvite, role: 'sellerOpsExecutive', placeCode: null }),
+    ).toBeUndefined();
     expect(messages(body, { ...newInvite, placeCode: 0 })).toEqual([
       'placeCode is an LGD code of 1 or more.',
     ]);
@@ -1190,11 +1202,15 @@ describe('the staff and their invites (D-545)', () => {
     expect(messages(staffInviteSchema, invite)).toBeUndefined();
     // Its email has not gone yet.
     expect(messages(staffInviteSchema, { ...invite, sentAt: null })).toBeUndefined();
+    // For all of India (D-553 rule 1).
+    expect(
+      messages(staffInviteSchema, { ...invite, role: 'sellerOpsLead', place: null }),
+    ).toBeUndefined();
     for (const wrong of [
       { ...invite, code: 'x' },
       { ...invite, id: 'x' },
       { ...invite, role: 'master' },
-      { ...invite, place: null },
+      { ...invite, place: undefined },
       { ...invite, lastDay: 'soon' },
       { ...invite, sentAt: 'now' },
       { ...invite, expiresAt: null },
@@ -1424,7 +1440,7 @@ describe('the sub-roles that Master makes (D-546)', () => {
     };
     expect(messages(invites.create.body, invite)).toBeUndefined();
     expect(messages(invites.create.body, { ...invite, role: `x${subRole.id}` })).toEqual([
-      'role is a role of an area, or a sub-role.',
+      'role is a role that an invite gives.',
     ]);
   });
 

@@ -224,6 +224,40 @@ describe.skipIf(!runs)("a person's own news on the real MongoDB (07 ST-5, D-541,
     expect((await only()).notice).toMatchObject({ due: false, sentBy: 'email' });
   });
 
+  test('D-553 rule 9: an app without a push gives its news by email, and no browser is asked for', async () => {
+    const { turnOn, notices, items, asked, pushed, emails, pending } = await open();
+    await turnOn('phone', 'seller-1');
+    clock.set(NIGHT);
+    const params = { day: '2026-12-03', sections: 'brand,gst' };
+    await withTransaction(
+      client,
+      (session) =>
+        notices.add({ accountId: 'seller-1', template: 'sellerSentBack@1', params }, session),
+      { clock },
+    );
+    const item = await items.findOne({ accountId: 'seller-1' });
+    expect(item).toMatchObject({ app: 'seller', read: false, notice: { due: true } });
+    expect(await pending()).toEqual([]);
+
+    clock.set(new Date('2026-12-04T03:30:00.000Z'));
+    const id = item?._id.toHexString() ?? '';
+    expect(await pending()).toEqual([id]);
+    await notices.run(id);
+    await notices.run(id);
+    expect([asked, pushed()]).toEqual([[], []]);
+    expect(emails).toEqual([
+      {
+        id,
+        line: 'other',
+        template: 'sellerSentBack@1',
+        app: 'seller',
+        recipient: { kind: 'account', accountId: 'seller-1' },
+        params,
+        dayOnly: true,
+      },
+    ]);
+  });
+
   test('SR-074: a browser whose session is over gets nothing, and its subscription goes', async () => {
     const { turnOn, news, notices, over, pushed, subs, emails, asked } = await open();
     await turnOn('phone');

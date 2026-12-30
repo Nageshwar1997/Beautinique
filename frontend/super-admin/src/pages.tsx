@@ -1,6 +1,11 @@
 import { HelpPage, HelpTopic, type ShellNavItem } from '@beautinique/frontend-app-shell';
 import { Choose, ChooseState } from '@beautinique/frontend-areas';
-import { AUTH_PATHS, DashboardSession, DashboardSignInHelp } from '@beautinique/frontend-auth-ui';
+import {
+  AUTH_PATHS,
+  DashboardSession,
+  DashboardSignInHelp,
+  usePagesClient,
+} from '@beautinique/frontend-auth-ui';
 import {
   MailIcon,
   MapIcon,
@@ -12,6 +17,8 @@ import { INBOX_PATH, INBOX_PERMISSION, OwnInbox, OwnInboxBell } from '@beautiniq
 import { identityPermissions, logisticsPermissions } from '@beautinique/shared-contracts';
 
 import { APP_NAME, HOST } from './app.ts';
+import { SUPER_ADMIN_ROUTES } from './client.ts';
+import { SuperAdminProvider } from './super-admin.tsx';
 
 // The pages inside the session: one chunk of their own, which a visit that starts at sign-in loads
 // only after it (DS-10.9, D-505).
@@ -73,6 +80,15 @@ export function SessionLayout() {
       askWho={ASK_WHO}
       actions={<OwnInboxBell />}
     />
+  );
+}
+
+/** The session: its layout, with the app's client for these pages, whose routes come with them. */
+export function SuperAdminSession() {
+  return (
+    <SuperAdminProvider client={usePagesClient(SUPER_ADMIN_ROUTES)}>
+      <SessionLayout />
+    </SuperAdminProvider>
   );
 }
 

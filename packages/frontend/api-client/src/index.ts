@@ -1,6 +1,7 @@
 export { ApiError } from '@beautinique/shared-contracts';
 
 export {
+  clientWithRoutes,
   createApiClient,
   type ApiClient,
   type ApiClientConfig,

@@ -1,6 +1,7 @@
 import { Card } from '@beautinique/frontend-app-shell';
 import { Radio } from '@beautinique/frontend-components';
 import { RadioGroupFormField, TextFormField } from '@beautinique/frontend-forms';
+import { RELATION_WORDS } from '@beautinique/frontend-sellers';
 import {
   BRAND_NAME_MAX,
   BRAND_RELATIONS,
@@ -10,7 +11,7 @@ import {
 import { object, string, type output } from 'zod';
 
 import { useSellerClient } from '../seller.tsx';
-import { RELATION_WORDS, SectionDetails } from './details.tsx';
+import { SectionDetails } from './details.tsx';
 import { DocumentField } from './documents.tsx';
 import { SectionForm, type PartForm } from './section-form.tsx';
 import { SectionPage } from './section-page.tsx';

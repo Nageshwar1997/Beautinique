@@ -12,4 +12,5 @@
 @import '@beautinique/frontend-areas/tailwind.css';
 @import '@beautinique/frontend-staff/tailwind.css';
 @import '@beautinique/frontend-inbox/tailwind.css';
+@import '@beautinique/frontend-sellers/tailwind.css';
 @source '.';

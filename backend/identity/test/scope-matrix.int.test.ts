@@ -40,6 +40,8 @@ import {
 const runs = await integrationRuns('scope-matrix.int.test.ts', [MONGO_PORT]);
 const BASE = '/api/v1/identity';
 const LAST_DAY = '2027-05-31';
+/** The roles that Master gives: of an area, and for all of India (D-553 rule 2). */
+const MASTER_GIVES = ['stateAdmin', 'superAdmin', 'admin', 'sellerOpsLead', 'sellerOpsExecutive'];
 
 /** Who asks about the staff, and in which app: one of each role for each place. */
 const ASKERS = {
@@ -216,8 +218,8 @@ const MATRIX: Readonly<Record<string, Entry>> = {
   'identity.staff.roles': {
     shows: (json) => json['roles'],
     to: {
-      master: ['stateAdmin', 'superAdmin', 'admin'],
-      'master in Super Admin': ['stateAdmin', 'superAdmin', 'admin'],
+      master: MASTER_GIVES,
+      'master in Super Admin': MASTER_GIVES,
       'State Admin of Maharashtra': ['superAdmin'],
       'State Admin of Gujarat': ['superAdmin'],
       'Super Admin of Pune': ['admin'],
