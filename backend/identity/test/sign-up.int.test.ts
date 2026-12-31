@@ -51,7 +51,12 @@ import {
   type SignUpRecord,
 } from '../src/sign-up.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
-import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
+import {
+  QUIET_TICKER,
+  TEST_FIELD_KEYS,
+  TEST_HOLD_KEY,
+  TEST_SUBSCRIBERS,
+} from './utils/service-options.ts';
 
 const runs = await integrationRuns('sign-up.int.test.ts', [MONGO_PORT]);
 
@@ -299,6 +304,7 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
       dbName,
       blindKeys: KEYS,
       fieldKeys: TEST_FIELD_KEYS,
+      holdKey: TEST_HOLD_KEY,
       ...QUIET_TICKER,
       leakCheck: { name: 'fake', check: () => Promise.resolve('clean') },
       clock,
@@ -324,7 +330,7 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
       },
       facades,
       delivery: {
-        subscribers: new Set(['audit', 'notify']),
+        subscribers: TEST_SUBSCRIBERS,
         deliver: () => Promise.resolve('delivered'),
       },
       sleep: (ms) => {

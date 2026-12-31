@@ -52,7 +52,12 @@ import { issueSetupToken, SETUP_TOKENS, type SetupTokenRecord } from '../src/set
 import { createSignIn } from '../src/sign-in.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import { memoryValkey } from './utils/memory-valkey.ts';
-import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
+import {
+  QUIET_TICKER,
+  TEST_FIELD_KEYS,
+  TEST_HOLD_KEY,
+  TEST_SUBSCRIBERS,
+} from './utils/service-options.ts';
 
 const runs = await integrationRuns('authenticator.int.test.ts', [MONGO_PORT]);
 
@@ -279,6 +284,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     dbName,
     blindKeys: KEYS,
     fieldKeys: TEST_FIELD_KEYS,
+    holdKey: TEST_HOLD_KEY,
     ...QUIET_TICKER,
     leakCheck: { name: 'fake', check: () => Promise.resolve('clean') },
     clock,
@@ -312,7 +318,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       return held.length === 0 ? onlyTheApp() : held;
     },
     delivery: {
-      subscribers: new Set(['audit', 'notify']),
+      subscribers: TEST_SUBSCRIBERS,
       deliver: () => Promise.resolve('delivered'),
     },
     sleep: () => Promise.resolve(),

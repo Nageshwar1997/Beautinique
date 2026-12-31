@@ -27,6 +27,7 @@ import { ACCOUNTS, type AccountFamily } from '../src/accounts.ts';
 import { AUTHENTICATORS } from '../src/authenticators.ts';
 import { CODES } from '../src/codes.ts';
 import { identityCollections } from '../src/collections.ts';
+import { CONSENTS } from '../src/consents.ts';
 import { CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
 import { DEVICES } from '../src/devices.ts';
 import { identityFacade } from '../src/facade.ts';
@@ -57,7 +58,12 @@ import {
   MONGO_PORT,
   MONGO_URI,
 } from './utils/containers.ts';
-import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
+import {
+  QUIET_TICKER,
+  TEST_FIELD_KEYS,
+  TEST_HOLD_KEY,
+  TEST_SUBSCRIBERS,
+} from './utils/service-options.ts';
 
 const runs = await integrationRuns('sessions.int.test.ts', [MONGO_PORT]);
 
@@ -323,6 +329,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       dbName,
       blindKeys: KEYS,
       fieldKeys: TEST_FIELD_KEYS,
+      holdKey: TEST_HOLD_KEY,
       ...QUIET_TICKER,
       leakCheck,
       clock,
@@ -339,7 +346,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       },
       facades: fakeFacades(calls),
       delivery: {
-        subscribers: new Set(['audit', 'notify']),
+        subscribers: TEST_SUBSCRIBERS,
         deliver: () => Promise.resolve('delivered'),
       },
       sleep: (ms) => {
@@ -1270,6 +1277,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       ACCOUNTS,
       AUTHENTICATORS,
       CODES,
+      CONSENTS,
       CREDENTIALS,
       GRANTS,
       KNOWN_BROWSERS,
@@ -1314,6 +1322,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       dbName,
       blindKeys: KEYS,
       fieldKeys: TEST_FIELD_KEYS,
+      holdKey: TEST_HOLD_KEY,
       ...QUIET_TICKER,
       leakCheck,
       clock,
@@ -1321,7 +1330,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       actorOf: () => undefined,
       facades: fakeFacades(calls),
       delivery: {
-        subscribers: new Set(['audit', 'notify']),
+        subscribers: TEST_SUBSCRIBERS,
         deliver: () => Promise.resolve('delivered'),
       },
     });

@@ -161,6 +161,11 @@ export const catalogAuditActions = defineAuditActions('catalog', {
       'An Account Owner changed who customers reach at their store: which part, and never a name, an email or a phone.',
     shown: [],
   },
+  'store.closed': {
+    description:
+      'A store closed with its owner’s account: its brand and its GSTINs are free, and its files stay their years.',
+    shown: ['status'],
+  },
   'setting.changed': {
     description: 'A setting of catalog was changed from Master, with the reason.',
     shown: ['value', 'usesDefault'],

@@ -5,6 +5,7 @@ import {
   createCodeHasher,
   createFieldCipher,
   type Keyring,
+  type SealingKey,
 } from '@beautinique/backend-crypto';
 import {
   createDispatcher,
@@ -59,6 +60,8 @@ import {
 } from './authenticator-flows.ts';
 import { createEndAll } from './end-all.ts';
 import { createAuthenticators, type Authenticators } from './authenticators.ts';
+import { closedEmailOf } from './closed-accounts.ts';
+import { createClosing, storeRolesEndedJob, type Closing } from './closing.ts';
 import { createCodeLimiter, createCodes, type Codes } from './codes.ts';
 import { identityCollections } from './collections.ts';
 import type { IdentityKeys } from './config.ts';
@@ -75,6 +78,7 @@ import {
   seedRoles,
   type Grants,
 } from './grants.ts';
+import { createIdentityInbox } from './inbox.ts';
 import { createInvites, type Invites } from './invites.ts';
 import { createConsents } from './consents.ts';
 import { fakeLeakCheck, hibpLeakCheck, type LeakCheck } from './leak-check.ts';
@@ -88,7 +92,6 @@ import { createOwnAuthenticator } from './own-authenticator.ts';
 import { createPasswordReset } from './reset.ts';
 import { BROWSER_MAX, identityRegistrations, type RequestPlace } from './routes.ts';
 import { createSessionCache, noSessionCache, type CacheClient } from './session-cache.ts';
-import { createSellerOwnerInbox } from './seller-owner.ts';
 import { createSellers } from './sellers.ts';
 import { createSetup, type Setup } from './setup.ts';
 import { createSessions, type GrantSource, type SessionRecord, type Sessions } from './sessions.ts';
@@ -117,11 +120,13 @@ export const LEAK_CHECK_FAKE = 'identity:leakCheck';
 
 /**
  * Who takes identity's events: audit keeps its audited actions (D-486 rule 2), and notify tells an
- * Account Owner of a role in their store that ends soon (D-554 rule 8).
+ * Account Owner of a role in their store that ends soon (D-554 rule 8). A closed account is news to
+ * everyone who keeps something of a seller, and to identity's own session cache (rule 12).
  */
 export const IDENTITY_SUBSCRIPTIONS = Object.freeze({
   'identity.audit.recorded': ['audit'],
   'identity.storeRole.ending': ['notify'],
+  'identity.account.erased': ['identity', 'catalog', 'media', 'notify'],
 });
 
 /** How long a sign-in waits for its news (a security event, an alert): its answer goes out even if not. */
@@ -137,6 +142,8 @@ export interface IdentityServiceOptions {
   blindKeys: Keyring;
   /** The `field` keyring: the authenticators' secrets (Q-416). */
   fieldKeys: Keyring;
+  /** The public key of the legal hold's sealed copies (D-399). */
+  holdKey: SealingKey;
   leakCheck: LeakCheck;
   clock: Clock;
   logger: IdentityLogger;
@@ -187,6 +194,7 @@ export interface IdentityService extends ServiceModule {
   readonly staff: Staff;
   readonly invites: Invites;
   readonly storeStaff: StoreStaff;
+  readonly closing: Closing;
   readonly flows: AuthenticatorFlows;
   /** Its kill switches: sign-ups (SR-009, D-551). */
   readonly killSwitches: KillSwitches;
@@ -378,11 +386,12 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         hasher.verify(secret, seal, { purpose: 'refresh_seal', ref: sessionId }),
     },
   });
-  // The events of the other services that change a role here (D-553 rule 7).
-  const events = createSellerOwnerInbox({
+  // The events that change an account here (D-553 rule 7, D-554 rule 12).
+  const events = createIdentityInbox({
     client,
     db,
     clock,
+    accounts,
     grants,
     sessions,
     outbox,
@@ -574,6 +583,8 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     notify: news,
   });
 
+  const closing = createClosing({ client, db, clock, outbox, holdKey: options.holdKey });
+
   const dailyJobs = [
     masterEndingJob(grants, clock, async (grant) => {
       await notify.raiseAlert(
@@ -632,6 +643,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       );
       await storeStaff.reminded(grant, context.requestId);
     }),
+    storeRolesEndedJob(closing, () => call().requestId),
   ];
   let ticker: Ticker | undefined;
 
@@ -727,7 +739,11 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     ),
     facades: [
       bindFacade(identityFacade, {
-        emailOf: async ({ accountId }) => (await accounts.emailOf(accountId)) ?? null,
+        // A closed account's last email, which tells of it, still finds its way for a few days.
+        emailOf: async ({ accountId }) =>
+          (await accounts.emailOf(accountId)) ??
+          (await closedEmailOf(db, clock, accountId)) ??
+          null,
         authenticate: (input) => sessions.authenticate(input),
         liveSessions: ({ sessionIds }) => sessions.liveOf(sessionIds),
         areaStaff: ({ places: asked }) => areaStaff(asked),
@@ -784,6 +800,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     staff,
     invites,
     storeStaff,
+    closing,
     flows,
     killSwitches,
     settings,
@@ -873,6 +890,7 @@ export function openIdentityService(config: IdentityKeys, deps: OpenIdentityDeps
     dbName: config.IDENTITY_MONGO_DB,
     blindKeys: config.IDENTITY_BLIND_KEYS,
     fieldKeys: config.IDENTITY_FIELD_KEYS,
+    holdKey: config.IDENTITY_HOLD_PUBLIC_KEY,
     leakCheck: leakCheckOf(config),
   });
 }

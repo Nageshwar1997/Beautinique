@@ -8,7 +8,7 @@ import {
 } from '@beautinique/backend-mongo';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { defineEvent } from '@beautinique/shared-contracts';
-import { BSON, ObjectId, type Db, type MongoClient } from 'mongodb';
+import { BSON, ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { string } from 'zod';
 
@@ -200,6 +200,93 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
     expect(
       await db.collection(OUTBOX_COLLECTION).countDocuments({ aggregateKey: `user:${recordId}` }),
     ).toBe(0);
+  });
+
+  describe('holdFound: every record that a filter finds', () => {
+    const inOne = <T>(work: Parameters<typeof withTransaction<T>>[1]) =>
+      withTransaction(client, work, { clock });
+    const copiesOf = (accountId: ObjectId) =>
+      db.collection(SEALED_RECORDS_COLLECTION).find({ accountId }).sort({ _id: 1 }).toArray();
+    const openedOf = (copy: Document) =>
+      openSealed(copy['sealed'] as string, parseOpeningKey(pair.privateKey), {
+        service: 'identity',
+        collection: 'users',
+        recordId: copy['recordId'] as string,
+      });
+
+    it('AC-PLATFORM-11: a copy of each, with all its fields but its id and those left out', async () => {
+      const accountId = new ObjectId();
+      const since = new Date('2026-11-01T00:00:00.000Z');
+      const named = `text-${accountId.toHexString()}`;
+      const made = new ObjectId();
+      await db
+        .collection<{ _id: ObjectId | string; [field: string]: unknown }>('users')
+        .insertMany([
+          { _id: made, owner: accountId, name: NAME, since, auth: 'secret-1' },
+          { _id: named, owner: accountId, name: 'Meena', auth: 'secret-2' },
+          { _id: new ObjectId(), owner: new ObjectId(), name: 'Another' },
+        ]);
+      const wrote = await inOne((session) =>
+        hold.holdFound(db, session, {
+          collection: 'users',
+          filter: { owner: accountId },
+          accountId,
+          leaveOut: ['auth'],
+          eraseAt: ERASE_AT,
+        }),
+      );
+      expect(wrote).toBe(2);
+      const copies = await copiesOf(accountId);
+      expect(copies.map(({ recordId }) => recordId as string).toSorted()).toEqual(
+        [made.toHexString(), named].toSorted(),
+      );
+      for (const copy of copies) {
+        expect(copy).toMatchObject({
+          collection: 'users',
+          keyId: 'h1',
+          sealedAt: NOW,
+          eraseAt: ERASE_AT,
+        });
+      }
+      const owner = accountId.toHexString();
+      expect(copies.map(openedOf)).toEqual([
+        { owner, name: NAME, since: since.toISOString() },
+        { owner, name: 'Meena' },
+      ]);
+      // The records are the erase's to delete.
+      expect(await db.collection('users').countDocuments({ owner: accountId })).toBe(2);
+    });
+
+    it('nothing found is no copy; one with no account is held without it', async () => {
+      const id = new ObjectId();
+      const input = { collection: 'users', filter: { _id: id }, eraseAt: ERASE_AT };
+      expect(await inOne((session) => hold.holdFound(db, session, input))).toBe(0);
+      await db.collection('users').insertOne({ _id: id, name: NAME });
+      expect(await inOne((session) => hold.holdFound(db, session, input))).toBe(1);
+      const copy = await db
+        .collection(SEALED_RECORDS_COLLECTION)
+        .findOne({ recordId: id.toHexString() });
+      expect(copy).not.toBeNull();
+      expect(copy).not.toHaveProperty('accountId');
+    });
+
+    it('it says no as one copy does: outside a transaction, of another collection, with a time that is over', async () => {
+      const input = { collection: 'users', filter: {}, eraseAt: ERASE_AT };
+      const session = client.startSession();
+      await expect(hold.holdFound(db, session, input)).rejects.toThrow(
+        'must be written in the transaction of its erase',
+      );
+      await session.endSession();
+      await expect(
+        inOne((open) => hold.holdFound(db, open, { ...input, collection: 'leases' })),
+      ).rejects.toThrow('is of the tech class');
+      await expect(
+        inOne((open) => hold.holdFound(db, open, { ...input, collection: 'nothing' })),
+      ).rejects.toThrow('is not a collection of identity that is held');
+      await expect(
+        inOne((open) => hold.holdFound(db, open, { ...input, eraseAt: NOW })),
+      ).rejects.toThrow('must be a date after now');
+    });
   });
 
   it('AC-PLATFORM-10: an encrypted value copied to another record in the database does not open, and its index finds it', async () => {

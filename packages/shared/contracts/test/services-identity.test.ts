@@ -591,6 +591,7 @@ describe("identity's audited actions (D-486 rule 4, D-488)", () => {
       ['identity.grant.given', ['role', 'place', 'lastDay']],
       ['identity.grant.changed', ['role', 'place', 'lastDay']],
       ['identity.grant.removed', ['role', 'place', 'lastDay']],
+      ['identity.account.closed', ['why']],
       ['identity.subRole.created', ['name', 'base', 'permissions']],
       ['identity.subRole.changed', ['name', 'permissions']],
       ['identity.subRole.deleted', ['name', 'base', 'permissions']],

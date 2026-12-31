@@ -54,11 +54,14 @@ export const consentsCollection = defineCollection({
     },
   },
   indexes: [{ name: 'accountId_at', key: { accountId: 1, at: 1 } }],
-  expiry: {
-    job: 'The end of the legal hold after the account delete (TASK 08 ST-10) removes them; until then they stay.',
-  },
+  expiry: { job: 'The account’s closing removes them; they never expire before it.' },
   accountDelete: {
-    none: 'Kept through the legal hold as the proof of the consent: an account’s id, no email and no name.',
+    // Their sealed copy is the proof of the consent, through the legal hold (./closing.ts).
+    run: async ({ db, session, accountId }) => {
+      await db
+        .collection<ConsentRecord>(CONSENTS)
+        .deleteMany({ accountId: accountId.toHexString() }, { session });
+    },
   },
 });
 

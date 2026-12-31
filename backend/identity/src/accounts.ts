@@ -29,6 +29,8 @@ export interface AccountRecord {
   name?: string;
   status: AccountStatus;
   createdAt: Date;
+  /** How often it had to stay as it was for a role that was given to it (`isKept`). */
+  kept?: number;
 }
 
 const STAFF: ReadonlySet<App> = new Set(STAFF_APPS);
@@ -62,7 +64,7 @@ export const accountsCollection = defineCollection({
     // The lists of the staff and of the sellers, the newest first (D-545, D-551).
     { name: 'family__id', key: { family: 1, _id: -1 } },
   ],
-  expiry: { job: 'The account delete (TASK 08 ST-10) removes the account; it never expires.' },
+  expiry: { job: 'Its closing (./closing.ts) removes the account; it never expires.' },
   accountDelete: {
     run: async ({ db, session, accountId }) => {
       await db.collection(ACCOUNTS).deleteOne({ _id: accountId }, { session });
@@ -109,6 +111,11 @@ export interface Accounts {
   ): Promise<{ accountId: string; emailNorm: string }[]>;
   /** The accounts of a page, the newest first. */
   page(query: AccountsQuery): Promise<AccountRecord[]>;
+  /**
+   * Whether the account is there, and stays until the transaction commits: of its closing at the
+   * same moment, one waits for the other.
+   */
+  isKept(accountId: string, session: ClientSession): Promise<boolean>;
   /** The person of an email's inbox (SR-092): that of an account it has already, or a new one. */
   personOf(emailNorm: string, session: ClientSession): Promise<ObjectId>;
 }
@@ -205,6 +212,14 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
         .sort({ _id: -1 })
         .limit(limit)
         .toArray();
+    },
+    async isKept(accountId: string, session: ClientSession) {
+      const kept = await accounts.updateOne(
+        { _id: new ObjectId(accountId) },
+        { $inc: { kept: 1 } },
+        { session },
+      );
+      return kept.matchedCount === 1;
     },
     async personOf(emailNorm: string, session: ClientSession) {
       const inbox: AllowlistRule = { emailNorm: mailboxKeyOf(emailNorm), kind: 'aliases' };

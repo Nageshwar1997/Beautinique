@@ -1,8 +1,6 @@
-import { parseConfig, parseEnvFile } from '@beautinique/backend-config';
 import { createOutbox } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema, withTransaction } from '@beautinique/backend-mongo';
 import type { Clock } from '@beautinique/shared-clock';
-import { join } from 'node:path';
 
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
 
@@ -11,9 +9,10 @@ import { createAllowlist } from './allowlist.ts';
 import { appendAudit, laptopContext } from './audit-trail.ts';
 import { takeAuthenticatorAway } from './authenticator-flows.ts';
 import { identityCollections } from './collections.ts';
-import { identityReleaseConfig, SERVICE_DIR } from './config.ts';
+import { identityReleaseConfig } from './config.ts';
 import { EMAIL_PROBLEM_MESSAGES, mailboxKeyOf, normalizeEmail } from './email.ts';
 import { createGrants, seedRoles } from './grants.ts';
+import { laptopConfig, type LaptopFiles, type LaptopWhere } from './laptop.ts';
 import { IDENTITY_SUBSCRIPTIONS } from './service.ts';
 import { issueSetupToken, type IssuedToken } from './setup.ts';
 
@@ -32,35 +31,15 @@ export type MasterCommand =
 
 /** Where the command goes, and as whom: the release user, of the laptop or of live. */
 export interface MasterTarget {
-  where: 'development' | 'production';
+  where: LaptopWhere;
   uri: string;
   dbName: string;
-}
-
-export interface MasterArgsDeps {
-  readFile: (path: string) => string;
-  /** Where `.env.development` is: the service's folder when not told. */
-  directory?: string;
-}
-
-const RELEASE_KEYS = Object.keys(identityReleaseConfig.keys);
-
-// The release user and the database from an env file. The file may hold the service's other keys
-// (the laptop's `.env.development`, live's `.env.production`): only these two are read.
-function releaseUserOf(where: MasterTarget['where'], name: string, text: string): MasterTarget {
-  const parsed = parseEnvFile(text);
-  if (parsed.problems.length > 0) {
-    throw new Error(`${name}:\n  ${parsed.problems.join('\n  ')}`);
-  }
-  const values = Object.fromEntries(RELEASE_KEYS.map((key) => [key, parsed.values[key]]));
-  const config = parseConfig(identityReleaseConfig, values, 'file');
-  return { where, uri: config.IDENTITY_RELEASE_MONGO_URI, dbName: config.IDENTITY_MONGO_DB };
 }
 
 /** The command and its target from the arguments; a wrong one throws the usage. */
 export function masterArgsOf(
   args: readonly string[],
-  deps: MasterArgsDeps,
+  files: LaptopFiles,
 ): { command: MasterCommand; target: MasterTarget } {
   const [kind, ...more] = args;
   let command: MasterCommand;
@@ -74,23 +53,14 @@ export function masterArgsOf(
   } else {
     throw new Error(MASTER_USAGE);
   }
-  if (rest.length === 0) {
-    const directory = deps.directory ?? SERVICE_DIR;
-    let text: string;
-    try {
-      text = deps.readFile(join(directory, '.env.development'));
-    } catch {
-      throw new Error(
-        `.env.development cannot be read in ${directory}: \`npm run setup\` makes it from .env.example.`,
-      );
-    }
-    return { command, target: releaseUserOf('development', '.env.development', text) };
-  }
-  const [flag, file, ...left] = rest;
-  if (flag !== '--from' || file === undefined || file === '' || left.length > 0) {
-    throw new Error(MASTER_USAGE);
-  }
-  return { command, target: releaseUserOf('production', file, deps.readFile(file)) };
+  const { where, config } = laptopConfig(identityReleaseConfig, rest, {
+    ...files,
+    usage: MASTER_USAGE,
+  });
+  return {
+    command,
+    target: { where, uri: config.IDENTITY_RELEASE_MONGO_URI, dbName: config.IDENTITY_MONGO_DB },
+  };
 }
 
 export interface MasterRun {

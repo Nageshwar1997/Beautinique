@@ -585,6 +585,12 @@ export const identityAuditActions = defineAuditActions('identity', {
     description: 'An account’s role in a place or in a store was taken away.',
     shown: ['role', 'place', 'lastDay'],
   },
+  // An account that is gone for good (D-554 rule 12): why, and never the email or the name.
+  'account.closed': {
+    description:
+      'An account was closed: its data went from the app, and a sealed copy stays for the legal hold.',
+    shown: ['why'],
+  },
   // The sub-roles (D-546): the name, the role it is under, and its permissions by their names.
   'subRole.created': {
     description: 'Master made a sub-role.',
@@ -1887,6 +1893,30 @@ export const storeRoleEndingEvent = defineEvent({
     ownerId: string('ownerId is text.').regex(OBJECT_ID, 'ownerId is an id.'),
     role: enumOf(STORE_ROLES, 'role is a role of a store.'),
     lastDay: iso.date('lastDay is a day, YYYY-MM-DD.'),
+  },
+});
+
+/**
+ * Why an account was closed (D-554 rules 9, 12 and 13): the laptop's command asked for it; its store
+ * closed; or its role in a store ended 30 days ago.
+ */
+export const CLOSED_WHYS = ['asked', 'storeClosed', 'roleEnded'] as const;
+export type ClosedWhy = (typeof CLOSED_WHYS)[number];
+
+/**
+ * An account is gone for good (docs/ARCHITECTURE.md §10.3 rule 10, SR-066): every service deletes
+ * what it has of the account, with a sealed copy where the law asks for one. Only the id: the email
+ * is in no event.
+ */
+export const accountErasedEvent = defineEvent({
+  type: 'identity.account.erased',
+  version: 1,
+  description: 'An account was closed and its data is to go from every service.',
+  data: {
+    accountId: string('accountId is text.').regex(OBJECT_ID, 'accountId is an id.'),
+    /** The app that the account signed in to: its last email is from it. */
+    app: enumOf(APPS, 'app is one of the apps.'),
+    why: enumOf(CLOSED_WHYS, 'why is one of the reasons.'),
   },
 });
 

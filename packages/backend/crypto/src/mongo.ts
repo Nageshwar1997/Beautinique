@@ -1,6 +1,6 @@
 import { defineCollection, type Collections } from '@beautinique/backend-mongo';
 import type { Clock } from '@beautinique/shared-clock';
-import type { ClientSession, Db, ObjectId } from 'mongodb';
+import type { ClientSession, Db, Document, Filter, ObjectId } from 'mongodb';
 
 import type { Sealer } from './sealing.ts';
 
@@ -79,12 +79,28 @@ export interface HoldInput {
   eraseAt: Date;
 }
 
+/** The records of one collection that an erase deletes. */
+export interface HoldFoundInput {
+  collection: string;
+  filter: Filter<Document>;
+  accountId?: ObjectId;
+  /** Fields that no copy has: a key or a secret that proves nothing. */
+  leaveOut?: readonly string[];
+  eraseAt: Date;
+}
+
 export interface Hold {
   /**
    * Seals the fields taken out of a record and writes the copy, in the transaction that takes them
    * out (outside one it is refused). A record of a `tech` collection is not held (D-321).
    */
   hold(db: Db, session: ClientSession, input: HoldInput): Promise<ObjectId>;
+  /**
+   * The same for every record that the filter finds, a copy of each with all its fields, in one
+   * read and one write however many there are. It deletes none: the erase does, in the same
+   * transaction. How many copies it wrote.
+   */
+  holdFound(db: Db, session: ClientSession, input: HoldFoundInput): Promise<number>;
 }
 
 export function createHold({ sealer, collections, clock }: HoldOptions): Hold {
@@ -93,40 +109,65 @@ export function createHold({ sealer, collections, clock }: HoldOptions): Hold {
     throw new RangeError(`The sealer is of ${sealer.service}, and the collections of ${service}.`);
   }
 
+  /** Says no to a copy that may not be made, before anything is read or written. */
+  function check(session: ClientSession, collection: string, eraseAt: Date): void {
+    const where = `${service}.${collection}`;
+    if (!session.inTransaction()) {
+      throw new RangeError(
+        `The held copy of ${where} must be written in the transaction of its erase.`,
+      );
+    }
+    const spec = collections.specs.get(collection);
+    if (spec === undefined || collection === SEALED_RECORDS_COLLECTION) {
+      throw new RangeError(`${where} is not a collection of ${service} that is held.`);
+    }
+    if (spec.retention === 'tech') {
+      throw new RangeError(`${where} is of the tech class: its records are not held (D-321).`);
+    }
+    if (!(eraseAt instanceof Date) || !(eraseAt.getTime() > clock.now().getTime())) {
+      throw new RangeError(`The eraseAt of the held copy of ${where} must be a date after now.`);
+    }
+  }
+
+  const copyOf = ({
+    collection,
+    recordId,
+    accountId,
+    fields,
+    eraseAt,
+  }: HoldInput): Omit<SealedRecord, '_id'> => ({
+    collection,
+    recordId,
+    ...(accountId === undefined ? {} : { accountId }),
+    keyId: sealer.keyId,
+    sealed: sealer.seal(fields, { collection, recordId }),
+    sealedAt: clock.now(),
+    eraseAt,
+  });
+  const copiesOf = (db: Db) => db.collection<Omit<SealedRecord, '_id'>>(SEALED_RECORDS_COLLECTION);
+
   return Object.freeze({
     async hold(db: Db, session: ClientSession, input: HoldInput) {
-      const { collection, recordId, accountId, fields, eraseAt } = input;
-      const where = `${service}.${collection}`;
-      if (!session.inTransaction()) {
-        throw new RangeError(
-          `The held copy of ${where} must be written in the transaction of its erase.`,
-        );
-      }
-      const spec = collections.specs.get(collection);
-      if (spec === undefined || collection === SEALED_RECORDS_COLLECTION) {
-        throw new RangeError(`${where} is not a collection of ${service} that is held.`);
-      }
-      if (spec.retention === 'tech') {
-        throw new RangeError(`${where} is of the tech class: its records are not held (D-321).`);
-      }
-      const now = clock.now();
-      if (!(eraseAt instanceof Date) || !(eraseAt.getTime() > now.getTime())) {
-        throw new RangeError(`The eraseAt of the held copy of ${where} must be a date after now.`);
-      }
-      const sealed = sealer.seal(fields, { collection, recordId });
-      const record: Omit<SealedRecord, '_id'> = {
-        collection,
-        recordId,
-        ...(accountId === undefined ? {} : { accountId }),
-        keyId: sealer.keyId,
-        sealed,
-        sealedAt: now,
-        eraseAt,
-      };
-      const { insertedId } = await db
-        .collection<Omit<SealedRecord, '_id'>>(SEALED_RECORDS_COLLECTION)
-        .insertOne(record, { session });
+      check(session, input.collection, input.eraseAt);
+      const { insertedId } = await copiesOf(db).insertOne(copyOf(input), { session });
       return insertedId;
+    },
+
+    async holdFound(db: Db, session: ClientSession, input: HoldFoundInput) {
+      const { filter, leaveOut = [], ...of } = input;
+      check(session, of.collection, of.eraseAt);
+      const found = await db.collection(of.collection).find(filter, { session }).toArray();
+      if (found.length === 0) return 0;
+      const left = new Set(['_id', ...leaveOut]);
+      const copies = found.map((record) =>
+        copyOf({
+          ...of,
+          recordId: String(record._id),
+          fields: Object.fromEntries(Object.entries(record).filter(([field]) => !left.has(field))),
+        }),
+      );
+      await copiesOf(db).insertMany(copies, { session });
+      return copies.length;
     },
   });
 }

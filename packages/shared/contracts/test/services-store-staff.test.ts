@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  accountErasedEvent,
+  CLOSED_WHYS,
   DATA_NOTICE_VERSIONS,
   EMAIL_MAX,
   GRANT_DAYS_MAX,
   identityPermissions,
   identityRoutes,
   isStoreRole,
+  LEGAL_HOLD_DAYS,
+  legalHoldEnd,
   needsAuthenticator,
   RECOVERY_CODE_COUNT,
   SIGN_UP_APPS,
@@ -293,6 +297,44 @@ describe('the news that a role ends soon (D-554 rule 8)', () => {
       'role is a role of a store.',
       'lastDay is a day, YYYY-MM-DD.',
     ]);
+  });
+});
+
+describe('an account that is gone for good (D-554 rule 12)', () => {
+  const event = (of: unknown) => ({
+    eventId: ID,
+    type: 'identity.account.erased',
+    version: 1,
+    occurredAt: AT,
+    producer: 'identity',
+    aggregate: { type: 'account', id: ID, version: 0 },
+    actor: { type: 'system', id: 'laptop' },
+    correlationId: 'r',
+    causationId: 'r',
+    data: of,
+  });
+  const { schema } = accountErasedEvent;
+  const data = { accountId: ID, app: 'seller', why: 'asked' };
+
+  it('has its id, its app and why, and never the email or the name', () => {
+    expect(accountErasedEvent.type).toBe('identity.account.erased');
+    for (const why of CLOSED_WHYS) {
+      expect(messages(schema, event({ ...data, why })), why).toBeUndefined();
+    }
+    expect(CLOSED_WHYS).toEqual(['asked', 'storeClosed', 'roleEnded']);
+    expect(messages(schema, event({ ...data, email: 'meena@example.com' }))).toBeDefined();
+    expect(messages(schema, event({ accountId: 'x', app: 'x', why: 'x' }))).toEqual([
+      'accountId is an id.',
+      'app is one of the apps.',
+      'why is one of the reasons.',
+    ]);
+  });
+
+  it('D-250: a sealed copy of what goes stays for 180 days', () => {
+    expect(LEGAL_HOLD_DAYS).toBe(180);
+    expect(legalHoldEnd(new Date('2026-12-31T06:00:00.000Z'))).toEqual(
+      new Date('2027-06-29T06:00:00.000Z'),
+    );
   });
 });
 

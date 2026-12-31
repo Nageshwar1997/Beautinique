@@ -6,7 +6,7 @@ import {
   loadConfig,
   type RawValues,
 } from '@beautinique/backend-config';
-import { keyringSchema } from '@beautinique/backend-crypto';
+import { keyringSchema, noPrivateKeysRule, sealingKeySchema } from '@beautinique/backend-crypto';
 import { enum as enumOf, string } from 'zod';
 
 import { LEAK_CHECKS } from './leak-check.ts';
@@ -24,7 +24,8 @@ const mongoUri = (key: string) =>
  * The keys of the identity service (docs/tasks/08-identity/TASK.md §3.9, D-488): its own cluster
  * (D-011), with the app user for its data and the release user for its schema (docs/ARCHITECTURE.md
  * §10.4 rule 5); the `blind` keyring of the codes' hashes; the `field` keyring of the
- * authenticators' secrets (D-491); and the leak check of new passwords.
+ * authenticators' secrets (D-491); the public key that seals the copies of the legal hold (D-399:
+ * the private one is on no server); and the leak check of new passwords.
  */
 export const identityConfig = defineConfig({
   service: 'identity',
@@ -37,8 +38,10 @@ export const identityConfig = defineConfig({
     ),
     IDENTITY_BLIND_KEYS: keyringSchema('IDENTITY_BLIND_KEYS'),
     IDENTITY_FIELD_KEYS: keyringSchema('IDENTITY_FIELD_KEYS'),
+    IDENTITY_HOLD_PUBLIC_KEY: sealingKeySchema('IDENTITY_HOLD_PUBLIC_KEY'),
     IDENTITY_LEAK_CHECK: enumOf(LEAK_CHECKS, 'IDENTITY_LEAK_CHECK is hibp or fake.'),
   },
+  rules: [noPrivateKeysRule()],
 });
 
 /**
@@ -51,6 +54,16 @@ export const identityReleaseConfig = defineConfig({
     IDENTITY_RELEASE_MONGO_URI: identityConfig.keys.IDENTITY_RELEASE_MONGO_URI,
     IDENTITY_MONGO_DB: identityConfig.keys.IDENTITY_MONGO_DB,
   },
+});
+
+/** The keys of the laptop's command that closes an account (D-554 rule 12): it seals the copies too. */
+export const identityCloseConfig = defineConfig({
+  service: 'identity',
+  keys: {
+    ...identityReleaseConfig.keys,
+    IDENTITY_HOLD_PUBLIC_KEY: identityConfig.keys.IDENTITY_HOLD_PUBLIC_KEY,
+  },
+  rules: [noPrivateKeysRule()],
 });
 
 export type IdentityKeys = ReturnType<typeof loadIdentityConfig>;

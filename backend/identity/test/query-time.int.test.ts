@@ -29,7 +29,12 @@ import { ACCOUNT_OWNER_ROLE, SELLER_GRANTS, type SellerGrantRecord } from '../sr
 import { runMasterOn } from '../src/master.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
-import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
+import {
+  QUIET_TICKER,
+  TEST_FIELD_KEYS,
+  TEST_HOLD_KEY,
+  TEST_SUBSCRIBERS,
+} from './utils/service-options.ts';
 import { readTimesOf, watchedClient } from './utils/watched.ts';
 
 const runs = await integrationRuns('query-time.int.test.ts', [MONGO_PORT]);
@@ -171,6 +176,7 @@ describe.skipIf(!runs)(
         dbName,
         blindKeys: KEYS,
         fieldKeys: TEST_FIELD_KEYS,
+        holdKey: TEST_HOLD_KEY,
         ...QUIET_TICKER,
         leakCheck: { name: 'fake', check: () => Promise.resolve('unknown') },
         clock,
@@ -186,7 +192,7 @@ describe.skipIf(!runs)(
         },
         facades,
         delivery: {
-          subscribers: new Set(['audit', 'notify']),
+          subscribers: TEST_SUBSCRIBERS,
           deliver: () => Promise.resolve('delivered'),
         },
         sleep: () => Promise.resolve(),

@@ -42,7 +42,12 @@ import { SIGN_IN_LOCKS, type Lock } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
 import { DEFAULT_CODE_LIMITS, lockSettings } from '../src/settings.ts';
-import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
+import {
+  QUIET_TICKER,
+  TEST_FIELD_KEYS,
+  TEST_HOLD_KEY,
+  TEST_SUBSCRIBERS,
+} from './utils/service-options.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 
 const runs = await integrationRuns('service.int.test.ts', [MONGO_PORT]);
@@ -133,6 +138,7 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       dbName,
       blindKeys: KEYS,
       fieldKeys: TEST_FIELD_KEYS,
+      holdKey: TEST_HOLD_KEY,
       ...QUIET_TICKER,
       leakCheck,
       clock,
@@ -140,7 +146,7 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       actorOf: (request) => (request.get('x-test-actor') === 'owner' ? owner : undefined),
       facades: fakeFacades(calls),
       delivery: {
-        subscribers: new Set(['audit', 'notify']),
+        subscribers: TEST_SUBSCRIBERS,
         deliver: (request) => {
           calls.delivered.push(request);
           return Promise.resolve('delivered');

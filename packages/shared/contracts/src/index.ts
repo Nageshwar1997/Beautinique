@@ -1,5 +1,6 @@
 export { APPS, type App } from './constants/apps.ts';
 export { HTTP_METHODS, type HttpMethod } from './constants/http-methods.ts';
+export { LEGAL_HOLD_DAYS, legalHoldEnd } from './constants/legal-hold.ts';
 export { RATE_LIMIT_CLASSES, type RateLimitClass } from './constants/rate-limit-classes.ts';
 export { SCOPE_TYPES, type ScopeType } from './constants/scope-types.ts';
 export { SERVICES, type Service } from './constants/services.ts';
@@ -74,6 +75,7 @@ export {
 } from './services/audit.ts';
 export {
   ALLOWLIST_KINDS,
+  accountErasedEvent,
   ALLOWLIST_NOTE_MAX,
   allowlistEntrySchema,
   allowlistSchema,
@@ -81,6 +83,7 @@ export {
   AREA_ROLE_LEVELS,
   AREA_ROLES,
   baseRoleOf,
+  CLOSED_WHYS,
   currentSessionSchema,
   DATA_NOTICE_VERSIONS,
   deviceSessionSchema,
@@ -147,6 +150,7 @@ export {
   type AllowlistKind,
   type AppointedRole,
   type AreaRole,
+  type ClosedWhy,
   type NationalRole,
   type PasswordApp,
   type Policy,

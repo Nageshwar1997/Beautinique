@@ -47,7 +47,12 @@ import { createIdentityService, type IdentityService } from '../../src/service.t
 import { SESSIONS } from '../../src/sessions.ts';
 import { holdTtls, MONGO_URI } from './containers.ts';
 import { memoryValkey } from './memory-valkey.ts';
-import { QUIET_TICKER, TEST_FIELD_KEYS } from './service-options.ts';
+import {
+  QUIET_TICKER,
+  TEST_FIELD_KEYS,
+  TEST_HOLD_KEY,
+  TEST_SUBSCRIBERS,
+} from './service-options.ts';
 
 const KEYS = parseKeyring(`t1:${Buffer.alloc(32, 9).toString('base64url')}`, 'IDENTITY_BLIND_KEYS');
 // 11:30 on 26 December in India.
@@ -241,8 +246,8 @@ export function staffBench(name: string) {
   /** What audit keeps of each event since `from`, its own checks included (D-510). */
   const audited = async () => {
     const events = await db()
-      .collection<{ payload: string }>(OUTBOX_COLLECTION)
-      .find({})
+      .collection<{ type: string; payload: string }>(OUTBOX_COLLECTION)
+      .find({ type: identityAuditActions.event.type })
       .sort({ _id: 1 })
       .toArray();
     return events.map((event) =>
@@ -396,6 +401,7 @@ export function staffBench(name: string) {
       dbName,
       blindKeys: KEYS,
       fieldKeys: TEST_FIELD_KEYS,
+      holdKey: TEST_HOLD_KEY,
       ...QUIET_TICKER,
       leakCheck: { name: 'fake', check: () => Promise.resolve('clean') },
       clock,
@@ -412,7 +418,7 @@ export function staffBench(name: string) {
       actorOf: (request) => actors.get(request.get('x-test-actor') ?? ''),
       facades,
       delivery: {
-        subscribers: new Set(['audit', 'notify']),
+        subscribers: TEST_SUBSCRIBERS,
         deliver: () => Promise.resolve('delivered'),
       },
       sleep: () => Promise.resolve(),

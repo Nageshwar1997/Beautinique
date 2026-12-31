@@ -31,7 +31,12 @@ import {
 import { SESSIONS, type SessionRecord } from '../src/sessions.ts';
 import { DEFAULT_LOCK_RULES } from '../src/settings.ts';
 import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
-import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
+import {
+  QUIET_TICKER,
+  TEST_FIELD_KEYS,
+  TEST_HOLD_KEY,
+  TEST_SUBSCRIBERS,
+} from './utils/service-options.ts';
 
 const runs = await integrationRuns('sign-in-events.int.test.ts', [MONGO_PORT]);
 
@@ -149,6 +154,7 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
       dbName,
       blindKeys: KEYS,
       fieldKeys: TEST_FIELD_KEYS,
+      holdKey: TEST_HOLD_KEY,
       ...QUIET_TICKER,
       leakCheck: { name: 'fake', check: () => Promise.resolve(leak) },
       clock: systemClock,
@@ -156,7 +162,7 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
       actorOf: () => undefined,
       facades,
       delivery: {
-        subscribers: new Set(['audit', 'notify']),
+        subscribers: TEST_SUBSCRIBERS,
         deliver: () => Promise.resolve('delivered'),
       },
       instance: `test-${randomUUID().slice(0, 8)}`,

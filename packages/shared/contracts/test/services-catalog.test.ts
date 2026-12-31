@@ -531,6 +531,7 @@ describe('what others hear', () => {
       ['catalog.storeState.approved', ['state', 'status']],
       ['catalog.storeState.rejected', ['state', 'status', 'reason']],
       ['catalog.storeContacts.changed', []],
+      ['catalog.store.closed', ['status']],
       ['catalog.setting.changed', ['value', 'usesDefault']],
     ]);
   });

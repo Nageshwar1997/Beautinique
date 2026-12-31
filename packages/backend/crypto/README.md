@@ -146,7 +146,7 @@ Main entry (every service):
 `./mongo` entry:
 
 - `sealedRecordsCollection`: `sealed_records`, retention class `case`, a TTL index on `eraseAt`, indexes to find the copies of a record or an account, and kept after an account delete (it is the legal hold). Its validator takes `sealed` only in its sealed form.
-- `createHold({ sealer, collections, clock })`: `hold(db, session, { collection, recordId, accountId?, fields, eraseAt })` writes the copy in the given transaction (outside one it is refused) and gives its id. A record of a `tech` collection is not held (D-321), nor one of a collection the registry does not have.
+- `createHold({ sealer, collections, clock })`: `hold(db, session, { collection, recordId, accountId?, fields, eraseAt })` writes the copy in the given transaction (outside one it is refused) and gives its id. A record of a `tech` collection is not held (D-321), nor one of a collection the registry does not have. `holdFound(db, session, { collection, filter, accountId?, leaveOut?, eraseAt })` does the same for every record that the filter finds, each with all its fields but those of `leaveOut`, in one read and one write, and gives how many.
 
 `./break-glass` entry (the owner's laptop only):
 
