@@ -1,8 +1,10 @@
 // `npm run memory:measure`: the 512 MB measure (docs/OPERATIONS.md §10, D-525), on the laptop only,
 // on the Docker that `infra:use` picked; never against live. Each run: the measure's own MongoDB and
 // Valkey, the Master's seed, the gateway's cold start, a minute idle, the usual load, then the worst
-// moment, and everything taken away with its data. At the end §10's table rows and the judged
-// limit's check against live's boot; one `Fail` (at the judged limit only) makes the exit code 1.
+// moment, and everything taken away with its data. A run that stops does not stop the measure: the
+// rest still run, a limit's rows come right after its runs, and each says how many runs finished.
+// At the end §10's table rows and the judged limit's check against live's boot; one `Fail` (at the
+// judged limit only, a run that stopped there too) makes the exit code 1.
 //   --live-boot 9.5       live's boot in seconds, from Render's logs (needed with the judged limit)
 //   --cpus 0.4,0.15       the CPU limits (0.4, 0.15 and 0.1 by default: only 0.4 is judged)
 //   --rate 5              requests a second in states 3 and 4 (§10 judges at 5)
@@ -24,6 +26,7 @@ import {
   coldStartOf,
   CPU_LIMITS,
   DEFAULT_SETTINGS,
+  failCountOf,
   gatewayEnv,
   GATEWAY_PATHS,
   JUDGED_CPUS,
@@ -32,13 +35,15 @@ import {
   MEASURE_PROJECT,
   newFakeSecrets,
   oomKillsOf,
-  refusedText,
+  rowLines,
   rowsOf,
+  runLine,
   stateNumbersOf,
   tableLines,
   toolsEnv,
   type ContainerEnd,
   type MeasureSettings,
+  type Row,
   type RunResult,
 } from '../src/memory-measure.ts';
 import { probeLinesOf } from '../src/memory-probe.ts';
@@ -320,12 +325,7 @@ async function measureRun(cpus: string, run: number): Promise<RunResult> {
       peak: peak.stats,
       container,
     };
-    say(
-      `RSS usual ${String(states.steady.rssUsualMb)} MB, peak ${String(states.peak.rssPeakMb)} MB; container peak ${String(container.peakMb)} MB; ` +
-        `CPU (% of a core) idle ${String(states.idle.cpuPercent)}, usual ${String(states.steady.cpuPercent)}, worst ${String(states.peak.cpuPercent)}; ` +
-        `statuses steady ${JSON.stringify(steady.stats.byStatus)}, peak ${JSON.stringify(peak.stats.byStatus)}; ` +
-        `refused steady: ${refusedText(steady.stats)}, peak: ${refusedText(peak.stats)}`,
-    );
+    say(runLine(result));
     return result;
   } catch (error) {
     const tail = compose(['logs', '--no-color', '--tail', '60', 'gateway'], { allowFail: true });
@@ -353,26 +353,48 @@ console.log(
   if (result.status !== 0) throw new Error('The image of the measure did not build.');
 }
 
-const results: RunResult[] = [];
-for (const cpus of settings.cpus) {
-  for (let run = 1; run <= settings.runs; run += 1) results.push(await measureRun(cpus, run));
-}
-const rows = settings.cpus.flatMap((cpus) =>
-  rowsOf(results, cpus, { rate: settings.rate, liveBootMs }),
-);
 // The laptop's own date (India), as the docs write dates.
-const date = new Date().toLocaleDateString('en-CA');
+const source = () => ({
+  date: new Date().toLocaleDateString('en-CA'),
+  commit: dirty ? `${commit}+` : commit,
+});
+const results: RunResult[] = [];
+const rows: Row[] = [];
+let dockerAnswers = true;
+for (const cpus of settings.cpus) {
+  for (let run = 1; run <= settings.runs && dockerAnswers; run += 1) {
+    try {
+      results.push(await measureRun(cpus, run));
+    } catch (error) {
+      console.error(`${stamp()} [cpus ${cpus}, run ${String(run)}] stopped:`, error);
+      // With no Docker (the secondary asleep, say) every later run would only wait and stop too.
+      dockerAnswers = dockerIsRunning();
+      if (!dockerAnswers) console.error('Docker does not answer: no more runs.');
+    }
+  }
+  const limitRows = rowsOf(results, cpus, {
+    rate: settings.rate,
+    liveBootMs,
+    runs: settings.runs,
+  });
+  rows.push(...limitRows);
+  if (limitRows.length === 0) console.log(`\nNo run finished at CPU ${cpus}.\n`);
+  else if (cpus !== settings.cpus.at(-1)) {
+    console.log(`\nThe rows at CPU ${cpus} (the whole table comes at the end):\n`);
+    for (const line of rowLines(limitRows, source())) console.log(line);
+    console.log('');
+  }
+}
 console.log(
   `\ndocs/OPERATIONS.md §10's table (median (worst) of ${String(settings.runs)} run(s)):\n`,
 );
-for (const line of tableLines(rows, { date, commit: dirty ? `${commit}+` : commit }))
-  console.log(line);
+for (const line of tableLines(rows, source())) console.log(line);
 if (liveBootMs !== undefined) {
   const calibrations = settings.cpus.flatMap(
     (cpus) => calibrationOf(results, cpus, liveBootMs) ?? [],
   );
   console.log(`\n${calibrationLine(calibrations)}`);
 }
-const failed = rows.filter((row) => row.outcome === 'Fail');
-console.log(failed.length === 0 ? '\nNo Fail.' : `\n${String(failed.length)} Fail.`);
-process.exitCode = failed.length > 0 ? 1 : 0;
+const failed = failCountOf(rows, settings.cpus);
+console.log(failed === 0 ? '\nNo Fail.' : `\n${String(failed)} Fail.`);
+process.exitCode = failed > 0 ? 1 : 0;

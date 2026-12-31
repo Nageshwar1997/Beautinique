@@ -23,6 +23,7 @@ import {
   calibrationOf,
   coldStartOf,
   CPU_LIMITS,
+  failCountOf,
   FAKE_VALUES,
   gatewayEnv,
   GATEWAY_PATHS,
@@ -35,7 +36,9 @@ import {
   newFakeSecrets,
   oomKillsOf,
   refusedText,
+  rowLines,
   rowsOf,
+  runLine,
   spreadOf,
   stateNumbersOf,
   TABLE_HEADER,
@@ -500,6 +503,53 @@ describe("§10's rows and their verdict (D-525 rule 4, Q-505)", () => {
     assert.deepEqual(CPU_LIMITS, [JUDGED_CPUS, '0.15', '0.1']);
   });
 
+  // A run that stopped must not take the finished runs' numbers with it, nor pass for a whole measure.
+  describe('a run that stopped', () => {
+    test('at the judged limit fails every row, and the finished runs keep their numbers', () => {
+      const finished = [result(), result({ run: 3, readyMs: 30_000 })];
+      const rows = rowsOf(finished, JUDGED_CPUS, { ...judged, runs: 3 });
+      assert.equal(rows.length, 4);
+      for (const row of rows) {
+        assert.deepEqual([row.outcome, row.reasons], ['Fail', ['only 2 of 3 runs finished']]);
+      }
+      assert.deepEqual(rows[1]?.times[1]?.spread, { median: 27_500, worst: 30_000 });
+      assert.equal(failCountOf(rows, CPU_LIMITS), 4);
+    });
+
+    test('at a limit that only compares shows it and fails nothing', () => {
+      const passing = rowsOf([result()], JUDGED_CPUS, { ...judged, runs: 1 });
+      const rows = rowsOf([result({ cpus: '0.1' })], '0.1', { runs: 3 });
+      for (const row of rows) {
+        assert.deepEqual([row.outcome, row.reasons], ['Tulna', ['only 1 of 3 runs finished']]);
+      }
+      assert.equal(failCountOf([...passing, ...rows], CPU_LIMITS), 0);
+    });
+
+    test('every run of a limit: no row, which fails the measure at the judged limit only', () => {
+      assert.deepEqual(rowsOf([], '0.1', { runs: 3 }), []);
+      const others = rowsOf([result({ cpus: '0.15' })], '0.15', { runs: 1 });
+      assert.equal(failCountOf(others, CPU_LIMITS), 1);
+      assert.equal(failCountOf(others, ['0.15', '0.1']), 0);
+    });
+
+    test('every planned run finished: no reason', () => {
+      const rows = rowsOf([result(), result({ run: 2 })], JUDGED_CPUS, { ...judged, runs: 2 });
+      assert.ok(rows.every((row) => row.outcome === 'Pass' && row.reasons.length === 0));
+    });
+  });
+
+  test("a finished run's log line has all that the rows judge: RSS, each p95, OOM and statuses", () => {
+    const line = runLine(
+      result({
+        container: { running: true, oomKilled: false, restarts: 1, peakMb: 300, oomKills: 2 },
+      }),
+    );
+    assert.equal(
+      line,
+      'RSS usual 180 MB, peak 260 MB; container peak 300 MB; p95 usual read 300 ms, worst read 400 ms, sign-in 1500 ms; OOM kills 2, restarts 1; CPU (% of a core) idle 5, usual 5, worst 5; statuses steady {"200":300}, peak {"200":300}; refused steady: none, peak: none',
+    );
+  });
+
   test("the judged limit needs live's boot, and fails its cold start when over 30% from it", () => {
     assert.throws(() => rowsOf([result()], JUDGED_CPUS), /live's boot/);
     const near = rowsOf([result()], JUDGED_CPUS, { liveBootMs: 20_000 * (1 + CALIBRATION_GAP) });
@@ -542,6 +592,11 @@ describe("§10's rows and their verdict (D-525 rule 4, Q-505)", () => {
     const rows = rowsOf([result(), result({ run: 2, readyMs: 30_000 })], JUDGED_CPUS, judged);
     const lines = tableLines(rows, { date: '2026-12-20', commit: 'abc1234' });
     assert.deepEqual(lines.slice(0, 2), TABLE_HEADER);
+    // A limit's rows, printed right after its runs, are the table's own.
+    assert.deepEqual(
+      rowLines(rows, { date: '2026-12-20', commit: 'abc1234' }),
+      lines.slice(2, 2 + rows.length),
+    );
     assert.equal(
       lines[3],
       `| 2: Cold start | ${JUDGED_CPUS} | 2026-12-20 | \`abc1234\` | — | — | — | — | health 20 s (20 s); ready 27.5 s (30 s) | 0 / 0 / 0 | Pass |`,

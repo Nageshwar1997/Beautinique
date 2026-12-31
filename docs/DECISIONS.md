@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.282 (2026-12-30). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.283 (2026-12-30). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -4296,6 +4296,7 @@
 - **Chhode vikalp:** badlav ke saath maanna (owner ne koi badlav nahi diya); batch rokna (release ka kram baaki).
 - **Kab dobara khulega:** owner khud khole.
 - **Kisne, kab:** owner, 2026-11-21. **Nishaan:** Salah maani.
+- **Badla (owner, 2026-12-30):** release se pehle ka poora E2E laptop pe dobara nahi: `prerelease` ke usi commit ka CI hara ho, itna kaafi. 512 MB ka naap laptop pe hi.
 
 ### D-329. OPERATIONS batch 4: secrets aur config
 
@@ -7099,4 +7100,4 @@
 | v1.14.268 se v1.14.269 | 2026-12-27 | D-546: sub-roles ka roop, owner ne paanchon salah maani (Q-574 se Q-578); D-017 me "Jod" ki line. D-546 ke Asar me code ke chhote faisle. |
 | v1.14.270 se v1.14.273 | 2026-12-28 | D-547: State Admin aur Super Admin ki appointments, nigrani aur escalations, owner ne paanchon salah maani (Q-579 se Q-583). D-548: hub aur main warehouse ka archive button (owner); D-534 aur D-537 me "Jod" ki line. D-549: staff kam hone ki khabar, ghanti aur pehra, owner ne saaton salah maani (Q-584 se Q-590); D-022, D-140 aur D-532 me "Jod" ki line. D-548 aur D-549 ke Asar me review ke baad ke chhote faisle. |
 | v1.14.274 se v1.14.279 | 2026-12-29 | D-549 ke Asar me: import se jagah badle to khabar naye zimmedaron ko. D-550: Support Desk ka dhaancha aur staff apps ka saajha code, owner ne paanchon salah maani (Q-591 se Q-595); D-545 me "Jod" ki line. D-551: charan 4 ka kram aur pehle PR ka roop, owner ne saaton salah maani (Q-596 se Q-602); D-200 me "Jod" ki line. D-551 ke Asar me pehle PR ke code ke chhote faisle. D-551 niyam 8: seller ka account band karne ka command chauthe PR me (Q-603). D-551 niyam 1 badla: pehle teen PR ek hi release me (owner). |
-| v1.14.280 se v1.14.282 | 2026-12-30 | D-552: catalog service aur seller ki onboarding ka roop, owner ne gyarah ki gyarah salah maani (Q-604 se Q-614). D-553: seller ki manzoori ka roop, owner ne gyarah ki gyarah salah maani (Q-615 se Q-625); D-140 me "Jod" ki line. D-553 ke Asar me code ke chhote faisle. |
+| v1.14.280 se v1.14.283 | 2026-12-30 | D-552: catalog service aur seller ki onboarding ka roop, owner ne gyarah ki gyarah salah maani (Q-604 se Q-614). D-553: seller ki manzoori ka roop, owner ne gyarah ki gyarah salah maani (Q-615 se Q-625); D-140 me "Jod" ki line. D-553 ke Asar me code ke chhote faisle. D-328 badla: release se pehle ka E2E CI ka. |

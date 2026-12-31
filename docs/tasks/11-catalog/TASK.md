@@ -1,6 +1,6 @@
 # TASK 11: catalog (sellers, products, daam, search aur reviews)
 
-> **Status:** v1.0.8 (2026-12-30). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me, live nahi (release teesre PR ke baad). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 4 / 29 points.
+> **Status:** v1.0.9 (2026-12-30). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me; ST-2 ho gaya (PR #264 merge, `590fdcb8`; D-553), roop §3.8 me; dono live nahi (ab release). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 5 / 29 points.
 
 ## 1. Lakshya
 
@@ -160,7 +160,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | #     | Subtask                                                                        | Charan | Size   | Halat |
 | ----- | ------------------------------------------------------------------------------ | ------ | ------ | ----- |
 | ST-1  | Service ka dhaancha aur sellers: ek brand ek seller, GSTIN, block, manzoori    | 4      | L (4)  | Ho gaya |
-| ST-2  | Seller ki appeal aur Unibelle ke niyam                                         | 4      | S (1)  | Baaki |
+| ST-2  | Seller ki appeal aur Unibelle ke niyam                                         | 4      | S (1)  | Ho gaya |
 | ST-3  | Categories, attributes, variants, shades, HSN aur skin ke fields               | 5      | M (2)  | Baaki |
 | ST-4  | Products aur listing versions, jokhim wale fields ki jaanch, submit ki sharten | 5      | L (4)  | Baaki |
 | ST-5  | Ingredients, INCI list, blocklist, claims aur saboot                           | 5      | M (2)  | Baaki |
@@ -180,4 +180,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0  | 2026-11-22 | Module 11 ka pehla spec aur 11 subtasks (D-446); code abhi nahi.                                                |
 | v1.0.1  | 2026-12-10 | Home ka carousel (D-496): §3.2 niyam 7, §5 me `home_slides`, §6 me routes, naya ST-12 (charan 5, M); 29 points. |
 | v1.0.2  | 2026-12-23 | §3.2 niyam 1: categories teen level ki, ek line ke parichay ke saath, Customer ke menu ke liye (D-542).         |
-| v1.0.3 se v1.0.8 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. ST-1 ho gaya: PR #261 merge. §3.7: purane form ka code `CONFLICT`. `documentAdd` ki rate class `write` (`17` ST-2 ke PR me). §7: scope ka matrix (RT-35). ST-2 ka roop aur code: naya §3.8 (D-553), §5 me `store_states`, §6 me naye routes; branch `feat/seller-approval` pe. §3.7 ke niyam 8 aur 9: haq kiske paas, aur event kaun leta hai. |
+| v1.0.3 se v1.0.9 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. ST-1 ho gaya: PR #261 merge. §3.7: purane form ka code `CONFLICT`. `documentAdd` ki rate class `write` (`17` ST-2 ke PR me). §7: scope ka matrix (RT-35). ST-2 ka roop aur code: naya §3.8 (D-553), §5 me `store_states`, §6 me naye routes. §3.7 ke niyam 8 aur 9: haq kiske paas, aur event kaun leta hai. ST-2 ho gaya: PR #264 merge (`590fdcb8`), live nahi; 5 / 29. |
