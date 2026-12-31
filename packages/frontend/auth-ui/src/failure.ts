@@ -23,6 +23,10 @@ export function failureOf(error: unknown, route: AnyRoute): Failure {
   };
 }
 
+/** Whether the API answered with one of these codes. */
+export const hasCode = (failure: Failure, codes: ReadonlySet<string>): boolean =>
+  failure.code !== undefined && codes.has(failure.code);
+
 /** The same failure with a hint under one field, such as the code's. */
 export function withFieldHint(failure: Failure, field: string, hint: string): Failure {
   return { ...failure, fieldErrors: { ...failure.fieldErrors, [field]: hint } };

@@ -13,7 +13,7 @@ import { INBOX_PATH, INBOX_PERMISSION, OwnInbox, OwnInboxBell } from '@beautiniq
 import { formatDate, formatTime } from '@beautinique/shared-clock';
 import type { ReactNode } from 'react';
 
-import { APP_NAME, DATA_NOTICE_PATH, HOST } from './app.ts';
+import { APP_NAME, HOST } from './app.ts';
 import { SELLER_ROUTES } from './client.ts';
 import { ApplicationOnHome } from './onboarding/home.tsx';
 import { SellerProvider } from './seller.tsx';
@@ -137,7 +137,7 @@ export function SellerHelp() {
       </HelpTopic>
       <HelpTopic title="Your data">
         What this app keeps about you, why, for how long, and your rights are in the{' '}
-        <Link href={DATA_NOTICE_PATH}>Data notice</Link>.
+        <Link href={AUTH_PATHS.dataNotice}>Data notice</Link>.
       </HelpTopic>
     </HelpPage>
   );

@@ -18,7 +18,7 @@ import { MotionGlobalConfig } from 'motion/react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { APP, APP_NAME, DATA_NOTICE_PATH, HOST } from '../src/app.ts';
+import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { ONBOARDING_ROUTES, STORE_ROUTES, SELLER_ROUTES } from '../src/client.ts';
 import { DataNotice, SECTIONS } from '../src/data-notice.tsx';
 import { Home, HomeView, NAV, SellerHelp, SellerSession } from '../src/pages.tsx';
@@ -130,7 +130,7 @@ describe('Seller (17-app-seller ST-1, D-551)', () => {
     }
     expect(screen.getByRole('link', { name: 'Data notice' })).toHaveAttribute(
       'href',
-      DATA_NOTICE_PATH,
+      AUTH_PATHS.dataNotice,
     );
     expect(screen.getByText(/Ask Beautinique to reset your authenticator/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('Seller (17-app-seller ST-1, D-551)', () => {
     expect(await lazyOf(pages.find((page) => page.path === 'help'))).toBe(SellerHelp);
     const signUp = outside.find((page) => page.path === AUTH_PATHS.signUp);
     expect([titleOf(signUp), await lazyOf(signUp)]).toEqual(['Create your account', SellerSignUp]);
-    const notice = outside.find((page) => page.path === DATA_NOTICE_PATH);
+    const notice = outside.find((page) => page.path === AUTH_PATHS.dataNotice);
     expect([titleOf(notice), await lazyOf(notice)]).toEqual(['Data notice', DataNotice]);
     const Loading = all[0]?.HydrateFallback;
     expect(Loading).toBeDefined();

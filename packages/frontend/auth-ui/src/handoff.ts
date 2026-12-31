@@ -21,6 +21,10 @@ export const SIGN_IN_NOTICES: Readonly<
     tone: 'warning',
     text: 'Your account may be ready: the last answer did not reach us. Sign in with the password and the authenticator app you just set up, then make new recovery codes on the Security page. You were not shown the first ones.',
   },
+  maybeJoined: {
+    tone: 'warning',
+    text: 'Your account may be ready: the last answer did not reach us. Sign in with the password you just chose.',
+  },
   reset: { tone: 'success', text: 'Your password is changed. Sign in with your new password.' },
   maybeReset: {
     tone: 'warning',

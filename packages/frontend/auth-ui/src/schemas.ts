@@ -58,11 +58,23 @@ export const setupTokenSchema = strictObject({
     .max(64, 'The code is shorter than this. Paste only the code.'),
 });
 
-/** The last step of the setup and of the sign-up. */
-export const passwordAndCodeSchema = strictObject({
-  password: newPassword,
-  code: authenticatorCode,
-});
+const adultTick = boolean().refine(
+  (ticked) => ticked,
+  'An account is only for a person of 18 or older.',
+);
+const noticeTick = boolean().refine((ticked) => ticked, 'Read the Data notice, then tick this.');
+
+/**
+ * The last step of a setup and of a sign-up: a password; the new authenticator's first code, where
+ * there is one; and the two consents, where the step asks for them (D-554 rule 6).
+ */
+export const finishAccountSchema = (asks: { code: boolean; consents: boolean }) =>
+  strictObject({
+    password: newPassword,
+    code: asks.code ? authenticatorCode : string(),
+    adult: asks.consents ? adultTick : boolean(),
+    notice: asks.consents ? noticeTick : boolean(),
+  });
 
 export const resetEmailSchema = strictObject({ email: accountEmail });
 
@@ -78,8 +90,12 @@ export const signUpSchema = strictObject({
     .max(PERSON_NAME.max, `Use at most ${String(PERSON_NAME.max)} characters.`)
     .regex(PERSON_NAME.letters, 'Use letters, spaces and marks only.'),
   email: accountEmail,
-  adult: boolean().refine((ticked) => ticked, 'An account is only for a person of 18 or older.'),
-  notice: boolean().refine((ticked) => ticked, 'Read the Data notice, then tick this.'),
+  adult: adultTick,
+  notice: noticeTick,
 });
 
-export const signUpEmailSchema = strictObject({ emailCode });
+/** The code that went to the email, of a sign-up and of a sign-in. */
+export const emailCodeSchema = strictObject({ emailCode });
+
+/** The password again, before a new authenticator on the Security page. */
+export const passwordAgainSchema = strictObject({ password: currentPassword });

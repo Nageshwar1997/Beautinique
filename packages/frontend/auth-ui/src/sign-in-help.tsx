@@ -27,9 +27,16 @@ export function DashboardSignInHelp({ children }: DashboardSignInHelpProps) {
         Authenticator not with you? Sign in with one of your recovery codes in place of the code,
         then make new codes on the Security page.
       </p>
+      {family === 'partner' ? (
+        <p>
+          No authenticator on your account? Then a browser that is new to it asks for a code from
+          your email too. You can add an authenticator app on the Security page.
+        </p>
+      ) : null}
       <p>
         Forgot your password? Use &quot;Forgot password?&quot; on the sign-in page: a code goes to
-        your email, and you also need your authenticator or a recovery code.
+        your email, and you also need your authenticator or a recovery code
+        {family === 'partner' ? ', if you have one' : ''}.
       </p>
       <p>Lost the authenticator and the codes both? {children ?? WHO_RESETS[family]}</p>
     </>

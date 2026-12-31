@@ -272,7 +272,7 @@ describe('the setup', () => {
       expect(screen.queryByText(/Finished the setup already/)).not.toBeInTheDocument();
       await pasteToken(app);
       expect(await screen.findByText(/Finished the setup already/)).toHaveTextContent(
-        'Finished the setup already? Sign in with your new password, and make new recovery codes on the Security page if you were not shown yours.',
+        'Finished the setup already? Sign in with your new password. If you set up an authenticator and were not shown its recovery codes, make new ones on the Security page.',
       );
       await app.user.click(screen.getByRole('link', { name: 'Sign in with your new password' }));
       expect(app.where()).toBe('/sign-in');

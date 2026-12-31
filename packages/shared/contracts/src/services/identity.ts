@@ -629,10 +629,13 @@ export const allowlistSchema = strictObject({ entries: array(allowlistEntrySchem
  * (D-554 rule 7). In one that it did, the session is open at once: `done`.
  */
 export const SIGN_IN_STEPS = ['authenticator', 'emailCode', 'done'] as const;
-/** A sign-in's first step, passed: the ticket's id for the next one, and which that is. */
+/**
+ * A sign-in's first step, passed: the ticket's id for the next one, and which that is. A server of
+ * before the stores' staff leaves it out: then it is the authenticator.
+ */
 export const signInTicketSchema = strictObject({
   challengeId: string(),
-  next: enumOf(SIGN_IN_STEPS),
+  next: enumOf(SIGN_IN_STEPS).optional(),
 });
 
 const noBody = nothing('The answer has no body.');

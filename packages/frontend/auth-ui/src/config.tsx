@@ -16,11 +16,21 @@ export const AUTH_PATHS = Object.freeze({
   security: '/account/security',
   /** Only in the apps whose people make their own account (D-551). */
   signUp: '/sign-up',
+  /** The app's Data notice, in the same apps (D-551 rule 4). */
+  dataNotice: '/data-notice',
 });
 
 /** Why the sign-in page opened, said above its form. */
 export type SignInNotice =
-  'ready' | 'maybeReady' | 'reset' | 'maybeReset' | 'idle' | 'limit' | 'ended' | 'otherDevice';
+  | 'ready'
+  | 'maybeReady'
+  | 'maybeJoined'
+  | 'reset'
+  | 'maybeReset'
+  | 'idle'
+  | 'limit'
+  | 'ended'
+  | 'otherDevice';
 
 /** What one page leaves for the next: in memory only, never in the URL or the history. */
 export interface SignInHandoff {

@@ -26,6 +26,8 @@ import {
   type DashboardAuthRoutes,
   type SignUpClient,
 } from '../src/index.ts';
+import { ADD_AUTHENTICATOR_ROUTES } from '../src/add-authenticator.tsx';
+import { EMAIL_SIGN_IN_ROUTES } from '../src/email-sign-in.tsx';
 import { SignUpPage } from '../src/sign-up/index.ts';
 
 // The test bench of the screens: a client with the shape of `createApiClient`'s whose routes answer
@@ -36,9 +38,14 @@ import { SignUpPage } from '../src/sign-up/index.ts';
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 
-const ROUTES = { ...DASHBOARD_AUTH_ROUTES, ...SIGN_UP_ROUTES };
+const ROUTES = {
+  ...DASHBOARD_AUTH_ROUTES,
+  ...SIGN_UP_ROUTES,
+  ...EMAIL_SIGN_IN_ROUTES,
+  ...ADD_AUTHENTICATOR_ROUTES,
+};
 
-export type RouteName = keyof DashboardAuthRoutes | keyof typeof SIGN_UP_ROUTES;
+export type RouteName = keyof typeof ROUTES;
 export type Reply = (input: never) => unknown;
 
 export interface Call {
@@ -113,7 +120,7 @@ export function sessionOf(clock: Clock, overrides: Partial<CurrentSession> = {})
     accountId: '6750a1b2c3d4e5f6a7b8c9d0',
     email: 'asha@example.com',
     app: 'master',
-    permissions: ['identity.session.read', 'identity.allowlist.read'],
+    permissions: ['identity.session.read', 'identity.authenticator.use', 'identity.allowlist.read'],
     stepUpUntil: null,
     idleExpiresAt: new Date(now + 30 * MINUTE).toISOString(),
     endsAt: new Date(now + 12 * HOUR).toISOString(),
@@ -153,7 +160,7 @@ export interface App {
   /** Takes the app off the page, for the next one of the same test. */
   unmount: () => void;
   /** Reads a route again behind the page, as coming back to the tab does. */
-  readAgain: (name: RouteName) => Promise<void>;
+  readAgain: (name: keyof DashboardAuthRoutes) => Promise<void>;
   /** The page's path and query, as the router has them. */
   where: () => string;
 }
@@ -190,7 +197,7 @@ export function renderApp(options: AppOptions = {}): App {
               {
                 path: '/sign-up',
                 handle: { title: 'Create your account' },
-                element: <SignUpPage app="seller" client={fake.client} noticeHref="/data-notice" />,
+                element: <SignUpPage app="seller" client={fake.client} />,
               },
             ]
           : []),

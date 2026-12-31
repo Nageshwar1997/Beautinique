@@ -457,7 +457,8 @@ describe("identity's sign-in and session routes (D-489)", () => {
     for (const next of SIGN_IN_STEPS)
       expect(messages(signInTicketSchema, { challengeId: 'c', next }), next).toBeUndefined();
     expect(signInTicketSchema.safeParse({ challengeId: 'c', next: 'session' }).success).toBe(false);
-    expect(signInTicketSchema.safeParse({ challengeId: 'c' }).success).toBe(false);
+    // A server of before the stores' staff says nothing of the next step.
+    expect(signInTicketSchema.safeParse({ challengeId: 'c' }).success).toBe(true);
     expect(
       signInTicketSchema.safeParse({ challengeId: 'c', next: 'authenticator', extra: 1 }).success,
     ).toBe(false);

@@ -1,6 +1,5 @@
 import { Alert, Link } from '@beautinique/frontend-components';
 import {
-  CheckboxFormField,
   CodeFormField,
   Form,
   FormError,
@@ -15,7 +14,6 @@ import {
   DATA_NOTICE_VERSIONS,
   SIGN_UP_FINISH_MINUTES,
   type RouteOutput,
-  type SIGN_UP_APPS,
 } from '@beautinique/shared-contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -24,12 +22,14 @@ import { useNavigate } from 'react-router';
 import { AuthPage } from '../auth-page.tsx';
 import type { SignUpClient } from '../client.ts';
 import { AUTH_PATHS, useDashboardAuth } from '../config.tsx';
+import { asNoticeField, ConsentTicks } from '../consents.tsx';
 import { useLock } from '../countdown.ts';
 import { ResendCode, sentCode, type SentCode } from '../email-code.tsx';
 import { failureOf, type Failure } from '../failure.ts';
-import { NewAuthenticatorStep } from '../new-authenticator.tsx';
+import type { PartnerApp } from '../family.ts';
+import { FinishAccountStep } from '../finish-account.tsx';
 import { RecoveryCodesView } from '../recovery-codes.tsx';
-import { signUpEmailSchema, signUpSchema } from '../schemas.ts';
+import { emailCodeSchema, signUpSchema } from '../schemas.ts';
 
 // The sign-up (D-551 rules 2 and 4), at one go: who the person is with their two ticks, the email's
 // code, the password with a new authenticator, and the recovery codes, once. The account is there
@@ -42,7 +42,6 @@ export const MAX_SIGN_UP_CODES = 3;
 const START_AGAIN =
   'This sign-up ran out of time, or a code was wrong too many times. Start again to get a new code.';
 
-type SignUpApp = (typeof SIGN_UP_APPS)[number];
 type NewAuthenticator = RouteOutput<SignUpClient['signUpEmail']['route']>;
 
 /** The first step as it was typed: the same goes out again with "Resend code". */
@@ -56,27 +55,17 @@ interface Person {
 const NOBODY: Person = { name: '', email: '', adult: false, notice: false };
 
 export interface SignUpPageProps {
-  /** The app, whose own Data notice the person agrees to. */
-  app: SignUpApp;
+  /** The app, whose own Data notice (`AUTH_PATHS.dataNotice`) the person agrees to. */
+  app: PartnerApp;
   /** The app's one client, with `SIGN_UP_ROUTES` among its routes. */
   client: SignUpClient;
-  /** The page of the app's Data notice: it opens beside the form, which keeps what was typed. */
-  noticeHref: string;
 }
 
 /** The call that starts a sign-up, with what the page showed. */
-const askCode = (client: SignUpClient, app: SignUpApp, { name, email }: Person) =>
+const askCode = (client: SignUpClient, app: PartnerApp, { name, email }: Person) =>
   client.signUpCode({
     body: { name, email, app, adult: true, noticeVersion: DATA_NOTICE_VERSIONS[app] },
   });
-
-/** The server names the notice's version; the form's field for it is the tick. */
-function asNoticeField(failure: Failure): Failure {
-  const { noticeVersion, ...rest } = failure.fieldErrors ?? {};
-  return noticeVersion === undefined
-    ? failure
-    : { ...failure, fieldErrors: { ...rest, notice: noticeVersion } };
-}
 
 /** What every step does with a failure: a sign-up that the owner paused is over for the page. */
 type OnPaused = (message: string) => void;
@@ -85,7 +74,6 @@ const isPaused = (failure: Failure) => failure.code === 'IDENTITY_SIGN_UPS_PAUSE
 function PersonStep({
   app,
   client,
-  noticeHref,
   person,
   onSent,
   onPaused,
@@ -137,20 +125,7 @@ function PersonStep({
         description="We will email you a code. You will sign in with this email."
         startIcon={<MailIcon size={20} />}
       />
-      <div className="flex flex-col gap-1">
-        <CheckboxFormField control={form.control} name="adult">
-          I am 18 or older
-        </CheckboxFormField>
-        <CheckboxFormField control={form.control} name="notice">
-          <span>
-            I have read the{' '}
-            <Link href={noticeHref} target="_blank">
-              Data notice
-            </Link>{' '}
-            and agree to it
-          </span>
-        </CheckboxFormField>
-      </div>
+      <ConsentTicks />
       <SubmitButton
         variant="gradient"
         fullWidth
@@ -173,7 +148,7 @@ function EmailCodeForm({
   onOver,
   onPaused,
 }: {
-  app: SignUpApp;
+  app: PartnerApp;
   client: SignUpClient;
   sent: SentCode;
   /** A new code is on its way, and ends this one: nothing goes out until it is here. */
@@ -183,7 +158,7 @@ function EmailCodeForm({
   onOver: () => void;
   onPaused: OnPaused;
 }) {
-  const form = useZodForm(signUpEmailSchema, { defaultValues: { emailCode: '' } });
+  const form = useZodForm(emailCodeSchema, { defaultValues: { emailCode: '' } });
   const { locked, labelOr, lock } = useLock();
   return (
     <Form
@@ -256,7 +231,7 @@ function Footer({ signIn }: { signIn: boolean }) {
 }
 
 /** `/sign-up`: the person, the email's code, the password and the authenticator, the recovery codes. */
-export function SignUpPage({ app, client, noticeHref }: SignUpPageProps) {
+export function SignUpPage({ app, client }: SignUpPageProps) {
   const auth = useDashboardAuth();
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>({ kind: 'person' });
@@ -306,7 +281,6 @@ export function SignUpPage({ app, client, noticeHref }: SignUpPageProps) {
           <PersonStep
             app={app}
             client={client}
-            noticeHref={noticeHref}
             person={person}
             onSent={(typed, sent) => {
               setPerson(typed);
@@ -365,7 +339,7 @@ export function SignUpPage({ app, client, noticeHref }: SignUpPageProps) {
             Your email is confirmed. Finish by {formatTime(new Date(step.endsAt))}: your account is
             made at the end of this step.
           </p>
-          <NewAuthenticatorStep
+          <FinishAccountStep
             made={step.made}
             doing="Making the account of"
             submitLabel="Create my account"

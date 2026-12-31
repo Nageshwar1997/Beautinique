@@ -1,5 +1,5 @@
 import { IDLE_TIMING, type IdleTiming } from '@beautinique/frontend-app-shell';
-import { STAFF_APPS, type PasswordApp } from '@beautinique/shared-contracts';
+import { SIGN_UP_APPS, STAFF_APPS, type PasswordApp } from '@beautinique/shared-contracts';
 
 // The two families of dashboard apps (docs/DESIGN.md DS-5.5 and DS-5.6, D-551 rule 7): the staff
 // apps, whose accounts come from an invite, and the partner apps, such as Seller, whose people sign
@@ -13,6 +13,16 @@ const STAFF: ReadonlySet<PasswordApp> = new Set(STAFF_APPS);
 /** The family of a dashboard app. */
 export const dashboardFamilyOf = (app: PasswordApp): DashboardFamily =>
   STAFF.has(app) ? 'staff' : 'partner';
+
+/** A partner app: one whose people may sign up by themselves. */
+export type PartnerApp = (typeof SIGN_UP_APPS)[number];
+
+/** The partner app that a page is in; the pages that ask for it are in no other app. */
+export function partnerAppOf(app: PasswordApp): PartnerApp {
+  const partner = SIGN_UP_APPS.find((one) => one === app);
+  if (partner === undefined) throw new Error(`${app} is not a partner app.`);
+  return partner;
+}
 
 const HOUR_MS = 3_600_000;
 
@@ -28,10 +38,10 @@ export interface FamilyWords {
   emailLabel: string;
   /** An example address in the email's field, on sign-in and on the reset. */
   emailPlaceholder: string;
-  /** The first step of `/setup`: what the person has in hand, and its field. */
+  /** The first step of `/setup`; how many follow in a partner app is known once the code is read. */
   setupSubtitle: string;
-  setupHint: string;
-  setupLabel: string;
+  /** What the password reset needs beside the email. */
+  resetHint: string;
 }
 
 export const FAMILY_WORDS: Readonly<Record<DashboardFamily, FamilyWords>> = Object.freeze({
@@ -39,16 +49,14 @@ export const FAMILY_WORDS: Readonly<Record<DashboardFamily, FamilyWords>> = Obje
     emailLabel: 'Work email',
     emailPlaceholder: 'name@company.in',
     setupSubtitle: 'Step 1 of 3: your invite code',
-    setupHint:
-      'Paste the invite code from your email, or the setup token you were given. It works once, for 72 hours.',
-    setupLabel: 'Invite code or setup token',
+    resetHint:
+      'We will email you a code. You also need your authenticator app, or a recovery code.',
   },
   partner: {
     emailLabel: 'Email',
     emailPlaceholder: 'name@example.com',
-    setupSubtitle: 'Step 1 of 3: your setup token',
-    setupHint:
-      'Lost your authenticator and your recovery codes? Paste the setup token that Beautinique gave you. It works once, for 72 hours.',
-    setupLabel: 'Setup token',
+    setupSubtitle: 'First step: your code',
+    resetHint:
+      'We will email you a code. If you sign in with an authenticator app, you also need its code, or a recovery code.',
   },
 });

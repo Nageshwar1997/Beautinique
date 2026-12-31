@@ -404,7 +404,7 @@ describe('the last step', () => {
 });
 
 describe('what the shared pages say to a partner (D-551 rule 7)', () => {
-  it('sign-in: "Email", the sign-up, and the setup only for a token', async () => {
+  it('sign-in: "Email", the sign-up, and the setup for an invite or a token', async () => {
     renderApp({ app: 'seller', path: '/sign-in' });
     expect(await screen.findByLabelText('Email')).toBeInTheDocument();
     expect(screen.queryByText(/Work email/)).not.toBeInTheDocument();
@@ -412,7 +412,7 @@ describe('what the shared pages say to a partner (D-551 rule 7)', () => {
       'href',
       '/sign-up',
     );
-    expect(screen.getByRole('link', { name: 'Set up your account again' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Set up your account' })).toHaveAttribute(
       'href',
       '/setup',
     );
@@ -424,11 +424,10 @@ describe('what the shared pages say to a partner (D-551 rule 7)', () => {
     expect(screen.queryByRole('link', { name: 'Create your account' })).not.toBeInTheDocument();
   });
 
-  it('the setup asks for the token of a reset, and speaks of no invite', async () => {
+  it('the setup asks for a code, and does not say how many steps follow it (D-554)', async () => {
     renderApp({ app: 'seller', path: '/setup' });
-    expect(await screen.findByLabelText('Setup token')).toBeInTheDocument();
-    expect(screen.getByText('Step 1 of 3: your setup token')).toBeInTheDocument();
-    expect(screen.queryByText(/invite/i)).not.toBeInTheDocument();
+    expect(await screen.findByLabelText('Invite code or setup token')).toBeInTheDocument();
+    expect(screen.getByText('First step: your code')).toBeInTheDocument();
   });
 
   it.each([

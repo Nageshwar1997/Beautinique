@@ -9,29 +9,38 @@ import {
   useZodForm,
 } from '@beautinique/frontend-forms';
 import type { AnyRoute } from '@beautinique/shared-contracts';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 
 import { AuthenticatorKey } from './authenticator-key.tsx';
+import { asNoticeField, ConsentTicks } from './consents.tsx';
 import { useLock } from './countdown.ts';
 import { failureOf, withFieldHint } from './failure.ts';
 import { PROOF_HINTS } from './proof.tsx';
-import { passwordAndCodeSchema } from './schemas.ts';
+import { finishAccountSchema } from './schemas.ts';
 
-// The last step before the recovery codes, in the setup and in the sign-up (D-491, D-551): the new
-// authenticator's key, a password and the first code. With the QR code's library, so in their chunks.
+// The last form of a new account, or of one that is set up again (D-491, D-551, D-554): a password;
+// with it the new authenticator's key and its first code, where the account gets one; and the two
+// consents, where an invite of a store is accepted. With the QR code's library, so in the chunks of the
+// setup and of the sign-up.
 
-export interface NewAuthenticatorStepProps {
-  /** The account's email, and the new authenticator's key and link, as identity gave them. */
-  made: { email: string; secret: string; otpauthUri: string };
+export interface FinishAccountStepProps {
+  /** The account's email, and the new authenticator's key and link: `null` for one that gets none. */
+  made: { email: string; secret: string | null; otpauthUri: string | null };
   /** What the step does to the account, before its email: "Setting up". */
   doing: string;
   /** The form's button: "Finish setup". */
   submitLabel: string;
   passwordLabel: string;
-  /** The call that ends the step, its route for the words of its errors, and its "start again" code. */
+  /** Asks for the two consents of a new account; those of a sign-up came with its first step. */
+  consents?: boolean;
+  /**
+   * The call that ends the step, its route for the words of its errors, and its "start again" code.
+   * `code` is empty where there is no authenticator.
+   */
   send: (values: { password: string; code: string }) => Promise<{ recoveryCodes: string[] }>;
   route: AnyRoute;
   overCode: string;
+  /** The recovery codes to show, once; none where there is no authenticator. */
   onCodes: (codes: string[]) => void;
   /** What the step began with no longer works. */
   onOver: () => void;
@@ -39,34 +48,42 @@ export interface NewAuthenticatorStepProps {
   onMaybeReady: () => void;
 }
 
-/** The new authenticator with its password: the recovery codes come next, once. */
-export function NewAuthenticatorStep({
-  made,
+/** The password that ends a setup or a sign-up, and the authenticator with it. */
+export function FinishAccountStep({
+  made: { email, secret, otpauthUri },
   doing,
   submitLabel,
   passwordLabel,
+  consents = false,
   send,
   route,
   overCode,
   onCodes,
   onOver,
   onMaybeReady,
-}: NewAuthenticatorStepProps) {
-  const form = useZodForm(passwordAndCodeSchema, { defaultValues: { password: '', code: '' } });
+}: FinishAccountStepProps) {
+  const withCode = secret !== null && otpauthUri !== null;
+  const schema = useMemo(
+    () => finishAccountSchema({ code: withCode, consents }),
+    [withCode, consents],
+  );
+  const form = useZodForm(schema, {
+    defaultValues: { password: '', code: '', adult: false, notice: false },
+  });
   const { locked, labelOr, lock } = useLock();
   const noWord = useRef(false);
   return (
     <>
       <p className="text-sm text-foreground-muted">
-        {doing} <span className="font-medium wrap-anywhere text-foreground">{made.email}</span>.
+        {doing} <span className="font-medium wrap-anywhere text-foreground">{email}</span>.
       </p>
-      <AuthenticatorKey secret={made.secret} otpauthUri={made.otpauthUri} />
+      {withCode ? <AuthenticatorKey secret={secret} otpauthUri={otpauthUri} /> : null}
       <Form
         form={form}
-        aria-label="Password and first code"
-        onSubmit={async (values) => {
+        aria-label={withCode ? 'Password and first code' : 'Password'}
+        onSubmit={async ({ password, code }) => {
           try {
-            const { recoveryCodes } = await send(values);
+            const { recoveryCodes } = await send({ password, code });
             onCodes(recoveryCodes);
           } catch (error) {
             const failure = failureOf(error, route);
@@ -81,12 +98,14 @@ export function NewAuthenticatorStep({
               form,
               failure.code === 'IDENTITY_CODE_WRONG'
                 ? withFieldHint(failure, 'code', PROOF_HINTS.code)
-                : failure,
+                : asNoticeField(failure),
             );
           }
         }}
       >
-        <h2 className="font-semibold">2. Choose your password and type the first code</h2>
+        {withCode ? (
+          <h2 className="font-semibold">2. Choose your password and type the first code</h2>
+        ) : null}
         <FormError />
         <PasswordFormField
           control={form.control}
@@ -95,11 +114,14 @@ export function NewAuthenticatorStep({
           purpose="new"
           description="At least 12 characters. A few words you can remember work well."
         />
-        <CodeFormField
-          control={form.control}
-          name="code"
-          label="Code from your authenticator app"
-        />
+        {withCode ? (
+          <CodeFormField
+            control={form.control}
+            name="code"
+            label="Code from your authenticator app"
+          />
+        ) : null}
+        {consents ? <ConsentTicks /> : null}
         <SubmitButton variant="gradient" fullWidth isDisabled={locked}>
           {labelOr(submitLabel)}
         </SubmitButton>

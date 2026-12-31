@@ -9,6 +9,3 @@ export const APP_NAME = 'Seller';
 
 /** The app's Vercel address (docs/OPERATIONS.md §3 rule 3). */
 export const HOST = 'beautinique-seller.vercel.app';
-
-/** The page of the app's Data notice (D-551 rule 4): the sign-up and Help lead to it. */
-export const DATA_NOTICE_PATH = '/data-notice';

@@ -14,6 +14,7 @@ import { ChevronRightIcon, MailIcon } from '@beautinique/frontend-icons';
 import { formatTime } from '@beautinique/shared-clock';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { string } from 'zod';
 
 import { AuthPage } from './auth-page.tsx';
 import { AUTH_PATHS, useDashboardAuth } from './config.tsx';
@@ -27,7 +28,12 @@ import { authenticatorCode, recoveryCode, resetEmailSchema, resetFinishSchema } 
 
 // The password reset (D-188, D-491, D-504 rule 7): a code by email, then that code, the new
 // password and the authenticator's code (or a recovery code). The answer to the email is the same
-// whether it has an account or not (SR-019, DS-10.3).
+// whether it has an account or not (SR-019, DS-10.3). In a partner app an account may have no
+// authenticator (D-554 rule 7), and the page must not know before the email's code is right: it asks
+// for the authenticator once the server does.
+
+/** What the last step asks for beside the email's code. */
+type Asked = ProofKind | 'nothing';
 
 /** The codes one reset asks for: the first and 3 resends (DS-10.3, SR-015), under the 5 an hour. */
 export const MAX_CODES = 4;
@@ -60,9 +66,7 @@ function EmailStep({ email, onSent }: { email: string; onSent: (sent: SentCode) 
         }
       }}
     >
-      <p className="text-sm text-foreground-muted">
-        We will email you a code. You also need your authenticator app, or a recovery code.
-      </p>
+      <p className="text-sm text-foreground-muted">{FAMILY_WORDS[auth.family].resetHint}</p>
       <FormError />
       <TextFormField
         control={form.control}
@@ -90,8 +94,15 @@ interface Typed {
   password: string;
 }
 
+const PROOF_CHECKS: Readonly<Record<Asked, typeof authenticatorCode>> = Object.freeze({
+  nothing: string(),
+  code: authenticatorCode,
+  recoveryCode,
+});
+
 function FinishForm({
   kind,
+  told,
   typed,
   sent,
   wait: { locked, labelOr, lock },
@@ -100,11 +111,14 @@ function FinishForm({
   onExpired,
   onNoWord,
 }: {
-  kind: ProofKind;
+  kind: Asked;
+  /** The server's words when it asked for the authenticator too. */
+  told: string | undefined;
   typed: Typed;
   sent: SentCode;
   wait: Lock;
-  onKind: (kind: ProofKind, typed: Typed) => void;
+  /** Another kind of proof; `told` when it is the server that asked for one. */
+  onKind: (kind: ProofKind, typed: Typed, told?: string) => void;
   onDone: () => void;
   onExpired: (message: string) => void;
   /** The try had no answer: it may have changed the password. */
@@ -112,18 +126,19 @@ function FinishForm({
 }) {
   const auth = useDashboardAuth();
   // One form for each kind (its key has the kind), so its check is fixed for the form's life.
-  const schema = useMemo(
-    () => resetFinishSchema.extend({ proof: kind === 'code' ? authenticatorCode : recoveryCode }),
-    [kind],
-  );
+  const schema = useMemo(() => resetFinishSchema.extend({ proof: PROOF_CHECKS[kind] }), [kind]);
   const form = useZodForm(schema, { defaultValues: { ...typed, proof: '' } });
+  const toKind = (next: ProofKind, words?: string) => {
+    const { emailCode, password } = form.getValues();
+    onKind(next, { emailCode, password }, words);
+  };
   return (
     <Form
       form={form}
       aria-label="Codes and new password"
       onSubmit={async (values) => {
         const { route } = auth.client.passwordResetFinish;
-        const proof = kind === 'code' ? { code: values.proof } : { recoveryCode: values.proof };
+        const proof = kind === 'nothing' ? {} : { [kind]: values.proof };
         try {
           await auth.client.passwordResetFinish({
             body: {
@@ -141,11 +156,16 @@ function FinishForm({
             onExpired(failure.message);
             return;
           }
+          const asksProof = kind === 'nothing' ? failure.fieldErrors?.['code'] : undefined;
+          if (asksProof !== undefined) {
+            toKind('code', asksProof);
+            return;
+          }
           if (NO_WORD_KINDS.has(failure.kind)) onNoWord();
           lock(failure.retryAfterSeconds);
           applyServerErrors(
             form,
-            failure.code === 'IDENTITY_CODE_WRONG'
+            failure.code === 'IDENTITY_CODE_WRONG' && kind !== 'nothing'
               ? withFieldHint(
                   failure,
                   'proof',
@@ -156,6 +176,11 @@ function FinishForm({
         }
       }}
     >
+      {told === undefined ? null : (
+        <Alert tone="info" live>
+          {told}
+        </Alert>
+      )}
       <FormError />
       <CodeFormField control={form.control} name="emailCode" label="Code from the email" />
       <PasswordFormField
@@ -171,7 +196,7 @@ function FinishForm({
           name="proof"
           label="Code from your authenticator app"
         />
-      ) : (
+      ) : kind === 'recoveryCode' ? (
         <TextFormField
           control={form.control}
           name="proof"
@@ -179,18 +204,12 @@ function FinishForm({
           description="One of the codes you saved when you set up the authenticator."
           autoComplete="off"
         />
+      ) : null}
+      {kind === 'nothing' ? null : (
+        <div className="flex justify-end">
+          <ProofSwitch kind={kind} onChange={toKind} />
+        </div>
       )}
-      <div className="flex justify-end">
-        <ProofSwitch
-          kind={kind}
-          onChange={(next) => {
-            onKind(next, {
-              emailCode: form.getValues('emailCode'),
-              password: form.getValues('password'),
-            });
-          }}
-        />
-      </div>
       <SubmitButton variant="gradient" fullWidth isDisabled={locked}>
         {labelOr('Change password')}
       </SubmitButton>
@@ -209,7 +228,10 @@ function CodeSent({
 }) {
   const auth = useDashboardAuth();
   const navigate = useNavigate();
-  const [kind, setKind] = useState<ProofKind>('code');
+  // Every account of a staff app has an authenticator (SR-011): there it is asked for at once.
+  const [{ kind, told }, setAsked] = useState<{ kind: Asked; told?: string | undefined }>({
+    kind: auth.family === 'staff' ? 'code' : 'nothing',
+  });
   const [typed, setTyped] = useState<Typed>({ emailCode: '', password: '' });
   // Of the step, not of a form: it also holds for the other kind of code.
   const wait = useLock();
@@ -227,12 +249,13 @@ function CodeSent({
       <FinishForm
         key={formKey}
         kind={kind}
+        told={told}
         typed={typed}
         sent={sent}
         wait={wait}
-        onKind={(next, values) => {
+        onKind={(next, values, words) => {
           setTyped(values);
-          setKind(next);
+          setAsked({ kind: next, told: words });
         }}
         onDone={() => {
           auth.handOff({ email: sent.email, notice: 'reset' });

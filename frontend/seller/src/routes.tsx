@@ -6,7 +6,7 @@ import {
 import { INBOX_PERMISSION } from '@beautinique/frontend-inbox';
 import type { RouteObject } from 'react-router';
 
-import { APP_NAME, DATA_NOTICE_PATH } from './app.ts';
+import { APP_NAME } from './app.ts';
 
 // The pages inside the session load as one chunk (DS-10.9): sign-in, the first page of most
 // visits, does not wait for them. The sign-up and the Data notice are chunks of their own too.
@@ -80,7 +80,7 @@ export function sellerRoutes(parts: DashboardAppParts): RouteObject[] {
         lazy: async () => ({ Component: (await import('./sign-up.tsx')).SellerSignUp }),
       },
       {
-        path: DATA_NOTICE_PATH,
+        path: AUTH_PATHS.dataNotice,
         handle: { title: 'Data notice' },
         lazy: async () => ({ Component: (await import('./data-notice.tsx')).DataNotice }),
       },
