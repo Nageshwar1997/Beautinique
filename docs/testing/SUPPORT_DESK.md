@@ -1,6 +1,6 @@
 # TESTING: Support Desk app
 
-> **Status:** v1.0.2 (2026-12-29). Owner ki haath ki testing: Support Desk app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.3 (2026-12-31). Owner ki haath ki testing: Support Desk app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -41,6 +41,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | Tareekh | Release ya commit | Tester | Device aur browser | Flow ya feature | Nateeja | Bug |
 | ------- | ----------------- | ------ | ------------------ | --------------- | ------- | --- |
 | 2026-12-29 | Release PR #259, `34e5a88c` | Owner (sign-in, live smoke) aur Claude (pages) | Laptop, app ka browser pane, dark; 350, 1112 aur 1920 px | Sign-in, Home, dhaancha, "My devices", headers, aur sign-in wala cache (SR-004) | Pass: Master ke account se sign-in. Home pe "Welcome", email aur "Your session"; 350 aur 1920 px pe page side me nahi sarakta. Sidebar me sirf "Home" aur "Security", ghanti nahi. Security ke "My devices" me "Support Desk" ki apni row. `/help`, `/credits`, galat address pe "Not found", tab ke naam sahi. `npm run live:smoke` me Support Desk ki saari rows Pass (kul 60 / 60). `/me` 200, `private, no-store`, Vercel pe `MISS`; console khaali. Nahi jaancha: doosre role ka account, galat password aur code, recovery code, 28 minute ka idle, light theme, phone pe install | — |
+| 2026-12-31 | Release PR #266, `0287a6e2` | Claude (sign-in aur code owner ke, Master ke account se) | Laptop, app ka browser pane, dark aur light; lagbhag 1200 px aur 350 px | Release ke baad sign-in (D-551 niyam 7), "My devices", aur sign-in wala cache (SR-004) | Pass: Home pe "Welcome", email aur "Your session"; sidebar me sirf "Home" aur "Security", ghanti nahi. Security, `/help`, `/credits` seedhe address se khule, session bana raha, galat address pe "Not found". "My devices" me "Support Desk" aur "Master" ki alag rows. `/me` 200, `private, no-store`, Vercel pe `MISS`; console me sirf sign-in se pehle ke do 401. Home aur Security pe 350 px me side-scroll nahi, aur dono light theme me theek. Nahi jaancha: do tabs ka "Sign out", doosre role ka account, galat password aur code, recovery code, 28 minute ka idle, phone pe install | — |
 
 ## Change log
 
@@ -48,3 +49,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
 | v1.0.1 se v1.0.2 | 2026-12-29 | `21` ST-1 (D-550): kahan khulta hai, kaun sign in karta hai, aur sign-in, Home, dhaancha, session, live headers aur install ki rows. Release #259 pe live ka pehla round (record §4). |
+| v1.0.3 | 2026-12-31 | Release #266 pe live ka round: sign-in, pages, "My devices" aur `/me` ka cache Pass (record §4). |
