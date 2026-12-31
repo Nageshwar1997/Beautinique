@@ -9,6 +9,7 @@ import * as icons from '../src/index.ts';
 import './styles.css';
 
 const {
+  BrandMark,
   CheckIcon,
   CloseIcon,
   CopyIcon,
@@ -123,6 +124,13 @@ function App() {
             An icon that stands alone carries its own label.
           </p>
         </div>
+      </PlaygroundSection>
+
+      <PlaygroundSection title="The logo's mark">
+        <p className="flex items-center gap-2.5 font-display text-lg font-semibold text-brand-text">
+          <BrandMark />
+          Beautinique
+        </p>
       </PlaygroundSection>
 
       <PlaygroundSection title="Credits">

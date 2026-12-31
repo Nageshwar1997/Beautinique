@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.122 (2026-12-30). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.123 (2026-12-31). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 260 / 566 points = 46%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 260 / 604 points = 43%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 264 / 566 points = 47%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 264 / 604 points = 44%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -120,7 +120,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `14-finance`           | R1             | 33         | 0     | 0%   |
 | `15-support`           | R1 (patla), R2 | 13         | 0     | 0%   |
 | `16-app-customer`      | R1             | 35         | 6     | 17%  |
-| `17-app-seller`        | R1             | 25         | 4     | 16%  |
+| `17-app-seller`        | R1             | 25         | 8     | 32%  |
 | `18-app-admin`         | R1             | 22         | 12    | 55%  |
 | `19-app-super-admin`   | R1             | 11         | 11    | 100% |
 | `20-app-master`        | R1             | 30         | 22    | 73%  |
@@ -201,3 +201,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.107 se v1.5.109 | 2026-12-28 | `08-identity` ST-5 aur `20-app-master` ST-7 (sub-roles, D-546) ho gaye: PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live: 22 / 34 aur 22 / 30; 237 / 566, R1 42%, ecosystem 237 / 604 = 39%. `19-app-super-admin` ST-5 (appointments, D-547) ho gaya: PR #254 merge (`06b4e99f`), release PR #255 (`70153e80`) live: 10 / 11; 238 / 566, R1 42%, ecosystem 238 / 604 = 39%. Charan 3 ke chauthe PR me archive ke button (D-548). |
 | v1.5.110 se v1.5.117 | 2026-12-29 | `18-app-admin` ST-3 aur `19-app-super-admin` ST-6 (staff kam hone ki khabar, Inbox aur archive ke button, D-548, D-549) ho gaye: PR #256 merge, release PR #257 (`6ca49a83`) live: 8 / 22 aur 11 / 11; 241 / 566, R1 43%, ecosystem 241 / 604 = 40%. §5: charan 3 ka chautha PR ho gaya. `21-app-support-desk` ST-1 (D-550) ho gaya: PR #258 merge, release PR #259 (`34e5a88c`) live: 4 / 15; 245 / 566, R1 43%, ecosystem 245 / 604 = 41%; charan 3 poora. §5: charan 4 ke modules subtasks se milaye (`08`, `03`, `20` aur `07` jude, `06` ka koi subtask nahi), aur charan 4 ke andar ka kram (D-551). §5: seller ka account band karne ka command chauthe PR me (D-551 niyam 8). §5: charan 4 ke pehle teen PR ek release me. |
 | v1.5.118 se v1.5.122 | 2026-12-30 | §5: charan 4 ka doosra PR do hisson me (D-552). `03-frontend-kit` ST-17 aur ST-20 (D-551) ho gaye: PR #260 merge (`49425541`): 31 / 48; 247 / 566, R1 44%, ecosystem 247 / 604 = 41%. `17` ST-1 Vercel project aur live jaanch tak baaki. `11-catalog` ST-1 (D-552) ho gaya: PR #261 merge (`342269b6`), live nahi: 4 / 29; 251 / 566, R1 44%, ecosystem 251 / 604 = 42%. `17-app-seller` ST-2 (D-552) ho gaya: PR #262 merge (`33666567`), live nahi: 4 / 25; 255 / 566, R1 45%, ecosystem 255 / 604 = 42%. `18-app-admin` ST-4 aur `11-catalog` ST-2 (D-553) ho gaye: PR #264 merge (`590fdcb8`), live nahi: 12 / 22 aur 5 / 29; 260 / 566, R1 46%, ecosystem 260 / 604 = 43%. |
+| v1.5.123 | 2026-12-31 | `17-app-seller` ST-1 (D-551) ho gaya: Vercel project aur release #266 (`0287a6e2`) pe live jaanch: 8 / 25; 264 / 566, R1 47%, ecosystem 264 / 604 = 44%. |

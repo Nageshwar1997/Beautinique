@@ -226,6 +226,8 @@ function Application({ applicationId }: { applicationId: string }) {
   const toDecide = mayAnswer && waitsFor === 'answer' ? decides : null;
   const toAppeal = mayAnswer && waitsFor === 'appeal' ? appeals : null;
   const isAnswering = toDecide !== null || toAppeal !== null;
+  // Said to an Executive alone, also of one they sent back: the other note speaks to a Lead.
+  const isForLead = waitsFor === 'appeal' && decides !== null && appeals === null;
   const open: OpenDocument | undefined =
     opens === null
       ? undefined
@@ -241,10 +243,10 @@ function Application({ applicationId }: { applicationId: string }) {
           <NextApplication list={answered} answered={applicationId} />
         )}
       </div>
-      {stop !== null && answered === undefined && decides !== null ? (
+      {stop !== null && answered === undefined && decides !== null && !isForLead ? (
         <StopNote stop={stop} />
       ) : null}
-      {waitsFor === 'appeal' && decides !== null && appeals === null ? (
+      {isForLead ? (
         <Alert tone="info" title="The Seller Ops Lead answers this">
           An appeal is for the Lead, so that not the same person looks at it twice.
         </Alert>

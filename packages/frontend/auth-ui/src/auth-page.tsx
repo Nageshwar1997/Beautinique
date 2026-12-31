@@ -85,7 +85,7 @@ export function AuthPage({ title, subtitle, stepKey, wide, footer, children }: A
             )}
           >
             <header className="flex items-center gap-3">
-              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-gradient text-brand-foreground shadow-md shadow-brand/30 inset-shadow-highlight">
+              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-gradient shadow-md shadow-brand/30 inset-shadow-highlight">
                 <LockIcon size={20} />
               </span>
               <div className="min-w-0">

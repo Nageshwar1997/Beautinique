@@ -15,6 +15,7 @@ import {
   cn,
 } from '@beautinique/frontend-components';
 import {
+  BrandMark,
   ChevronLeftIcon,
   ChevronRightIcon,
   HelpIcon,
@@ -31,8 +32,8 @@ import { isCurrent } from './nav.ts';
 import { useScrollRoom } from './scroll-room.ts';
 
 // The layout of the staff apps (docs/DESIGN.md DS-5.6, D-503) and of the partner apps, such as
-// Seller (DS-5.5, D-551): a 64 px header with the app's name
-// (DS-5.9), the theme and the account menu; a sidebar of 256 px that folds to 72 px of icons; and
+// Seller (DS-5.5, D-551): a 64 px header with the logo and the app's name, which lead home
+// (DS-5.9, DS-7.3), the theme and the account menu; a sidebar of 256 px that folds to 72 px of icons; and
 // below `lg` a top bar with the nav in a Sheet. The sidebar shows only what the person can open.
 
 /** An item of the nav: a page, or a group of pages. */
@@ -237,7 +238,7 @@ export function DashboardLayout({
   useScrollRoom(HEADER_ROOM);
   return (
     <div className="flex min-h-dvh flex-col bg-background">
-      <header className="sticky top-0 z-header flex h-16 shrink-0 items-center gap-2 border-b border-border bg-surface px-gutter">
+      <header className="sticky top-0 z-header flex h-16 shrink-0 items-center gap-1 border-b border-border bg-surface px-gutter sm:gap-2">
         <DialogTrigger isOpen={menuOpen} onOpenChange={setMenuOpen}>
           <IconButton label="Open menu" icon={<MenuIcon size={20} />} className="lg:hidden" />
           <Sheet side="start" title={`Beautinique ${appName}`}>
@@ -252,11 +253,17 @@ export function DashboardLayout({
             </nav>
           </Sheet>
         </DialogTrigger>
-        <p className="font-display text-lg font-semibold text-brand-text">
-          <span className="sr-only">Beautinique </span>
-          {appName}
-        </p>
-        <div className="ms-auto flex items-center gap-1">
+        <Link
+          href="/"
+          variant="standalone"
+          aria-label={`Beautinique ${appName}, home`}
+          className="inline-flex h-11 min-w-0 items-center gap-2 font-display text-base leading-tight font-semibold data-hovered:no-underline sm:gap-2.5 sm:text-lg"
+        >
+          <BrandMark />
+          {/* On a phone a name of two words takes two lines beside the buttons, and is never cut. */}
+          <span className="min-w-0">{appName}</span>
+        </Link>
+        <div className="ms-auto flex shrink-0 items-center gap-1">
           {actions}
           <ThemeToggle />
           <MenuTrigger>

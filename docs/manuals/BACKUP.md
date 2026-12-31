@@ -1,6 +1,6 @@
 # MANUAL: Backup aur restore (owner)
 
-> **Status:** v1.0.2 (2026-12-26). Live ke databases ka backup laptop pe lena, uska record likhna, aur use laptop pe wapas khol ke jaanchna. Niyam [OPERATIONS.md](../OPERATIONS.md) §6 me, faisla D-543.
+> **Status:** v1.0.3 (2026-12-31). Live ke databases ka backup laptop pe lena, uska record likhna, aur use laptop pe wapas khol ke jaanchna. Niyam [OPERATIONS.md](../OPERATIONS.md) §6 me, faisla D-543.
 
 ## Ye kaam kya hai
 
@@ -32,13 +32,14 @@ npm run backup:key
 2. Command use wapas maangta hai: password manager se copy karke paste karein (dikhta nahi) aur Enter. Isse pakka hota hai ki sahi save hui. "That is not the key" aaye to kuch nahi bana: command dobara chalayein. Har baar nayi jodi banti hai, isliye password manager me purani key ki jagah nayi rakhein.
 3. Screen saaf hoti hai aur `BACKUP_PUBLIC_KEY=...` wali line dikhti hai. Ye secret nahi; kadam 3 ki file me jaati hai.
 
-### 2. Atlas ke chhe users
+### 2. Atlas ke saat users
 
-[Atlas](https://cloud.mongodb.com) me har project me, chhe baar: Database & Network Access → Database Users → **Add New Database User**.
+[Atlas](https://cloud.mongodb.com) me har project me, saat baar: Database & Network Access → Database Users → **Add New Database User**.
 
 | User               | Role (Specific Privileges) | Database       |
 | ------------------ | -------------------------- | -------------- |
 | `audit-backup`     | `read`                     | `bq_audit`     |
+| `catalog-backup`   | `read`                     | `bq_catalog`   |
 | `identity-backup`  | `read`                     | `bq_identity`  |
 | `logistics-backup` | `read`                     | `bq_logistics` |
 | `media-backup`     | `read`                     | `bq_media`     |
@@ -58,6 +59,7 @@ Folder aur file khud banayein (ye git me nahi jaati, aur Claude ise nahi kholta)
 ```
 BACKUP_PUBLIC_KEY=
 BACKUP_AUDIT_MONGO_URI=
+BACKUP_CATALOG_MONGO_URI=
 BACKUP_IDENTITY_MONGO_URI=
 BACKUP_LOGISTICS_MONGO_URI=
 BACKUP_MEDIA_MONGO_URI=
@@ -69,7 +71,7 @@ Har address `mongodb+srv://` se shuru hota hai. Nayi service live ho to uska use
 
 ## Har backup
 
-1. **IP:** Atlas ke har project me (chhe) Database & Network Access → IP Access List → **Add IP Address** → "Add Current IP Address", "This entry is temporary and will be deleted in" **6 hours** → Confirm. Status "Active" hone tak ruken.
+1. **IP:** Atlas ke har project me (saat, `Catalog` bhi) Database & Network Access → IP Access List → **Add IP Address** → "Add Current IP Address", "This entry is temporary and will be deleted in" **6 hours** → Confirm. Status "Active" hone tak ruken.
 2. **Terminal:** ek naya PowerShell terminal, repo ke folder me. Pehli line us terminal ko isi laptop ka Docker deti hai (secondary ke containers waise hi chalte rehte hain):
 
    ```powershell
@@ -82,8 +84,8 @@ Har address `mongodb+srv://` se shuru hota hai. Nayi service live ho to uska use
 
    VS Code ke Git Bash terminal me yahi do lines: `export DOCKER_CONTEXT=desktop-linux`, phir `npm run backup -- --from PRODUCTION-ENVs/backup/.env.backup`.
 
-3. Command har cluster ka size aur documents ki ginti batata hai. 7 din ke andar doosra backup ho to pehle poochhta hai (Atlas 7 din me 10 GB deta hai).
-4. **Record:** aakhir me din aur note dikhta hai. Master app → Ops → "Last backup": "Day of the backup" me wahi din, "Note" me poora note paste (`6 clusters` jaisi shuruaat se 64 akshar ke hash ke ant tak, "Note:" ke bina), phir "Save the backup day". Yahi note password manager me bhi rakhein (private key ke saath): Ops page sirf sabse naye backup ka note dikhata hai.
+3. Command har cluster ka size aur documents ki ginti batata hai. Catalog ka code live hone se pehle uska database khaali hota hai: tab `catalog: 0 collections, 0 documents` theek hai. 7 din ke andar doosra backup ho to pehle poochhta hai (Atlas 7 din me 10 GB deta hai).
+4. **Record:** aakhir me din aur note dikhta hai. Master app → Ops → "Last backup": "Day of the backup" me wahi din, "Note" me poora note paste (`7 clusters` jaisi shuruaat se 64 akshar ke hash ke ant tak, "Note:" ke bina), phir "Save the backup day". Yahi note password manager me bhi rakhein (private key ke saath): Ops page sirf sabse naye backup ka note dikhata hai.
 
 ## Restore ki jaanch
 
@@ -125,3 +127,4 @@ D-013, D-323, D-421, D-462, D-543; AC-OPERATIONS-4 aur AC-OPERATIONS-5. Live pe 
 | v1.0.0  | 2026-12-23 | Naya manual: chaabi, Atlas ke users, har backup, Ops page ka record aur restore ki jaanch.                                           |
 | v1.0.1  | 2026-12-24 | Restore ke beech me window band ho jaaye to kya hota hai aur kya chalana hai.                                                        |
 | v1.0.2  | 2026-12-26 | Pehle asli run se: har baar nayi chaabi, user ka description, role ke baad Database, Git Bash ki lines, aur note kahan se kahan tak. |
+| v1.0.3  | 2026-12-31 | Catalog juda: saatva user `catalog-backup`, `BACKUP_CATALOG_MONGO_URI` aur saatve project ka IP.                                     |

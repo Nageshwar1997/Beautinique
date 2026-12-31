@@ -110,6 +110,8 @@ interface Sending {
 function useSending({ sign, add, readAgain }: FileSteps) {
   const now = useNow();
   const [files, setFiles] = useState<readonly Sending[]>([]);
+  /** The card of each sent file by its document, which goes on in that one once it is added. */
+  const [cards, setCards] = useState<ReadonlyMap<string, string>>(new Map());
   /** The words of a server that takes no files now, until it takes one again (DS-6.7). */
   const [paused, setPaused] = useState<string>();
   const [waitsUntil, setWaitsUntil] = useState(0);
@@ -149,11 +151,15 @@ function useSending({ sign, add, readAgain }: FileSteps) {
             change(id, { state: { kind: 'sending', sent: part } });
           },
         });
-        documentId = signed.documentId;
+        const joining = signed.documentId;
+        setCards((all) => new Map(all).set(joining, id));
+        documentId = joining;
       }
       change(id, { state: { kind: 'checking' }, documentId });
       for (const wait of [...CHECK_WAITS_MS, null]) {
         if (await add(documentId, { signal })) {
+          // The page has the document a moment after the answer: until then the card stays.
+          await pause(0, signal);
           drop(id);
           return;
         }
@@ -187,6 +193,7 @@ function useSending({ sign, add, readAgain }: FileSteps) {
 
   return {
     files,
+    cards,
     paused,
     waitsUntil,
     choose(file: File, type: SellerDocumentType, isOnly: boolean) {
@@ -242,24 +249,30 @@ export function FileField({
 }: FileFieldProps) {
   const sending = useSending(steps);
   const seconds = useSecondsTo(sending.waitsUntil);
-  const [toRemove, setToRemove] = useState<{ id: string; name: string }>();
+  const [toRemove, setToRemove] = useState<{ documentId: string; name: string }>();
   const [isAsking, setAsking] = useState(false);
   const [removal, setRemoval] = useState<{ isPending: boolean; error?: string }>({
     isPending: false,
   });
-  const added = there.map((one, at) =>
-    documentItem(one, { label, at, of: there.length, ...(open === undefined ? {} : { open }) }),
-  );
-  const countdown = `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
-  const onItsWay = sending.files.map(({ id, file, type, state, canRetry }): FileUploadItem => ({
-    id,
-    name: file.name,
-    detail: formatFileSize(file.size),
-    isImage: isImage(type),
-    state,
-    retry: !canRetry ? 'none' : seconds > 0 ? 'waiting' : 'ready',
-    retryLabel: seconds > 0 ? `Try again in ${countdown}` : 'Try again',
+  const cardOf = (documentId: string) => sending.cards.get(documentId) ?? documentId;
+  // One card from the chosen file to the document: two of them, or none for a moment, would flash.
+  const added = there.map((one, at) => ({
+    ...documentItem(one, { label, at, of: there.length, ...(open === undefined ? {} : { open }) }),
+    id: cardOf(one.id),
   }));
+  const taken = new Set(added.map(({ id }) => id));
+  const countdown = `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
+  const onItsWay = sending.files
+    .filter(({ id }) => !taken.has(id))
+    .map(({ id, file, type, state, canRetry }): FileUploadItem => ({
+      id,
+      name: file.name,
+      detail: formatFileSize(file.size),
+      isImage: isImage(type),
+      state,
+      retry: !canRetry ? 'none' : seconds > 0 ? 'waiting' : 'ready',
+      retryLabel: seconds > 0 ? `Try again in ${countdown}` : 'Try again',
+    }));
   useHold(sending.files.some(({ state }) => state.kind !== 'failed') ? 'file' : null);
   const close = () => {
     setAsking(false);
@@ -283,7 +296,10 @@ export function FileField({
           ? {}
           : {
               onRemove: (id: string) => {
-                setToRemove({ id, name: added.find((one) => one.id === id)?.name ?? '' });
+                const at = added.findIndex((one) => one.id === id);
+                const document = there[at];
+                if (document === undefined) return;
+                setToRemove({ documentId: document.id, name: added[at]?.name ?? '' });
                 setRemoval({ isPending: false });
                 setAsking(true);
               },
@@ -308,8 +324,11 @@ export function FileField({
               onPress={() => {
                 if (toRemove === undefined || remove === undefined) return;
                 setRemoval({ isPending: true });
-                remove(toRemove.id).then(
+                const { documentId } = toRemove;
+                remove(documentId).then(
                   () => {
+                    // Its sending may have failed on the way back: that does not come back either.
+                    sending.drop(cardOf(documentId));
                     setRemoval({ isPending: false });
                     close();
                   },

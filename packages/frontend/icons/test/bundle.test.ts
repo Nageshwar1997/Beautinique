@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react';
 import { build, type Rolldown } from 'vite';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { MARK_INK } from '../src/brand/mark-paths.ts';
 import { PACKAGE_ROOT } from '../src/copy/copy.ts';
 import { ICON_SETS } from '../src/credits/sets.ts';
 
@@ -48,6 +49,7 @@ describe('the bundle of an app', () => {
     const code = await bundle(`export { CloseIcon } from ${JSON.stringify(from('src/index.ts'))};`);
     expect(code).toContain(CLOSE_PATH);
     expect(code).not.toContain(SEARCH_PATH);
+    expect(code).not.toContain(MARK_INK);
     // No license notice rides along with an icon.
     for (const set of ICON_SETS) expect(code).not.toContain(set.notice.slice(0, 40));
   });

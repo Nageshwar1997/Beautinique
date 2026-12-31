@@ -1,4 +1,5 @@
 import { Link, ThemeButton, cn } from '@beautinique/frontend-components';
+import { BrandMark } from '@beautinique/frontend-icons';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
 
@@ -73,12 +74,8 @@ export function StoreLayout({
             aria-label="Beautinique, home"
             className="group/logo inline-flex h-11 shrink-0 items-center gap-2.5 font-display text-2xl font-semibold tracking-tight no-underline data-hovered:no-underline"
           >
-            {/* The brand's mark: drawn, not text, so the link's name is the words beside it. A phone
-                has room for the mark alone (DS-7.3). */}
-            <span
-              aria-hidden="true"
-              className="inline-flex size-9 items-center justify-center rounded-md bg-brand-gradient text-xl shadow-sm transition-[rotate] duration-base ease-spring group-data-hovered/logo:-rotate-6 before:content-['B']"
-            />
+            {/* A phone has room for the mark alone (DS-7.3). */}
+            <BrandMark className="transition-[rotate] duration-base ease-spring group-data-hovered/logo:-rotate-6" />
             <span className="hidden text-brand-gradient sm:inline">Beautinique</span>
           </Link>
           <div className="flex min-w-0 flex-1 items-center">{controls}</div>

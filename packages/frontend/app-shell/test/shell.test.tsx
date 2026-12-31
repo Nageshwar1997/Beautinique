@@ -293,6 +293,17 @@ describe('AppRoot', () => {
 });
 
 describe('DashboardShell', () => {
+  it('has the app logo and its name in the header, one link home (DS-5.9, DS-7.3)', async () => {
+    renderApp();
+    await screen.findByRole('heading', { name: 'Welcome' });
+    const home = within(screen.getByRole('banner')).getByRole('link', {
+      name: 'Beautinique Master, home',
+    });
+    expect(home).toHaveAttribute('href', '/');
+    expect(home).toHaveTextContent('Master');
+    expect(home.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it("puts the app's own header buttons before the theme, under the person's permissions (D-508)", async () => {
     renderApp({ actions: <button type="button">Alerts</button> });
     await screen.findByRole('heading', { name: 'Welcome' });
