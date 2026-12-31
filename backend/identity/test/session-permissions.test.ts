@@ -3,7 +3,7 @@ import { identityPermissions } from '@beautinique/shared-contracts';
 import { describe, expect, it } from 'vitest';
 
 import { MASTER_PERMISSIONS, MASTER_ROLE } from '../src/grants.ts';
-import { sessionPermissionsOf } from '../src/routes.ts';
+import { sessionPermissionsOf, storeRoleOf } from '../src/routes.ts';
 
 const NOW = new Date('2026-12-12T06:00:00.000Z');
 const HOUR = 3_600_000;
@@ -71,5 +71,26 @@ describe('the permissions of a session (D-498)', () => {
 
   it('gives nothing to an account with no grants', () => {
     expect(sessionPermissionsOf(actorOf([]), NOW)).toEqual([]);
+  });
+});
+
+describe('D-554 rule 4: the role that a store’s own staff see on their Home', () => {
+  const ofStore = (extra: Partial<Grant>): Grant =>
+    grantOf(sessionRead.name, { scope: { type: 'self' }, ...extra });
+
+  it('is the one in force, with its last day in India', () => {
+    // The first moment of 1 January in India: the role's last day is the one before.
+    const validUntil = Date.parse('2026-12-31T18:30:00.000Z');
+    expect(storeRoleOf(actorOf([ofStore({ role: 'sellerFinance', validUntil })]), NOW)).toEqual({
+      role: 'sellerFinance',
+      lastDay: '2026-12-31',
+    });
+  });
+
+  it('is none for anybody else, and none once it is over', () => {
+    expect(storeRoleOf(actorOf([]), NOW)).toBeUndefined();
+    expect(storeRoleOf(actorOf([ofStore({ role: 'seller' })]), NOW)).toBeUndefined();
+    const over = ofStore({ role: 'sellerFinance', validUntil: NOW.getTime() });
+    expect(storeRoleOf(actorOf([over]), NOW)).toBeUndefined();
   });
 });

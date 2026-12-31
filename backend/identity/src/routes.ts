@@ -16,12 +16,14 @@ import {
   AREA_ROLES,
   CONTRACT_ROUTES,
   identityRoutes,
+  isStoreRole,
   permissionsByApp,
   SESSION_COOKIE_PATH,
   SESSION_COOKIES,
   type App,
   type AuditActor,
   type PermissionName,
+  type StoreRole,
 } from '@beautinique/shared-contracts';
 
 import type { Accounts } from './accounts.ts';
@@ -32,7 +34,7 @@ import type { AuthenticatorFlows, OwnStep } from './authenticator-flows.ts';
 import { DEVICE_COOKIE_SECONDS, type Devices } from './devices.ts';
 import type { EndAll } from './end-all.ts';
 import { signedOutElsewhere } from './errors.ts';
-import { rolesGivenBy, type AreaOf } from './grants.ts';
+import { lastDayOf, rolesGivenBy, type AreaOf } from './grants.ts';
 import type { Consents } from './consents.ts';
 import type { Invites } from './invites.ts';
 import type { DeviceOwner, MyDevices } from './my-devices.ts';
@@ -254,6 +256,18 @@ export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] 
       return decision.allowed || decision.reason === 'step-up-required';
     })
     .map((permission) => permission.name);
+}
+
+/** The role of one of a store's own staff, with its last day, for their Home (D-554 rule 4). */
+export function storeRoleOf(
+  actor: Pick<Actor, 'grants'>,
+  now: Date,
+): { role: StoreRole; lastDay: string } | undefined {
+  for (const { role, validUntil } of actor.grants) {
+    if (isStoreRole(role) && validUntil !== undefined && validUntil > now.getTime())
+      return { role, lastDay: lastDayOf(new Date(validUntil)) };
+  }
+  return undefined;
 }
 
 /**
@@ -524,6 +538,7 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       ]);
       // The gateway checked the session a moment ago: one that has ended since signs in again.
       if (email === undefined || times === undefined) throw unauthenticated();
+      const storeRole = storeRoleOf(actor, clock.now());
       return {
         accountId: actor.accountId,
         email,
@@ -532,6 +547,7 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
         stepUpUntil: times.stepUpUntil?.toISOString() ?? null,
         idleExpiresAt: times.expiresAt.toISOString(),
         endsAt: times.maxUntil.toISOString(),
+        ...(storeRole === undefined ? {} : { storeRole }),
       };
     }),
     kit.route(routes.session.signOut, async ({ cookies, setCookie }) => {

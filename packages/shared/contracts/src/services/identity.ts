@@ -714,6 +714,11 @@ export const currentSessionSchema = strictObject({
   idleExpiresAt: iso.datetime(),
   /** The session's last moment, whatever the user does (D-181). */
   endsAt: iso.datetime(),
+  /**
+   * The role of one of a store's own staff, and its last day, for their Home (D-554 rule 4). It says
+   * nothing of what they may do: `permissions` does. Left out for every other account.
+   */
+  storeRole: strictObject({ role: enumOf(STORE_ROLES), lastDay: iso.date() }).optional(),
 });
 /**
  * One live session of the account (D-533): the app, the browser and system in a few words, and its

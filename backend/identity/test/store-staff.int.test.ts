@@ -519,6 +519,9 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       const device = await signInByEmail(person.email);
       const later = await change(person.accountId, { lastDay: '2027-07-31' });
       expect([later.status, later.json['lastDay']]).toEqual([200, '2027-07-31']);
+      // Their own Home names the role with its last day (D-554 rule 4).
+      const me = await call('GET', '/me', { as: await actorOfPerson(person) });
+      expect(me.json).toMatchObject({ storeRole: { role: WITHOUT, lastDay: '2027-07-31' } });
       expect(await lastEntry()).toMatchObject({
         action: 'identity.grant.changed',
         target: { type: 'account', id: person.accountId },
