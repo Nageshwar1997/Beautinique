@@ -154,11 +154,11 @@ export function createHold({ sealer, collections, clock }: HoldOptions): Hold {
     },
 
     async holdFound(db: Db, session: ClientSession, input: HoldFoundInput) {
-      const { filter, leaveOut = [], ...of } = input;
+      const { filter, leaveOut, ...of } = input;
       check(session, of.collection, of.eraseAt);
       const found = await db.collection(of.collection).find(filter, { session }).toArray();
       if (found.length === 0) return 0;
-      const left = new Set(['_id', ...leaveOut]);
+      const left = new Set(leaveOut).add('_id');
       const copies = found.map((record) =>
         copyOf({
           ...of,

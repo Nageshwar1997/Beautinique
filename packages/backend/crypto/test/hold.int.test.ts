@@ -270,6 +270,22 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
       expect(copy).not.toHaveProperty('accountId');
     });
 
+    it('AC-PLATFORM-11: it reads and writes in the transaction: what is undone leaves no copy', async () => {
+      const id = new ObjectId();
+      let wrote = 0;
+      await expect(
+        inOne(async (session) => {
+          await db.collection('users').insertOne({ _id: id, name: NAME }, { session });
+          const input = { collection: 'users', filter: { _id: id }, eraseAt: ERASE_AT };
+          wrote = await hold.holdFound(db, session, input);
+          throw new Error('The erase stopped.');
+        }),
+      ).rejects.toThrow('The erase stopped.');
+      expect(wrote).toBe(1);
+      const copies = db.collection(SEALED_RECORDS_COLLECTION);
+      expect(await copies.countDocuments({ recordId: id.toHexString() })).toBe(0);
+    });
+
     it('it says no as one copy does: outside a transaction, of another collection, with a time that is over', async () => {
       const input = { collection: 'users', filter: {}, eraseAt: ERASE_AT };
       const session = client.startSession();
