@@ -19,6 +19,7 @@ import {
   sellerStatusChangedEvent,
   staffShortChangedEvent,
   storeStateAnsweredEvent,
+  storeRoleEndingEvent,
   storeStateOpenedEvent,
   waitlistOpenedEvent,
 } from '@beautinique/shared-contracts';
@@ -1031,6 +1032,54 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       'Your appeal was read, and the answer stays',
       'Your application needs a change',
     ]);
+  });
+
+  test('D-554 rule 8: a role of a store that ends soon is in its owner’s inbox once, with no email', async () => {
+    const { service, db, records } = await open();
+    const outbox = createOutbox({
+      service: 'identity',
+      subscriptions: { 'identity.storeRole.ending': ['notify'] },
+      clock,
+    });
+    await withTransaction(
+      admin,
+      (session) =>
+        outbox.append(db, session, storeRoleEndingEvent, {
+          aggregate: { type: 'account', id: 'e'.repeat(24), version: 0 },
+          actor: { type: 'system', id: 'identity' },
+          correlationId: 'timer-1',
+          causationId: 'timer-1',
+          data: {
+            sellerId: 'c'.repeat(24),
+            ownerId: ACCOUNT_ID,
+            role: 'sellerFinance',
+            lastDay: '2027-01-25',
+          },
+        }),
+      { clock },
+    );
+    const event = await db
+      .collection<OutboxRecord>(OUTBOX_COLLECTION)
+      .findOne({ type: 'identity.storeRole.ending' });
+    const request = {
+      subscriber: 'notify',
+      payload: event?.payload ?? '',
+      attempt: 1,
+      maxAttempts: 5,
+    };
+    const inbox = service.inboxes?.[0];
+    expect(await inbox?.receive(request)).toBe('delivered');
+    expect(await inbox?.receive({ ...request, attempt: 2 })).toBe('delivered');
+    const items = await db.collection<InboxItem>(INBOX).find({ box: 'account' }).toArray();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      accountId: ACCOUNT_ID,
+      app: 'seller',
+      template: 'storeRoleEnding@1',
+      params: { role: 'sellerFinance', lastDay: '2027-01-25' },
+    });
+    expect(items[0]?.notice).toBeUndefined();
+    expect(await records()).toEqual([]);
   });
 
   test('D-549: a place short of staff is told once by its event, by email too, and the owner of one with nobody', async () => {

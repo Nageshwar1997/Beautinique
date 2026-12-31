@@ -48,6 +48,20 @@ describe('the code email (SR-015, SR-012, D-419; AC-NOTIFY-5)', () => {
     expect(codeTemplate.render(codeEmailOf({ validMinutes: 1 })).text).toContain('for 1 minute.');
   });
 
+  test('D-554 rule 7: a sign-in code nobody asked for means the password is known, and says what to do', () => {
+    const { text, html: page } = codeTemplate.render(
+      codeEmailOf({ app: 'seller', purpose: 'signIn' }),
+    );
+    for (const part of [text, page]) {
+      expect(part).toContain('someone has your password');
+      expect(part).toContain('“Forgot password?”');
+      expect(part).not.toContain('nothing changes');
+    }
+    // Any other code was asked for without a password: there is nothing to do.
+    const reset = codeTemplate.render(codeEmailOf({ app: 'seller', purpose: 'passwordReset' }));
+    expect(reset.text).toContain('you can leave this email; nothing changes.');
+  });
+
   test('SR-025: an invite says where its code is typed, for how long, and names no browser', () => {
     const invited = codeEmailOf({
       app: 'admin',

@@ -331,7 +331,10 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
         return who === 'owner' ? owner : actors.get(who);
       },
       facades: fakeFacades(calls),
-      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+      delivery: {
+        subscribers: new Set(['audit', 'notify']),
+        deliver: () => Promise.resolve('delivered'),
+      },
       sleep: (ms) => {
         waits.push(ms);
         return Promise.resolve();
@@ -1308,7 +1311,10 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
       actorOf: () => undefined,
       facades: fakeFacades(calls),
-      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+      delivery: {
+        subscribers: new Set(['audit', 'notify']),
+        deliver: () => Promise.resolve('delivered'),
+      },
     });
     try {
       const began = performance.now();

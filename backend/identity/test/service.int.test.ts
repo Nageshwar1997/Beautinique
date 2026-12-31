@@ -140,7 +140,7 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       actorOf: (request) => (request.get('x-test-actor') === 'owner' ? owner : undefined),
       facades: fakeFacades(calls),
       delivery: {
-        subscribers: new Set(['audit']),
+        subscribers: new Set(['audit', 'notify']),
         deliver: (request) => {
           calls.delivered.push(request);
           return Promise.resolve('delivered');

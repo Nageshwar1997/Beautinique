@@ -323,7 +323,10 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
         return undefined;
       },
       facades,
-      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+      delivery: {
+        subscribers: new Set(['audit', 'notify']),
+        deliver: () => Promise.resolve('delivered'),
+      },
       sleep: (ms) => {
         waits.push(ms);
         return Promise.resolve();

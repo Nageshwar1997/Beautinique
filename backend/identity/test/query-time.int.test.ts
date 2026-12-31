@@ -184,7 +184,10 @@ describe.skipIf(!runs)(
           return 'actor' in checked ? { ...checked.actor, app: actsIn } : undefined;
         },
         facades,
-        delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+        delivery: {
+          subscribers: new Set(['audit', 'notify']),
+          deliver: () => Promise.resolve('delivered'),
+        },
         sleep: () => Promise.resolve(),
         instance: `test-${randomUUID().slice(0, 8)}`,
       });

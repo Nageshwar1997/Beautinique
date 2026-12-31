@@ -155,7 +155,10 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
       logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
       actorOf: () => undefined,
       facades,
-      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+      delivery: {
+        subscribers: new Set(['audit', 'notify']),
+        deliver: () => Promise.resolve('delivered'),
+      },
       instance: `test-${randomUUID().slice(0, 8)}`,
     });
     await service.start();

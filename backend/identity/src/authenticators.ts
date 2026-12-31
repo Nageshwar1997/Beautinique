@@ -220,7 +220,9 @@ export function createAuthenticators({
   });
   return Object.freeze({
     async has(accountId: string) {
-      return (await authenticators.countDocuments({ _id: accountId }, { limit: 1 })) === 1;
+      return (
+        (await authenticators.countDocuments({ _id: accountId }, { limit: 1, ...timeOf() })) === 1
+      );
     },
     async among(accountIds: readonly string[]) {
       const found = await authenticators

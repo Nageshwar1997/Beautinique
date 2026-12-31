@@ -311,7 +311,10 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       const held = [...ownGrantsOf(family), ...(await service.grants.of(accountId))];
       return held.length === 0 ? onlyTheApp() : held;
     },
-    delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+    delivery: {
+      subscribers: new Set(['audit', 'notify']),
+      deliver: () => Promise.resolve('delivered'),
+    },
     sleep: () => Promise.resolve(),
     instance: `test-${randomUUID().slice(0, 8)}`,
   });

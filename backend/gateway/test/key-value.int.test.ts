@@ -117,7 +117,10 @@ describe.skipIf(!runs)('Valkey that is open but silent, for real (RT-47, SR-008,
       logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
       actorOf: () => undefined,
       facades: (() => ({})) as never,
-      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+      delivery: {
+        subscribers: new Set(['audit', 'notify']),
+        deliver: () => Promise.resolve('delivered'),
+      },
       alert: () => Promise.resolve(),
       cacheClient: client,
     });

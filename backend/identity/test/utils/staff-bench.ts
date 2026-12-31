@@ -407,7 +407,10 @@ export function staffBench(name: string) {
       },
       actorOf: (request) => actors.get(request.get('x-test-actor') ?? ''),
       facades,
-      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+      delivery: {
+        subscribers: new Set(['audit', 'notify']),
+        deliver: () => Promise.resolve('delivered'),
+      },
       sleep: () => Promise.resolve(),
       instance: `test-${randomUUID().slice(0, 8)}`,
     });

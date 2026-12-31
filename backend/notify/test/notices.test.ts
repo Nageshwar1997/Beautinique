@@ -196,6 +196,39 @@ describe("a seller's own news (D-553 rules 8 and 10)", () => {
     expect(QUEUED_TEMPLATES.has('storeStateOpened@1')).toBe(false);
   });
 
+  test.each([
+    ['catalogManager', 'Catalog Manager'],
+    ['dispatchInventory', 'Dispatch & Inventory'],
+    ['sellerFinance', 'Finance'],
+    ['complianceQuality', 'Compliance & Quality'],
+    ['sellerGrievanceOfficer', 'Grievance Officer'],
+  ])(
+    'D-554 rule 8: a role %s that ends soon is news in the app alone, by its name',
+    (role, name) => {
+      const item = INBOX_TEMPLATES.get('storeRoleEnding@1');
+      const params = { role, lastDay: '2027-01-25' };
+      expect(item?.params?.safeParse(params).success).toBe(true);
+      expect(item?.render({ params })).toEqual({
+        title: `A role of your store ends soon: ${name}`,
+        body: 'Its last day is 25 January 2027. Staff shows whose it is. To keep it, choose a later last day there.',
+      });
+      expect(Object.keys(NOTICE_KINDS)).not.toContain('storeRoleEnding@1');
+      expect(QUEUED_TEMPLATES.has('storeRoleEnding@1')).toBe(false);
+    },
+  );
+
+  test('D-554 rule 8: it names no person, and only a role of a store', () => {
+    const item = INBOX_TEMPLATES.get('storeRoleEnding@1');
+    for (const wrong of [
+      { role: 'catalogManager' },
+      { role: 'accountOwner', lastDay: '2027-01-25' },
+      { role: 'catalogManager', lastDay: 'soon' },
+      { role: 'catalogManager', lastDay: '2027-01-25', name: 'Asha' },
+    ]) {
+      expect(item?.params?.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
   test('its values are the answer alone: no note of the reviewer, and nobody', () => {
     const wrong: [string, object][] = [
       ['sellerApproved@1', { day }],

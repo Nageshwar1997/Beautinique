@@ -16,8 +16,16 @@ export interface CodeParams {
   browser?: string;
 }
 
-const PURPOSE_WORDS: Readonly<Record<CodePurpose, { subject: string; line: string }>> = {
-  signIn: { subject: 'Your sign-in code', line: 'Use this code to sign in' },
+const PURPOSE_WORDS: Readonly<
+  Record<CodePurpose, { subject: string; line: string; notYou?: string }>
+> = {
+  // The password was right before this code went (D-554 rule 7): someone else has it.
+  signIn: {
+    subject: 'Your sign-in code',
+    line: 'Use this code to sign in',
+    notYou:
+      'If you did not ask for it, someone has your password. Choose “Forgot password?” in the app and set a new one.',
+  },
   signUp: {
     subject: 'Your code to confirm your email',
     line: 'Use this code to confirm your email',
@@ -71,7 +79,7 @@ export const codeTemplate = defineTemplate<CodeParams>({
       : `This email is from ${appPhrase(app)}. To go on, open the app.`;
     const notYou = invite
       ? 'If you did not expect an invite, you can leave this email; nothing changes.'
-      : 'If you did not ask for it, you can leave this email; nothing changes.';
+      : (words.notYou ?? 'If you did not ask for it, you can leave this email; nothing changes.');
     const look = invite
       ? 'font-size:15px;word-break:break-all;'
       : 'font-size:28px;letter-spacing:0.2em;';

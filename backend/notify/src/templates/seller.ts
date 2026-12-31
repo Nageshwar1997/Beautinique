@@ -1,12 +1,18 @@
-import { SELLER_FORM_SECTIONS, type SellerFormSection } from '@beautinique/shared-contracts';
+import {
+  isStoreRole,
+  SELLER_FORM_SECTIONS,
+  STORE_ROLE_NAMES,
+  STORE_ROLES,
+  type SellerFormSection,
+} from '@beautinique/shared-contracts';
 import { enum as enumOf, iso, strictObject, string } from 'zod';
 
 import { html } from './html.ts';
 import { appPhrase, APP_NAMES, defineTemplate, layout } from './template.ts';
 
-// The news of a seller's own application and store (D-553 rules 8 and 10). In the app and in the
-// email alike: the answer, and which parts to put right. What the reviewer wrote is in the app alone,
-// and nobody is named.
+// The news of a seller's own application and store (D-553 rules 8 and 10), and of the roles they gave
+// in it (D-554 rule 8). In the app and in the email alike: the answer, and which parts to put right.
+// What the reviewer wrote is in the app alone, and nobody is named.
 
 const APP = 'seller';
 
@@ -33,6 +39,11 @@ export const storeStateAnsweredParamsSchema = strictObject({
   answer: enumOf(['approved', 'sentBack']),
 });
 export const storeStateOpenedParamsSchema = strictObject({ state: stateParam });
+/** Which role and its last day; whose it is, the Staff page says. */
+export const storeRoleEndingParamsSchema = strictObject({
+  role: enumOf(STORE_ROLES),
+  lastDay: iso.date(),
+});
 
 type Values = Readonly<Record<string, string | number>>;
 const valueOf = (params: Values, name: string): string => String(params[name] ?? '');
@@ -102,6 +113,15 @@ export const storeStateOpenedNews = (params: Values): SellerNews => {
 };
 
 const dayFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'long', timeZone: 'UTC' });
+
+export const storeRoleEndingNews = (params: Values): SellerNews => {
+  const role = valueOf(params, 'role');
+  const name = isStoreRole(role) ? STORE_ROLE_NAMES[role] : role;
+  return {
+    title: `A role of your store ends soon: ${name}`,
+    body: `Its last day is ${dayFormat.format(new Date(valueOf(params, 'lastDay')))}. Staff shows whose it is. To keep it, choose a later last day there.`,
+  };
+};
 
 /** The email of a piece of news: its words, the day of the answer, and no link (D-419). */
 const emailOf = (name: string, news: (params: Values) => SellerNews) =>

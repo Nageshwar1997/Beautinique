@@ -9,6 +9,8 @@ import {
   sellerApprovedParamsSchema,
   sellerSentBackNews,
   sellerSentBackParamsSchema,
+  storeRoleEndingNews,
+  storeRoleEndingParamsSchema,
   storeStateAnsweredNews,
   storeStateAnsweredParamsSchema,
   storeStateOpenedNews,
@@ -104,13 +106,17 @@ const newsOf = (
     render: (item: { params: Readonly<Record<string, string | number>> }) => news(item.params),
   });
 
-/** A seller's own news (D-553 rules 8 and 10): the four answers, and a state that can be added. */
+/**
+ * A seller's own news: the four answers, a state that can be added (D-553 rules 8 and 10), and a role
+ * they gave that ends soon (D-554 rule 8).
+ */
 export const sellerInboxTemplates: readonly InboxTemplate[] = Object.freeze([
   newsOf('sellerApproved@1', sellerApprovedParamsSchema, sellerApprovedNews),
   newsOf('sellerSentBack@1', sellerSentBackParamsSchema, sellerSentBackNews),
   newsOf('sellerAppealKept@1', sellerAppealKeptParamsSchema, sellerAppealKeptNews),
   newsOf('storeStateAnswered@1', storeStateAnsweredParamsSchema, storeStateAnsweredNews),
   newsOf('storeStateOpened@1', storeStateOpenedParamsSchema, storeStateOpenedNews),
+  newsOf('storeRoleEnding@1', storeRoleEndingParamsSchema, storeRoleEndingNews),
 ]);
 
 /**

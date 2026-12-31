@@ -134,6 +134,7 @@ export {
   staffMemberSchema,
   staffPageSchema,
   stateStaffSchema,
+  STORE_ROLE_NAMES,
   STORE_ROLES,
   STORE_STAFF_KEPT_DAYS,
   storeInviteSchema,

@@ -106,6 +106,14 @@ export const STORE_ROLES = [
   'sellerGrievanceOfficer',
 ] as const;
 export type StoreRole = (typeof STORE_ROLES)[number];
+/** Their names, on every page and in the news of the app. */
+export const STORE_ROLE_NAMES: Readonly<Record<StoreRole, string>> = Object.freeze({
+  catalogManager: 'Catalog Manager',
+  dispatchInventory: 'Dispatch & Inventory',
+  sellerFinance: 'Finance',
+  complianceQuality: 'Compliance & Quality',
+  sellerGrievanceOfficer: 'Grievance Officer',
+});
 const STORE: ReadonlySet<string> = new Set(STORE_ROLES);
 export const isStoreRole = (role: string): role is StoreRole => STORE.has(role);
 /**
