@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.153 (2026-12-30). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.154 (2026-12-31). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -11709,6 +11709,247 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi. Seller ke baaki staff pe yahi niyam unke PR me.
 - **Owner ka jawab (2026-12-30):** **(a)**: har seller pe ek hi niyam: jis insaan ke kisi bhi account ki application bheji ja chuki hai ya manzoor hai, wo platform ka koi faisla nahi kar sakta. Record: [DECISIONS.md](DECISIONS.md) D-553 niyam 11.
 
+### Q-626. Manzoori ke baad ke badlav (D-552 niyam 11) isi PR me banein?
+
+- **Status:** `Khula`. Topic: B3, D-552 niyam 11, D-238, D-551 niyam 1, [tasks/11-catalog/TASK.md](tasks/11-catalog/TASK.md). Group G84.
+- **Sawal:** D-552 niyam 11 me do kaam "seller ke staff wale PR me" likhe hain: (1) customer care aur grievance officer ke contact seller khud badle, turant aur audit ke saath; (2) business naam, pata, brand, GSTIN aur dastavez ka badlav phir Seller Ops ki jaanch se. Ye kisi TASK ki subtask me nahi hain. Dono isi PR me banein?
+- **Kyun zaroori:** chhoot gaye to manzoor seller galat phone number bhi theek nahi kar sakta, aur ye contact har product ke saath customer ko dikhega. Par doosra kaam Seller Ops ki ek nayi queue hai.
+- **Vikalp:**
+  - **(a) Contacts isi PR me, jaanch wala badlav apne alag PR me:** contacts sirf Account Owner badle. Alag PR charan 4 me hi, is PR ke baad, `11-catalog` ki nayi subtask ke saath.
+  - **(b) Dono isi PR me.**
+  - **(c) Dono alag PR me.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me sabse zaroori sudhaar abhi milta hai aur ye PR review ke layak rehta hai. Par charan 4 me ek PR aur release badhti hai, aur tab tak pata ya business naam nahi badal sakta.
+  - (b) me D-552 waisa hi poora hota hai, par staff, sign-in, account band karna aur nayi queue ek hi review me.
+  - (c) me ye PR sabse chhota, par contacts ki galti bhi ruki rehti hai.
+- **R1 ya baad me:** R1.
+
+### Q-627. Seller ke ek staff account ke kitne role hon, aur role badle to authenticator kab lage?
+
+- **Status:** `Khula`. Topic: B2 aur B14, D-017, D-184, D-545, SR-024, SR-037, [PRODUCT.md](PRODUCT.md) §3.1 niyam 3. Group G84.
+- **Sawal:** platform ke staff ka ek account ek hi role ka hota hai, hamesha ke liye. Seller ke staff pe bhi yahi ho, ya Account Owner role badal sake? Badalne pe naya role jokhim wala ho aur authenticator na laga ho, to wo kab lage?
+- **Kyun zaroori:** chhote brand me listing wala insaan kal maal bhejne lagta hai. Aur D-184 kehta hai ki jokhim wale haq ke saath authenticator zaroori hai: beech me ek bhi din bina authenticator ka nahi hona chahiye.
+- **Vikalp:**
+  - **(a) Ek waqt me ek role, jo badal sakta hai:** do kaam wala insaan do email se (D-017). Role badalte hi uske saare sessions band. Naya role jokhim wala ho to agle sign-in me hi QR, pehla code aur recovery codes; ye poora hue bina session nahi khulta. Halke role pe aaye to authenticator laga rehta hai.
+  - **(b) Ek account pe kai role ke tick:** koi ek bhi jokhim wala ho to authenticator zaroori. D-017 me seller ke liye apvaad.
+  - **(c) Ek hi role hamesha ke liye:** badalna ho to hatao aur doosre email pe naya invite.
+- **Salah:** **(a)**. Account Owner ke paas saare roles ke haq waise bhi rehte hain.
+- **Trade-off:**
+  - (a) me "har role ka alag account" wala niyam bachta hai aur audit saaf rehta hai. Par do kaam wale ko do sign-in, aur tester ka doosra email allowlist me alag se.
+  - (b) chhote brand ke liye sabse aasaan, par listing wale ka roz ka sign-in bhi authenticator se hone lagta hai, aur haq ka jod samajhna mushkil.
+  - (c) me code sabse kam, par har badlav pe naya email chahiye.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-628. Ek email do sellers ke saath kaam kar sake?
+
+- **Status:** `Khula`. Topic: B2 aur B14, D-304, SR-034, SR-092, SR-019. Group G84.
+- **Sawal:** ek email ka seller parivaar me ek hi account hota hai (D-304). Jis email ka account kisi seller ka staff ya maalik hai, ya jisne sirf sign-up kiya hai, use doosra seller invite kare to kya ho? Aur kya staff apne account se khud ki bechne ki application bhej sake?
+- **Kyun zaroori:** seller ki deewar (SR-034) isi pe tiki hai: ek account do dukaanon me ho to har page aur har query ko batana padega ki abhi kaunsi dukaan khuli hai.
+- **Vikalp:**
+  - **(a) Ek account, ek dukaan:** aise email pe invite nahi jaata. Jawab har haal me ek: "This email cannot be invited. Use another email.", wajah nahi. Staff ke account me application ka hissa nahi khulta; apna brand bechna ho to doosre email se sign-up.
+  - **(b) Ek account, kai dukaan:** sign-in ke baad "Choose the store".
+  - **(c) (a) jaisa, par jisne sirf sign-up kiya aur kabhi application nahi bheji,** wo apne usi account se invite maan sake.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek seller ka data doosre tak jaane ka raasta hi nahi banta. Par do brand sambhalne wale freelancer ko do email chahiye, aur seller itna jaan sakta hai ki wo email "nahi chalega".
+  - (b) freelancer ke liye achha, par har route aur screen me dukaan ka chunaav judta hai, aur galat dukaan me kaam hone ka jokhim.
+  - (c) me ek aam galti ("pehle sign-up kar liya") sudharti hai, par invite ka ek doosra raasta aur uske tests.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-629. Seller ke har role ko abhi kya haq mile, jab listings, orders aur payouts ke pages bane nahi?
+
+- **Status:** `Khula`. Topic: B2, D-017, D-054, D-184, SR-024, [PRODUCT.md](PRODUCT.md) §3.2, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 1. Group G84.
+- **Sawal:** Catalog Manager, Dispatch & Inventory, Finance, Compliance & Quality aur Grievance Officer, paanchon ka asli kaam aage ke charanon me hai. Role abhi diye jaayein? Diye jaayein to wo kya kar sakein?
+- **Kyun zaroori:** docs ka aam niyam hai ki role apne module ke saath chalu hota hai, aur permission apne route ke saath judti hai. Par is PR ka kaam hi role dena hai.
+- **Vikalp:**
+  - **(a) Paanchon abhi diye ja sakein, haq sirf dekhne ka:** apni cheezein (session, devices, Inbox) aur dukaan ka record (business, brand, states aur GSTIN). Home pe saaf line ki is role ka kaam abhi app me nahi aaya. Asli haq apne module ke PR me usi role me jude. Kis role pe authenticator zaroori hai, ye list abhi se: Dispatch & Inventory aur Finance pe haan, baaki teen pe nahi (PRODUCT §3.2).
+  - **(b) List me sirf wo role jiska kaam ban chuka ho:** abhi koi nahi.
+  - **(c) Saare aage ke haq ke naam abhi likh do,** pages baad me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me invite, sign-in aur deewar abhi asli jaanche jaate hain, aur baad me sirf haq judte hain. Par charan 5 tak staff ke paas dekhne ke siwa kuch nahi, aur dukaan ka record padhne ki permission se authenticator ki shart hatani hogi.
+  - (b) docs ke niyam ke sabse kareeb, par is PR ka kaam live pe koi dekh nahi sakta.
+  - (c) me list poori dikhti hai, par bina route ki permissions bina jaanch ke padi rehti hain.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-630. Ek seller kitne staff rakhe aur kitne invite bheje?
+
+- **Status:** `Khula`. Topic: B2 aur B14, D-142, D-187, D-283, SR-009, SR-025. Group G84.
+- **Sawal:** invite ka code 72 ghante chalta hai aur ek baar ka hota hai: ye tay hai (SR-025). Par ek seller ke staff ki ginti aur uske bheje invites ki koi seema likhi nahi hai. Kitni ho?
+- **Kyun zaroori:** pehli baar koi bahar ka insaan app se doosre logon ko email bhijwa sakta hai, aur din ke 300 hi emails hain (D-142).
+- **Vikalp:**
+  - **(a) 10 log, khule invites samet, aur din me 10 invite emails ("Send again" bhi ginta hai):** dono number Master ki Settings me. Kill switch "Sign-ups" chalu ho to seller ke naye invites aur unka accept bhi ruke; platform ke staff ke invites nahi.
+  - **(b) Koi seema nahi.**
+  - **(c) 5 log, pakka number.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) paanch role wale chhote brand ke liye kaafi, aur bade seller ke liye Master bina deploy badha sakta hai. Par setting sab sellers pe ek saath lagti hai, kisi ek pe nahi.
+  - (b) me ek bura account din ke saare emails kha sakta hai.
+  - (c) sabse kada, par paanch role poore hote hi chhathe insaan ke liye jagah nahi.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-631. Seller ka staff account banate waqt umar aur Data notice ki haan de?
+
+- **Status:** `Khula`. Topic: legal, D-038, D-255, D-551 niyam 4, CL-089, CL-102, [COMPLIANCE.md](COMPLIANCE.md) §14.2. Group G84.
+- **Sawal:** seller khud sign-up karta hai to do tick deta hai: 18+ aur Data notice, record ke saath. Uska staff invite se aata hai, aur invite ke raaste me ye tick nahi hain. Judein?
+- **Kyun zaroori:** staff ka naam aur email Account Owner deta hai, wo khud nahi, aur wo platform ka apna karamchari bhi nahi. Notice ka abhi ka text bhi galat ho jaayega: usme likha hai "every sign-in needs a code from your authenticator app".
+- **Vikalp:**
+  - **(a) Accept ke page pe wahi do khaali tick:** `consents` me raasta "invite", version ke saath. Data notice ka naya version, jisme seller ke staff ka hissa (naam aur email kisne diya, kaun dekhta hai) aur sign-in ki line theek.
+  - **(b) Accept ke page pe sirf notice ki link,** bina tick aur bina record.
+  - **(c) Invite bhejte waqt Account Owner tick kare** ki usne staff ko bata diya.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me har account ki haan ka saboot hai. Par accept ka page do line lamba, aur notice ka naya text Claude ka draft, kisi licensed lawyer ka jaancha nahi (R-004). Purane sellers ki di hui haan apne version ke saath waisi hi rehti hai.
+  - (b) halka, par baad me dikhane ko kuch nahi.
+  - (c) me ek insaan doosre ki taraf se haan deta hai, jo haan hai hi nahi.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-632. Bina authenticator wala seller staff sign-in aur password reset kaise kare?
+
+- **Status:** `Khula`. Topic: B14, D-181, D-182, D-184, D-187, SR-014, SR-015, SR-093. Group G84.
+- **Sawal:** aaj har sign-in password ke baad authenticator ka code maangta hai, aur password reset bhi. D-184 Catalog Manager jaise users ko authenticator se chhoot deta hai. Unke liye uski jagah kya ho?
+- **Kyun zaroori:** sirf password ho to kahin aur leak hua password hi poori chaabi hai. Aur bina authenticator ke reset ka aaj koi raasta nahi.
+- **Vikalp:**
+  - **(a) Password, aur naye browser pe email ka code:** kisi browser pe pehli baar sign-in ho to email pe 6 ank ka code (10 minute, 5 koshish). Usi browser pe agli baar sirf password. Reset me email ka code aur naya password; uske baad har browser phir naya. Staff chahe to Security page se khud authenticator laga le, phir har sign-in uske saath.
+  - **(b) Sirf password;** reset email ke code se.
+  - **(c) Har sign-in pe password aur email ka code.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me chori hua password akela kaam nahi aata, aur roz ka sign-in halka. Par browser ka data saaf karne wale ko har baar code, aur Data notice me ek line ki browser is kaam ke liye bhi pehchana jaata hai.
+  - (b) sabse aasaan, par sirf leak ki jaanch aur galat koshish ki rok (D-182) bachti hai.
+  - (c) (a) se thoda surakshit, par seller ke session hafte bhar chalte hain (D-181) aur emails din ke 300 hi hain; email der se aaye to kaam ruka.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-633. Seller ke staff ke role ka aakhri din ho?
+
+- **Status:** `Khula`. Topic: B2, D-545 niyam 4, D-553 niyam 7, SR-037. Group G84.
+- **Sawal:** SR-037 kehta hai har role ki umar ho, aur apvaad sirf Account Owner ka hai. Seller ke staff ka role bhi platform ke staff jaisa zyada se zyada 365 din ka ho?
+- **Kyun zaroori:** role chupchap khatam hua to seller ka kaam ek subah ruk jaata hai. Kabhi khatam na ho to naukri chhod chuke log mahino andar rehte hain.
+- **Vikalp:**
+  - **(a) Platform ke staff jaisa:** Account Owner aakhri din chune, default aur zyada se zyada 365 din. 30 din pehle staff ko email aur Account Owner ko Inbox me khabar; Account Owner ek click aur code se badha de.
+  - **(b) Koi aakhri din nahi:** hataane tak ya dukaan band hone tak. SR-037 me doosra apvaad.
+  - **(c) Marzi:** khaali chhode to koi aakhri din nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me SR-037 waisa hi rehta hai aur bhoole hue accounts saal me ek baar saamne aate hain. Par Account Owner khabar na dekhe to staff ka kaam rukta hai (wo khud turant wapas de sakta hai).
+  - (b) me seller ko kuch yaad nahi rakhna, par purane log apne aap kabhi nahi hatte.
+  - (c) me lagbhag sab khaali chhodenge, to asar (b) jaisa.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-634. Staff hatane pe uske account ka kya ho?
+
+- **Status:** `Khula`. Topic: B2 aur B14, D-250, D-255, D-304, D-545, SR-016. Group G84.
+- **Sawal:** Account Owner kisi staff ko hataye to role aur saare sessions usi waqt khatam: ye platform ke staff jaisa. Par bacha hua account (naam, email, password) kitne din rahe?
+- **Kyun zaroori:** platform ke staff ka account bina role ke hamesha rehta hai. Yahan insaan bahar ka hai, uske data ka maqsad khatam ho chuka hai, aur jab tak account hai wo email kisi aur dukaan ya apne sign-up ke kaam nahi aata.
+- **Vikalp:**
+  - **(a) 30 din, phir delete:** in dinon me sign-in band, aur wahi Account Owner "Give a role again" se wapas la sake. Uske baad account aur data hat jaaye, kanooni rok wali encrypted copy ke saath (D-250), aur email khaali. Role ka aakhri din guzarne pe bhi yahi.
+  - **(b) Hamesha rahe, bina role ke,** platform ke staff jaisa.
+  - **(c) Hataate hi delete.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me galti se hataya hua wapas aa jaata hai aur data bekaar pada nahi rehta. Par roz ka ek chhota job, aur purane kaam pe naam ki jagah "Former staff" (audit me pehle se sirf account ka id).
+  - (b) me kuch banana nahi, par data bina maqsad pada rehta hai aur email phansa rehta hai.
+  - (c) sabse saaf, par ek galat click pe insaan ko sab shuru se.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-635. Ek dukaan ke do Account Owner ho sakein, ya maalik badle?
+
+- **Status:** `Khula`. Topic: B2, D-075 niyam 3, D-200, D-552 niyam 5, SR-037. Group G84.
+- **Sawal:** Account Owner ka role aaj sirf manzoori ke event se milta hai, us insaan ko jisne application bheji. Kya wo kisi aur ko bhi Account Owner bana sake, ya dukaan kisi aur ke naam kar sake?
+- **Kyun zaroori:** agreement, undertaking aur dastavez usi insaan ke diye hue hain. Aur SR-037 kehta hai koi apne barabar wale ko appoint nahi karta.
+- **Vikalp:**
+  - **(a) Ek hi Account Owner, app me badalne ka raasta abhi nahi:** authenticator kho jaaye to Master ka reset (D-551) pehle se hai. Maalik badalna apni subtask me, Seller Ops ki haan, naye insaan ke agreement aur dastavez ke saath; D-552 niyam 5 ke "seller badalne ka flow" ke saath charan 6 me.
+  - **(b) Account Owner doosra Account Owner bana sake.** SR-037 me apvaad.
+  - **(c) App me "Transfer":** purana aur naya dono apne code se haan karein.
+- **Salah:** **(a)**. Charan 6 wali subtask abhi kisi TASK me likhi nahi hai; jawab ke saath `11-catalog` me likh di jaayegi.
+- **Trade-off:**
+  - (a) me poori dukaan ek chori hue session se kisi aur ke naam nahi ho sakti. Par maalik chhod ke chala jaaye, ya uska inbox aur password dono kho jaayein, to charan 6 tak ek hi raasta: account band karke nayi application.
+  - (b) me ek ki gair-haaziri me kaam chalta hai, par do barabar maalik ek doosre ko hata sakte hain.
+  - (c) aasaan, par Seller Ops ne jis insaan ko jaancha tha wo bina jaanch badal jaata hai.
+- **R1 ya baad me:** (a) R1, abhi; maalik badalna charan 6.
+
+### Q-636. Own-Brand Manager system me alag role ho?
+
+- **Status:** `Khula`. Topic: B2, D-031, D-241, D-271, D-553 niyam 11, [ARCHITECTURE.md](ARCHITECTURE.md) §11. Group G84.
+- **Sawal:** docs me Own-Brand Manager Unibelle ka seller account chalata hai, sirf seller ke haq se, aur Unibelle ka staff bhi wahi rakhta hai. Yahi sab Account Owner karta hai. System me iska alag role bane ya nahi, aur ise kaun banaye?
+- **Kyun zaroori:** D-553 me tay hua ki Unibelle ke liye koi khaas code ya raasta nahi. Alag role wahi khaas raasta ban sakta hai.
+- **Vikalp:**
+  - **(a) Alag role nahi:** Own-Brand Manager matlab Unibelle ke seller account ka Account Owner. Wahi sign-up, "Related party" wali application, aur kisi doosre insaan ke Seller Ops account ki manzoori. Live pe ye account banana release ke baad owner ka kaam (OWNER_TASKS). Is PR me sirf test ki Unibelle ka staff platform ka koi faisla nahi kar sakta.
+  - **(b) Alag role, jo Master de,** Account Owner jaise haq ke saath.
+  - **(c) Unibelle ka Account Owner alag, aur Own-Brand Manager uska staff:** sab kuch, siwa bank aur staff ke.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naya code nahi aur Unibelle ki jaanch bilkul baaki sellers jaisi. Par app me naam "Account Owner" hi dikhega, "Own-Brand Manager" sirf docs me.
+  - (b) me naam dikhta hai, par Unibelle bina application ke andar aane lagta hai.
+  - (c) bank alag haath me rehta hai, par ek aur role jo sirf ek seller ke kaam ka hai.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-637. Account band karne ka command kaise chale, aur data kab hate?
+
+- **Status:** `Khula`. Topic: B14 aur legal, D-151, D-250, D-399, D-551 niyam 8, SR-066, SR-097, [ARCHITECTURE.md](ARCHITECTURE.md) §10.3. Group G84.
+- **Sawal:** command seller parivaar ke kisi bhi account pe chale: bina manzoori wala, Account Owner ya staff. Account data turant hataye ya kuch din baad? Aur laptop se kitne databases chhuye?
+- **Kyun zaroori:** data hatne ke baad wapas nahi aata: band copy sirf kanooni maang pe khulti hai. Aur OPERATIONS §1 niyam 7 laptop ko live databases se kam se kam jodta hai.
+- **Vikalp:**
+  - **(a) Pehle dikhaye, phir turant:** `npm run identity:close-account -- <email>` sirf batata hai ki kya-kya hatega. `--apply` pe email dobara type karna padta hai, phir usi waqt sign-in band, data hata, aur har service me uski band copy (`sealed_records`, 180 din). Command sirf identity ke database se judta hai; baaki services apna hissa server pe `identity.account.erased` event se karti hain.
+  - **(b) Turant band, data 7 din baad,** beech me wapas la sakte hain (customer ke delete jaisa, D-151).
+  - **(c) (a) jaisa, par command laptop se har service ke database se khud jude.**
+- **Salah:** **(a)**. Charan 7 ka button isi ke upar apna 7 din ka intezaar jodega.
+- **Trade-off:**
+  - (a) me sabse kam code aur laptop pe ek hi credential. Par `--apply` ke baad galti ka ilaaj sirf pichhla backup, aur live server soya ho to baaki services ka hissa uske jaagne pe.
+  - (b) me galti sudharti hai, par 7 din ka timer aur "wapas lao" abhi banana padega, jo charan 7 ka kaam hai.
+  - (c) me sab usi waqt khatam, par laptop pe har service ke database ke live credentials.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-638. Manzoor dukaan band ho to brand, GSTIN, staff aur dastavez ka kya ho?
+
+- **Status:** `Khula`. Topic: B3 aur legal, D-075, D-193, D-227, D-250, D-553 niyam 7, [ARCHITECTURE.md](ARCHITECTURE.md) §10.3 niyam 2. Group G84.
+- **Sawal:** dastavez ka samay tay hai: GST certificate 72 mahine, PAN aur brand ka saboot 3 saal (D-193, D-227). Account Owner ka role bhi usi waqt khatam (D-553). Khula ye hai: brand aur GSTIN phir kisi ko mil sakein ya ruke rahein, seller ke record me kya bache, aur uske staff ke accounts ka kya?
+- **Kyun zaroori:** ek brand ka ek hi seller hota hai, aur GSTIN bhi ek hi seller ka. Band dukaan inhe pakde rahe to wahi business ya brand ka asli maalik kabhi wapas nahi aa sakta.
+- **Vikalp:**
+  - **(a) Brand aur GSTIN khaali, staff bhi band:** naya haqdaar phir se poori application bheje. Seller ka record `closed`, usme sirf business ka naam, state aur GSTIN (tax ke liye); pata aur contacts band copy me. Dastavez kisi screen pe nahi, apne samay pe khud delete. Us dukaan ke saare staff ke accounts usi command me band, har ek ki apni band copy ke saath.
+  - **(b) Brand aur GSTIN ruke rahein** jab tak Seller Ops khud na khole.
+  - **(c) (a) jaisa, par staff ke accounts bache rahein,** bina role ke.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me kuch phansa nahi rehta aur kisi ka data bina maqsad nahi bachta. Par koi purana seller band karke turant wahi brand phir maang sakta hai (jaanch phir bhi poori hoti hai), aur staff ko pata tab chalta hai jab sign-in nahi hota; isliye unhe ek email.
+  - (b) me jhagde wale brand pe rok rehti hai, par Seller Ops ke liye ek nayi screen aur kaam.
+  - (c) me staff doosri dukaan me us email se nahi ja sakta.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-639. Command kab mana kare?
+
+- **Status:** `Khula`. Topic: B14 aur legal, D-071, D-081, D-151, D-250. Group G84.
+- **Sawal:** abhi na listing hai, na maal, na order, na payout. Command abhi kis haal me ruke, aur aage ke charanon me kis haal me?
+- **Kyun zaroori:** jis dukaan ka maal warehouse me ho ya paisa baaki ho, use mitana customer aur seller dono ka nuksaan hai. Par ijazat wapas lene wale ko (D-255) chhoti wajah se rokna bhi galat hai.
+- **Vikalp:**
+  - **(a) Sirf asli zimmedari pe mana:** abhi galat email, staff app ka account, ya email dobara galat type hone pe. Application bheji hui ho ya appeal chalu ho to rukta nahi, use bhi saath hata deta hai. Aage har module apni jaanch apne PR me jode: chalu listing, warehouse me maal, khula order ya return, baaki payout ya udhaar; ye list `08-identity` ke TASK me abhi likhi jaaye.
+  - **(b) Application ya appeal chalu ho to bhi mana,** pehle seller wapas le.
+  - **(c) Kabhi mana nahi, sirf chetavni.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ijazat wapas lene wala kabhi nahi atakta, aur paise ya maal wali dukaan galti se nahi mitti. Par aage ke har module ko apni jaanch jodna yaad rakhna hoga, isliye TASK me likhna zaroori.
+  - (b) saaf, par jo seller sign-in hi nahi kar pa raha wo application wapas nahi le sakta.
+  - (c) me sab owner ke dhyaan pe.
+- **R1 ya baad me:** R1, abhi.
+
+### Q-640. Kanooni rok wali copy ki chaabi ek ho ya har service ki alag?
+
+- **Status:** `Khula`. Topic: B14, D-250, D-399, D-469, SR-097, [ARCHITECTURE.md](ARCHITECTURE.md) §10.3 niyam 4. Group G84.
+- **Sawal:** jagah aur tareeka tay hai: har service ke apne database ki `sealed_records`, server pe sirf band karne wali (public) chaabi, kholne wali (private) sirf offline. Live pe abhi koi aisi chaabi hai hi nahi. Kitne jode banein?
+- **Kyun zaroori:** is PR se pehli asli band copy banti hai. Kholne wali chaabi kho gayi to copy hamesha ke liye band, isliye sambhalne layak ginti honi chahiye.
+- **Vikalp:**
+  - **(a) Saari services ka ek hi jod, backup ki chaabi se alag:** owner laptop pe ek command se banaye. Public hissa jis service ko chahiye uske apne env naam me (abhi identity, catalog aur notify); private hissa password manager me aur ek doosri offline copy me.
+  - **(b) Har service ka alag jod.**
+  - **(c) Backup wali chaabi hi.**
+- **Salah:** **(a)**. Kholne ka command `27-operations` ST-10 (charan 13) me pehle se hai; is PR ke tests me copy test ki chaabi se khol ke jaanchi jaayegi.
+- **Trade-off:**
+  - (a) me do hi offline copies sambhalni hain, aur ek service ki copy doosri ke naam se phir bhi nahi khulti. Par wo ek private chaabi leak hui to saari services ki copies khul sakti hain.
+  - (b) me leak ka asar ek service tak, par teen se shuru hoke har nayi service ke saath ek aur chaabi, do-do jagah.
+  - (c) me kuch naya nahi, par backup ki chaabi restore ke har abhyaas me kaam aati hai (OPERATIONS §6), jabki ye chaabi sirf kanooni maang pe nikalni chahiye.
+  - Teeno me: band hone ke din ki setting lagti hai (180 din). Aaj band hua account 13 May 2027 ke paar tak rakha jaata hai, aur us din se 1 saal wala niyam purani copies pe bhi lagega ya nahi, ye lawyer se jaancha nahi (R-004).
+- **R1 ya baad me:** R1, abhi.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -11737,3 +11978,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.141 se v1.8.143 | 2026-12-28 | State Admin aur Super Admin ki appointments ke sawal Q-579 (allowlist), Q-580 (list me kaun), Q-581 (escalations), Q-582 (authenticator reset) aur Q-583 (screen kahan), group G77, `Tay` (D-547). `18` ST-3 aur `19` ST-6 ke sawal Q-584 (khabar kab nikle), Q-585 (kitni baar), Q-586 (kise), Q-587 (sub-role), Q-588 (browser push), Q-589 (chhupi jaankari ka kaunsa hissa) aur Q-590 (chhoti UI baatein), group G78, `Tay` (D-549). |
 | v1.8.144 se v1.8.149 | 2026-12-29 | `21` ST-1 ke sawal Q-591 (Support Desk me abhi kaun sign in kare), Q-592 (pehla page aur sidebar), Q-593 (Inbox aur ghanti kab), Q-594 (staff apps ka dohraya code) aur Q-595 (D-549 ke do bache kaam), group G79, `Tay` (D-550). Charan 4 ka kram Q-596, aur uske pehle PR ke sawal Q-597 (sign-up ka kram), Q-598 (manzoori se pehle ke haq), Q-599 (umar aur notice), Q-600 (authenticator reset), Q-601 (pehla page) aur Q-602 (saajha code), group G80, `Tay` (D-551). Q-603 (seller ka account band karna), group G81, `Tay` (D-551 niyam 8). Q-596: pehle teen PR ek release me. |
 | v1.8.150 se v1.8.153 | 2026-12-30 | Charan 4 ke doosre PR (`11` ST-1 aur `17` ST-2) ke sawal Q-604 (ek PR ya do), Q-605 (manzoori ka kitna backend abhi), Q-606 (form, adhoora save aur halatein), Q-607 (brand kab pakka), Q-608 (distributor ke rehte brand ka maalik aaye), Q-609 (agreement aur policies ke versions kahan), Q-610 (dastavez se pehle nayi ijazat), Q-611 (kaunse dastavez), Q-612 (GSTIN ki jaanch), Q-613 (kaunse states) aur Q-614 (bhejne ke baad badlav, aur reject pe kya dikhe), group G82, `Tay` (D-552). Teesre PR (`18` ST-4 aur `11` ST-2) ke sawal Q-615 (poore desh ka role), Q-616 (kaun de), Q-617 (Executive aur Lead ke haq), Q-618 (Master kya dekhe), Q-619 (list aur application ka page), Q-620 (appeal), Q-621 (Account Owner ka role kab tak), Q-622 (khabar), Q-623 (Seller ka Inbox), Q-624 (naya state) aur Q-625 (seller se jude log jaanch se bahar), group G83, `Tay` (D-553). |
+| v1.8.154 | 2026-12-31 | Charan 4 ke chauthe PR (`08` ST-7 ka bacha hissa aur `17` ST-3) ke sawal Q-626 (manzoori ke baad ke badlav), Q-627 (ek account ke kitne role, aur role badalna), Q-628 (ek email do sellers), Q-629 (har role ke abhi ke haq), Q-630 (staff aur invites ki seema), Q-631 (umar aur Data notice), Q-632 (bina authenticator ka sign-in), Q-633 (role ka aakhri din), Q-634 (hataye gaye staff ka account), Q-635 (doosra maalik), Q-636 (Own-Brand Manager), Q-637 (account band karne ka command), Q-638 (band dukaan ka brand, GSTIN aur staff), Q-639 (command kab mana kare) aur Q-640 (rok wali copy ki chaabi), group G84, `Khula`. |
