@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
 
 import { ROOT } from '../src/constants/paths.ts';
-import { classCheck, emptyClassProblems, writtenClasses } from '../src/tailwind-classes.ts';
+import {
+  classCheck,
+  emptyClassProblems,
+  frontendSources,
+  gradientTextProblems,
+  writtenClasses,
+} from '../src/tailwind-classes.ts';
 
 // The frontend's sources are parsed and every class goes through Tailwind: seconds, not 5 s.
 describe('Tailwind classes of the frontend (DS-2.1)', { timeout: 60_000 }, () => {
@@ -19,6 +25,21 @@ describe('Tailwind classes of the frontend (DS-2.1)', { timeout: 60_000 }, () =>
     for (const name of ['max-w-xl', 'shadow-inner', 'inset-shadow-xs', 'pt-section', 'max-w-xl']) {
       assert.equal(makesCss(name), false, name);
     }
+  });
+
+  test('nothing on the brand gradient takes its own text color away (DS-2.11)', () => {
+    assert.deepEqual(gradientTextProblems(frontendSources(ROOT)), []);
+
+    const marks = `
+      const Mark = () => <i className="bg-brand-gradient text-xl shadow-brand/30" />;
+      const Dark = () => <i className="bg-brand-gradient text-brand-foreground" />;
+      const Hovered = () => <i className="bg-brand-gradient data-hovered:text-foreground/80" />;
+      const Plain = () => <i className="bg-brand text-brand-foreground" />;
+    `;
+    assert.deepEqual(gradientTextProblems({ 'marks.tsx': marks }), [
+      'marks.tsx:3: text-brand-foreground on the brand gradient',
+      'marks.tsx:4: data-hovered:text-foreground/80 on the brand gradient',
+    ]);
   });
 
   test('classes are found where they are written, with their line', () => {

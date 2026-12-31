@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.2.32 (2026-12-28). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.33 (2026-12-31). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -89,7 +89,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 8. **DS-2.8 Order status ke tone:** har app me ek hi map (misaal: Placed `info`, Packed `neutral`, Out for delivery `brand`, Delivered `success`, Delivery failed `warning`, Cancelled aur Returned `neutral`, Refund pending `warning`, Refunded `success`); map ek jagah code me, apps sirf status bhejte hain.
 9. **DS-2.9 Charts:** series ka kram light me rose-600, info-600, teal-600, gold-600, violet-600, success-700 (white pe 4.62, 5.17, 3.74, 4.34, 5.70, 5.63: har ek kam se kam 3:1); label ya legend hamesha, sirf rang se series nahi.
 10. **DS-2.10 Contrast ki jaanch CI me:** ek script har semantic jodi ka ratio har theme me jaanchta hai (text 4.5:1, bada text aur UI parts 3:1, high contrast me 7:1); fail pe CI laal. Naya token isi script se aata hai.
-11. **DS-2.11 Brand gradient** (Customer app ke hero, banners aur khaas CTA; D-473, D-474): `bg-brand-gradient` 135° pe `gradient-from` rose-600 se `gradient-to` plum-800, aur apna text `gradient-foreground` safed (4.62 / 9.05), dono themes me same. `text-brand-gradient` sirf `font-display` headings ke liye: light me rose-700 se plum-700 (background pe 6.32 / 6.17), dark me rose-300 se plum-200 (surface pe 6.19 / 7.89); forced colors me saada text. Gradient ke stops akele rang ki class nahi, sirf ye do utilities. Button ka `gradient` roop (khaas CTA) isi gradient pe: apne rang ki glow, upar ki chamak (`inset-shadow-highlight`) aur hover pe ek baar guzarti roshni ki patti (`bg-sheen`, `translate` se) (owner, D-498).
+11. **DS-2.11 Brand gradient** (Customer app ke hero, banners aur khaas CTA; D-473, D-474): `bg-brand-gradient` 135° pe `gradient-from` rose-600 se `gradient-to` plum-800, aur apna text `gradient-foreground` safed (4.62 / 9.05), dono themes me same. `text-brand-gradient` sirf `font-display` headings ke liye: light me rose-700 se plum-700 (background pe 6.32 / 6.17), dark me rose-300 se plum-200 (surface pe 6.19 / 7.89); forced colors me saada text. Gradient ke stops akele rang ki class nahi, sirf ye do utilities. Gradient pe text ya icon ko koi aur rang ki class nahi: `text-brand-foreground` saade `brand` ke liye hai, dark me kaala, aur gradient pe sirf 1.97 deta hai (pehra: `scripts/foundation/src/tailwind-classes.ts`). Button ka `gradient` roop (khaas CTA) isi gradient pe: apne rang ki glow, upar ki chamak (`inset-shadow-highlight`) aur hover pe ek baar guzarti roshni ki patti (`bg-sheen`, `translate` se) (owner, D-498).
 12. **DS-2.12 Overlay:** dialog aur sheet ke peeche ka parda `overlay` (light me neutral-950, dark me black), hamesha opacity ke saath (`bg-overlay/60`). Iske upar seedha text nahi aata, isliye iska contrast nahi jaancha jaata.
 
 ## 3. Dark theme aur high contrast
@@ -293,3 +293,4 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 | v1.2.25 se v1.2.29 | 2026-12-25 | DS-6.10: neend ke baad chetavni, "Stay signed in" ka intezaar har tab me, aur chetavni ka "Sign out". DS-6.9: beech me soye server ke jawab 503 aur 429 bhi. DS-6.6: "Load again" page ki files cache ke bahar se maangta hai. DS-6.11: sirf wajah maangne wale dialog wajah pe khulte hain, aur upar likha asar uske saath padha jaata hai. DS-4.11: animation ka code na aaye to bhi sab dikhta hai. |
 | v1.2.30 se v1.2.31 | 2026-12-26 | DS-4.11: key se band hui list, menu ya calendar turant jaata hai, bina fade ke (owner). DS-3.6: system ki contrast theme me chuni cheez theme ke apne rang se. |
 | v1.2.32 | 2026-12-28 | DS-6.11: server ki galti nazar se bahar ho to page ya dialog wahan tak sarakta hai. |
+| v1.2.33 | 2026-12-31 | DS-2.11: gradient pe koi aur text rang nahi; sign-in ke lock ka icon dark me kaala tha (owner). |

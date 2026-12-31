@@ -9,6 +9,7 @@ import { compile } from 'tailwindcss';
 import ts from 'typescript';
 
 import { buildThemeCss } from '../../../packages/frontend/styles/src/build/css.ts';
+import { SEMANTIC_TOKENS } from '../../../packages/frontend/styles/src/tokens/themes.ts';
 
 /** Where classes are written: the packages with their playgrounds, and the apps. */
 const SOURCES = [
@@ -24,6 +25,10 @@ export const NO_CSS_ON_PURPOSE: Readonly<Record<string, string>> = {
   // `cn()` drops the Link's own brand color for it; the gradient under it then gives the color.
   'text-gradient-foreground': 'packages/frontend/app-shell/src/errors.tsx',
 };
+
+/** The brand gradient, and a text in a color of the themes; both also behind a variant. */
+const GRADIENT = /(?:^|:)bg-brand-gradient$/;
+const TEXT_COLOR = new RegExp(`(?:^|:)text-(?:${SEMANTIC_TOKENS.join('|')})(?:/|$)`);
 
 export interface WrittenClass {
   name: string;
@@ -97,10 +102,11 @@ const isClassProp = (name: string): boolean => /^class$|[cC]lassName$/.test(name
 const isChoice = (name: string): boolean => /^(?:defaultVariants|compoundVariants)$/.test(name);
 
 /**
- * Every class written in the files: in a `className`, in `cn()` and in `tv()`, and in the constants
- * those use, also from another file. A class put together from parts (`w-${size}`) is left out.
+ * Every class written in the files, one list for each text: in a `className`, in `cn()` and in
+ * `tv()`, and in the constants those use, also from another file. A class put together from parts
+ * (`w-${size}`) is left out.
  */
-export function writtenClasses(files: Readonly<Record<string, string>>): WrittenClass[] {
+function classTexts(files: Readonly<Record<string, string>>): WrittenClass[][] {
   const sources = Object.entries(files).map(([file, text]) => sourceOf(file, text));
   const elsewhere = new Map<string, Source>();
   for (const source of sources) {
@@ -190,17 +196,36 @@ export function writtenClasses(files: Readonly<Record<string, string>>): Written
     };
     visit(source.node);
   }
-  return [...found.values()].flat();
+  return [...found.values()];
 }
 
-/** Every class of the frontend's sources that makes no CSS, with its place. */
-export async function emptyClassProblems(root: string): Promise<string[]> {
-  const files = Object.fromEntries(
+/** Every class written in the files, with its place. */
+export const writtenClasses = (files: Readonly<Record<string, string>>): WrittenClass[] =>
+  classTexts(files).flat();
+
+/** The frontend's sources, by path. */
+export const frontendSources = (root: string): Record<string, string> =>
+  Object.fromEntries(
     globSync(SOURCES, { cwd: root }).map((file) => [
       file.replaceAll('\\', '/'),
       readFileSync(join(root, file), 'utf8'),
     ]),
   );
+
+/**
+ * Every text color written beside the brand gradient. The gradient brings its own, white in every
+ * theme (DS-2.11): the one of another fill takes it away, and is dark on it in the dark theme.
+ */
+export function gradientTextProblems(files: Readonly<Record<string, string>>): string[] {
+  return classTexts(files)
+    .filter((classes) => classes.some(({ name }) => GRADIENT.test(name)))
+    .flatMap((classes) => classes.filter(({ name }) => TEXT_COLOR.test(name)))
+    .map(({ name, file, line }) => `${file}:${String(line)}: ${name} on the brand gradient`);
+}
+
+/** Every class of the frontend's sources that makes no CSS, with its place. */
+export async function emptyClassProblems(root: string): Promise<string[]> {
+  const files = frontendSources(root);
   const makesCss = await classCheck(root);
   return writtenClasses(files)
     .filter(
