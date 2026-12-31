@@ -1,6 +1,6 @@
 # FLOWS: Beautinique
 
-> **Status:** v1.1.16 (2026-12-30). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.17 (2026-12-31). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -162,6 +162,8 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 4. Seller Ops ki ek team manzoor kare (Admin app; D-084 niyam 1) (jaanch §7): har hissa apne dastavez ke saath dekhe, phir "Approve" ya "Send it back"; dastavez ka har khulna audit me (catalog; D-553). Master sirf form padhta hai.
 5. Manzoori ke event se Account Owner ka role (identity) aur khabar (notify: in-app turant, email din me). Home pe dukaan khulti hai (catalog).
 6. Naya state khule to seller chahe to uska GSTIN aur certificate bheje; Seller Ops ka approve hi use dukaan me jodta hai (catalog; D-553 niyam 10).
+7. Account Owner apna staff bulata hai (identity; D-554): Staff page se naam, email, role aur aakhri din. Insaan `/setup` pe code, do tick aur password; role ko chahiye to authenticator. Role badla ya hataya: usi pal sign out. Aakhri din se 30 din pehle dono ko khabar, aur role khatam hone ke 30 din baad account band.
+8. Seller chala jaaye: owner laptop ke command se account band karta hai (D-554 niyam 12): dukaan, uska staff aur sab services ka hissa, brand aur GSTIN khaali.
 
 **Fail ho to:** reject wajah ke saath, seller sudhaare aur dobara bheje, ya bina badle ek baar appeal kare: Lead tay kare, aur wo insaan nahi jisne reject kiya (D-084 niyam 3, D-553 niyam 6); jis insaan ne khud bechne ki application bheji wo kisi seller ka faisla nahi kar sakta (D-553 niyam 11); seller ka block adhoora: seller live nahi (D-238); doosre state ka GSTIN: chetavni (D-239).
 
@@ -223,3 +225,4 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 | v1.1.12 se v1.1.13 | 2026-12-28 | FL-3: State Admin aur Super Admin ke invite, aur bhejne wale ka haq dobara (D-547). FL-6: staff kam hone ki khabar (D-549). |
 | v1.1.14 se v1.1.15 | 2026-12-29 | FL-3: Master ka account Support Desk me bhi (D-550). FL-15: seller ka sign-up ek hi baar me (D-551). |
 | v1.1.16 | 2026-12-30 | FL-15: Seller Ops ki jaanch, appeal, manzoori ke baad ka role aur khabar, aur naya state (D-553). FL-3: poore desh ke role ka invite. |
+| v1.1.17 | 2026-12-31 | FL-15: seller ka staff, aur seller ka account band hona (D-554). |

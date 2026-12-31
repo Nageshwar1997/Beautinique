@@ -1,6 +1,6 @@
 # TASK 17: Seller app (sellers ki team aur Unibelle)
 
-> **Status:** v1.0.10 (2026-12-31). Halat: implementation; charan 4 ka kram aur ST-1 ka roop tay (D-551); ST-1 ka code PR #260 se merge (`49425541`), roop §3 ke neeche, release #266 se live (OT-48); ST-2 ho gaya (D-552): backend `11` ST-1 ke PR #261 se, screens PR #262 se merge (`33666567`), roop §3 ke neeche, release #266 se live, live jaanch Pass (chhoti bachi cheezein OT-50 me). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 8 / 25 points.
+> **Status:** v1.0.11 (2026-12-31). Halat: implementation; charan 4 ka kram aur ST-1 ka roop tay (D-551); ST-1 ka code PR #260 se merge (`49425541`), roop §3 ke neeche, release #266 se live (OT-48); ST-2 ho gaya (D-552): backend `11` ST-1 ke PR #261 se, screens PR #262 se merge (`33666567`), roop §3 ke neeche, release #266 se live, live jaanch Pass (chhoti bachi cheezein OT-50 me); ST-3 (D-554) branch `feat/seller-staff` pe, roop §3 ke neeche. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 8 / 25 points.
 
 ## 1. Lakshya
 
@@ -56,6 +56,20 @@ Pehli load JS 343.2 kB (350 tak, D-506). Tests: app ke 73 (Vitest: pages ke raas
 - **Saajhe hisse:** application ka padhne wala roop, dastavez ki list aur hisson ke naam ab `@beautinique/frontend-sellers` se, jo Seller Ops bhi dekhta hai; GSTIN ka field (`gstin.tsx`) aur file ka field (`FileField`) dono jagah ek.
 - **Notice `v1.0.1`:** "Who sees it" me ab ye bhi ki Beautinique ka owner form padh sakta hai, dastavez khole bina. Purana version maana hua ho to naya dobara maanna padta hai.
 
+**Code ka roop (ST-3, D-554), `08` ST-7 ke PR me:** `src/staff/` aur `src/store/`; `/staff` aur `/store/contacts`, dono apne chunk me.
+
+- **Staff page (`staff/`):** nav me "Staff", permission `identity.store_staff.read`. Dhaancha, dialogs, invites ki list aur fields `@beautinique/frontend-staff` se, jo Master ke Staff page ke bhi hain; yahan jagah ki jagah paanch role. Do tab, ek hi call:
+  - **People:** har insaan ka role, email, kab se, aakhri din, "Ends soon", aur wo sign-in kaise karta hai. "Change the role or last day" aur "Take away". Khatam role wale aakhir me, "Role ended" aur "Give a role again" ke saath. Upar "4 of 10 people".
+  - **Invites:** form (naam, email, role, aakhri din), aaj kitne invite bache hain, aur khule invites. Log poore ya aaj ke invites khatam hon to form ki jagah wajah. Upar saaf line ki abhi har role sirf dukaan ka record dekhta hai.
+  - Form list ka taaza record padhta hai: kisi aur ne beech me badla ho to "Load the new values".
+- **Who customers reach (`store/contacts.tsx`):** customer care aur grievance officer, onboarding wale hi fields (`ContactsFields`, `ValueForm`), version ke saath, turant. Home ke card se aur manzoor application ke Contacts page se link.
+- **Staff ka Home (`store/staff-home.tsx`):** session me `storeRole` ho to application ka hissa nahi khulta. Role, aakhri din, "The work of this role is not in the app yet", aur dukaan ka record; contacts aur naye state ke card sirf maalik ko.
+- **Manzoori ke turant baad:** app khuli ho to session ek baar dobara padha jaata hai, taaki "Staff" bina reload ke aa jaye.
+- **Data notice `v1.0.2`:** naya hissa "The staff of a store" (Account Owner kya dekhta hai, staff kya dekhta hai), sign-in bina authenticator ka, invite, aur kab tak; ab 18 hisse.
+- **Saajha page ka dhaancha:** `page.tsx` ka `SubPage` (Home ki link, title, parichay) onboarding, state aur contacts ke pages me.
+
+Pehli load JS 337.2 kB (350 tak). Tests: app ke 106 (Vitest).
+
 ## 4. Niyam
 
 1. Seller ki har query seller ke filter ke saath; doosre seller ka data kabhi nahi (SR-034).
@@ -105,4 +119,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0  | 2026-11-22 | Module 17 ka pehla spec aur 9 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.2 | 2026-12-29 | §3 niyam 1: ST-1 ka roop (D-551), aur uske code ka roop. |
 | v1.0.3 se v1.0.8 | 2026-12-30 | ST-1 ka code PR #260 se merge. ST-2 ke sawal (G82) aur unka faisla (D-552): §3 niyam 2; uska code ka roop §3 ke neeche. ST-2 ho gaya: PR #262 merge (`33666567`), live nahi; 4 / 25. §3: appeal, dukaan, naya state aur Inbox (D-553), `18` ST-4 ke PR #264 me (merge).  |
-| v1.0.9 se v1.0.10 | 2026-12-31 | ST-1 ho gaya: Vercel project aur release #266 pe live (OT-48); 8 / 25. §3: file judte waqt ek hi card (`documents.tsx`), live ke round me mila. §3 niyam 3: ST-3 ka roop (D-554). |
+| v1.0.9 se v1.0.11 | 2026-12-31 | ST-1 ho gaya: Vercel project aur release #266 pe live (OT-48); 8 / 25. §3: file judte waqt ek hi card (`documents.tsx`), live ke round me mila. §3 niyam 3: ST-3 ka roop (D-554), aur uska code ka roop §3 ke neeche. |

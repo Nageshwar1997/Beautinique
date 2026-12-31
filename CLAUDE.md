@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.41 (2026-12-29). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.42 (2026-12-31). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -141,3 +141,4 @@ khula hai. Jis doc me badlav kiya, uske change log me us din ki line (D-442). Pr
 | v1.0.38            | 2026-12-23               | Commands me `npm run backup:key`, `npm run backup` aur `npm run backup:restore`: live ka backup aur laptop pe uska restore (D-543); live wale sirf owner chalata hai.                                                                                                                             |
 | v1.0.39 se v1.0.40 | 2026-12-27               | Commands me `npm run linkedin:pdf`: LinkedIn post ki slides se `carousel.pdf` (owner). Abhi ki halat: charan 2 poora, charan 3 chalu (D-545).                                                                                                                                                     |
 | v1.0.41            | 2026-12-29               | Abhi ki halat: charan 3 poora, ab charan 4 (Sellers).                                                                                                                                                                                                                                             |
+| v1.0.42            | 2026-12-31               | Commands me `npm run hold:key`: kanooni rok wali copy ki chaabi ka jod (D-554, OT-53).                                                                                                                                                                                                            |

@@ -1,12 +1,12 @@
 # TESTING: Seller app
 
-> **Status:** v1.0.17 (2026-12-31). Owner ki haath ki testing: Seller app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.18 (2026-12-31). Owner ki haath ki testing: Seller app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
 - **Kis ke liye:** Sellers ki team aur Unibelle ki team; roles [PRODUCT.md](../PRODUCT.md) §3.2 me.
 - **Kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-seller` (`http://127.0.0.1:3002`), saath me containers aur `npm run dev -w @beautinique/service-gateway`. Live abhi nahi (OT-48); address `https://beautinique-seller.vercel.app` hoga.
-- **Kaun sign in karta hai:** jo seller khud account banaye, allowlist ke email se (D-551). Staff ka account yahan nahi chalta. Test ke liye apna `+seller` jaisa email.
+- **Kaun sign in karta hai:** jo seller khud account banaye, allowlist ke email se (D-551). Platform ke staff ka account yahan nahi chalta. Dukaan ka staff Account Owner ke invite se (D-554); uska email bhi allowlist me. Test ke liye apna `+seller` jaisa email, har role ka alag.
 - **Manuals:** is app ke roles ke manuals [manuals/](../manuals/README.md) me.
 
 ## 2. Kya test karna hai
@@ -36,7 +36,17 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 | Dukaan (D-553 niyam 7) | Manzoori ke baad Home pe "Your store": business, brand, tareekh aur har state ka GSTIN; pehle "It is being opened" dikhe to page khud badle, bina dobara sign-in | R1 | Pass (2026-12-31) |
 | Naya state (D-553 niyam 10) | Doosre state me warehouse chalu ho: Home pe "Sell from more states" turant, aur Inbox me khabar agli subah 9 ke baad, ek hi baar. State ka page: GSTIN aur certificate, "Send to Seller Ops", "Take it back"; wapas aaye to wajah aur dobara bhejna; approve pe dukaan me | R1 | Home pe turant dikhna, bhejna, wapas aana aur "Take it back" Pass (2026-12-31); baaki: agli subah ki khabar, dobara bhejna aur manzoori |
 | Inbox aur emails (D-553 niyam 8 aur 9) | Application ka jawab, appeal ka jawab aur naye state ka jawab: Inbox me turant, ghanti pe ginti, padhne pe ghate; email 9:00 am se 9:00 pm ke beech, usme sirf nateeja aur hisson ke naam, note aur link nahi | R1 | Wapas bhejne ki khabar Inbox aur email me, aur appeal aur manzoori ke jawab bhi dono jagah Pass (2026-12-31); naye state ka wapas aana Inbox aur email me, aur padhne pe ginti ghatna Pass; baaki: naye state ki manzoori |
-| [FL-15](../FLOWS.md) ka bacha hissa | Seller ka staff (charan 4), bank (charan 12) | R1      | Bana nahi |
+| Staff ka invite (D-554 niyam 3 se 6, AC-SELLER-1) | Manzoor seller ke sidebar me "Staff": "0 of 10 people". "Invites" se naam, email, role, "Last day" (1 saal se aage galti), code. Allowlist ke bahar ka email, aur jis email ka seller account pehle se hai ("This email cannot be invited. Use another email."): dono pe galti field pe. Card "Waiting"; code sirf us inbox me; "Send again" pe purana code band; "Cancel" | R1 | Test ke liye taiyar |
+| Invite se account (D-554 niyam 2 aur 6) | `/setup` pe code: "You are joining a store as ...", do khaali tick, dono zaroori. **Catalog Manager:** sirf password, seedha "Your account is ready.", recovery codes nahi. **Finance:** QR, pehla code aur 10 recovery codes bhi | R1 | Test ke liye taiyar |
+| Bina authenticator ka sign-in (D-554 niyam 7) | Catalog Manager naye browser pe: password ke baad "This browser is new to your account", email ka code, phir andar; wahi browser dobara: seedha andar; private window: phir code. Galat code pe galti, 5 ke baad shuru se. "Resend code" pe purana code band. "Forgot password?" me authenticator ka field nahi, aur reset ke baad jaana hua browser bhi naya | R1 | Test ke liye taiyar |
+| Staff ka Home (D-554 niyam 4) | "Your role: ...", aakhri din, "The work of this role is not in the app yet", aur dukaan ka record. Sidebar me "Staff" nahi; `/staff`, `/store/contacts` aur application ke pages seedhe address se: "You can't open this page", "Ask the Account Owner of your store" ke saath. "Sell from more states" bhi nahi | R1 | Test ke liye taiyar |
+| Role badalna aur authenticator maangna (D-554 niyam 2 aur 8) | Catalog Manager ko "Change the role or last day" se Dispatch & Inventory: dialog me "This role needs an authenticator app"; wo usi pal sign out; agle sign-in pe QR, pehla code, "Set up and sign in", 10 recovery codes. Do tab me ek saath badlo: doosre me "Load the new values" | R1 | Test ke liye taiyar |
+| Role hatana aur wapas dena (D-554 niyam 9) | "Take away": us insaan ka session usi pal band, sign-in nahi; card "Role ended" aur us din ki tareekh jab account delete hoga; "Give a role again" ke baad purane password se sign-in | R1 | Test ke liye taiyar |
+| Khud authenticator jodna (D-554 niyam 2) | Catalog Manager ke Security page pe "Recovery codes" ki jagah "Authenticator app": password, QR, pehla code, "Turn it on", 10 recovery codes; phir "Recovery codes" card, email aata hai, aur agla sign-in authenticator ke code se | R1 | Test ke liye taiyar |
+| Contacts badalna (D-554 niyam 1) | Home pe "Who customers reach", `/store/contacts`: badal ke "Save", toast "Saved"; reload pe wahi; khaali field pe galti; do tab me "Load the new values"; bina Save ke chhodne pe sawal. Audit me `catalog.storeContacts.changed`, bina naam ya number | R1 | Test ke liye taiyar |
+| Data notice ka naya version (D-554 niyam 6) | `/data-notice`: v1.0.2, 18 hisse, "The staff of a store" samet | R1 | Test ke liye taiyar |
+| Account band karna (D-554 niyam 12 se 14) | Owner laptop se, sirf test ke account pe: pehle bina `--apply` (dukaan aur staff ki list, kuch badle nahi), phir `--apply`. Account Owner aur uska staff usi pal sign out, sign-in "galat"; har ek ko "Your ... account is closed" ka email; wahi email phir se sign-up kar sake; Admin ke "Sellers" me dukaan nahi; wahi brand aur GSTIN nayi application me chalein; Audit me `identity.account.closed` aur `catalog.store.closed` | R1 | Test ke liye taiyar |
+| [FL-15](../FLOWS.md) ka bacha hissa | Bank (charan 12) | R1      | Bana nahi |
 | [FL-16](../FLOWS.md) | Listing se live: variants, shade, HSN, MRP aur daam, ingredients, claims       | R1      | Bana nahi |
 | [FL-17](../FLOWS.md) | Maal warehouse me: maal bhejne ki suchna, receiving ka farak                   | R1      | Bana nahi |
 | [FL-18](../FLOWS.md) | Payout: har line ki halat, statement aur CSV                                   | R1      | Bana nahi |
@@ -45,7 +55,7 @@ Har flow ke "Fail ho to" wale raaste bhi [FLOWS.md](../FLOWS.md) me hain; har ro
 
 ## 3. Is app ki khaas baatein
 
-- Account Owner, Finance aur maal, daam ya bank ke haq wale users pe authenticator zaroori (D-184).
+- Account Owner, Dispatch & Inventory aur Finance pe authenticator zaroori; baaki teen staff roles naye browser pe email ke code se (D-184, D-554).
 - Bank khaata badalne pe dobara code, aur naye khaate pe misaal 72 ghante payout nahi (D-190).
 - Unibelle ka account bhi baaki sellers jaisa; uski listing ki jaanch Unibelle ka staff nahi karta (D-031, D-271).
 
@@ -64,4 +74,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
 | v1.0.1  | 2026-12-29 | `17` ST-1 (D-551): kahan khulta hai, aur sign-up, sign-in, Home, Data notice, khoya authenticator, live headers aur install ki rows. |
 | v1.0.2 se v1.0.3 | 2026-12-30 | `17` ST-2 (D-552): onboarding ki rows; Data notice ke 17 hisse. Appeal, dukaan, naya state, Inbox aur emails ki rows (D-553); wapas aayi aur manzoor ab haath se. |
-| v1.0.4 se v1.0.17 | 2026-12-31 | Release #266 pe live ka pehla round: sign-up, sign-in, Home, dhaancha, Data notice, paanchon hisse, asli upload, bhejna aur wapas lena (record §4). |
+| v1.0.4 se v1.0.18 | 2026-12-31 | Release #266 pe live ka pehla round: sign-up, sign-in, Home, dhaancha, Data notice, paanchon hisse, asli upload, bhejna aur wapas lena (record §4). `17` ST-3 (D-554): dukaan ka staff, bina authenticator ka sign-in, contacts aur account band karne ki das rows. |

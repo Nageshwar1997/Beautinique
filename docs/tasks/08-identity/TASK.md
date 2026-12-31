@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.1.63 (2026-12-31). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live, roop §3.15 me. ST-6 (invites) aur ST-5 ka pehla hissa (area ke teen roles, D-545) ho gaye: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live, roop §3.17 me; ST-5 ka bacha hissa (sub-roles, D-546) bhi ho gaya: PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live, roop §3.18 me. ST-7 ka pehla hissa (seller ka sign-up, sign-in aur Master ka reset, D-551) PR #260 se merge (`49425541`), roop §3.20 me; live charan 4 ki pehli release pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 22 / 34 points.
+> **Status:** v1.1.64 (2026-12-31). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live, roop §3.15 me. ST-6 (invites) aur ST-5 ka pehla hissa (area ke teen roles, D-545) ho gaye: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live, roop §3.17 me; ST-5 ka bacha hissa (sub-roles, D-546) bhi ho gaya: PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live, roop §3.18 me. ST-7 ka pehla hissa (seller ka sign-up, sign-in aur Master ka reset, D-551) PR #260 se merge (`49425541`), roop §3.20 me; live charan 4 ki pehli release pe. ST-7 ka bacha hissa (seller ka staff, bina authenticator ka sign-in, account band karna; D-554) branch `feat/seller-staff` pe, roop §3.23 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 22 / 34 points.
 
 ## 1. Lakshya
 
@@ -234,6 +234,33 @@ Staff aur partners sirf invite se: ek baar, misaal 72 ghante, usi email se; toke
 6. **Seller ka inbox:** `notify.inbox.read` ab har seller account ke apne haq me, manzoori se pehle bhi.
 7. **Tests:** `national-roles.int.test.ts`, `sign-up.int.test.ts` (Account Owner), `route-matrix.test.ts` (har naya route) aur `scope-matrix.int.test.ts`.
 
+### 3.23 Seller ka staff, bina authenticator ka sign-in, aur account band karna (D-554), ST-7 ka bacha hissa
+
+1. **Data:** nayi collections `store_grants` (ek account ka ek hi record: role, dukaan, aakhri din), `store_invites` aur `store_limits` (din ke invite emails ki ginti). Purani collections nahi chhui gayin, to rollback pe purana code naya role nahi samajhta. Ek account ek dukaan database ke unique index se.
+2. **Seller ki deewar (SR-034):** koi route dukaan ka naam ya id nahi leta; dukaan hamesha us grant ki jisne call ko andar aane diya. Doosri dukaan ka insaan ya invite 404. `scope-matrix.int.test.ts` me har naya route.
+3. **Haq (`src/grants.ts`, contracts):** Account Owner ko `identity.store_staff.read`, `identity.store_staff.manage` (taaza code) aur `catalog.store_contacts.change`. Paanchon roles ko `self` ke haq aur `catalog.store.read`; `catalog.application.manage` nahi. `identity.authenticator.add` sirf us staff ko jiske paas authenticator nahi. Master ke paas in me se koi nahi.
+4. **Routes (Seller app):** `GET /store/staff` (log, invites aur bachi ginti ek saath), `PUT /store/staff/:accountId` (role aur aakhri din, `seen` ke saath), `DELETE /store/staff/:accountId`, `POST /store/staff/:accountId/role` ("Give a role again"), `POST /store/invites`, `POST /store/invites/:inviteId/send`, `DELETE /store/invites/:inviteId`. Code `src/store-staff.ts`; invite ke code ka saajha hissa `src/invite-codes.ts`.
+   - Role badla to saare sessions `role` wajah se khatam. Khatam role badalna ya hatana 404 "This role has ended. Give a role again from the list.". Purana `seen` 409.
+   - Har badlav audit me, apne transaction me: `invite.created`, `.sentAgain`, `.cancelled`, `.accepted` aur `grant.given`, `.changed`, `.removed`: platform ke staff wale hi naam.
+5. **Seema aur switch:** `identity.storeStaff.people` (10) aur `identity.storeStaff.invitesPerDay` (10), Master ki Settings me. Ginti me chalu roles aur saare khule invites. Kill switch "Sign-ups" naye invite, "Send again" aur accept rokta hai. Allowlist ke bahar ka email: "This is a demo store, and this email is not on its list of testers. Ask Beautinique to add it.".
+6. **Invite maanna:** wahi `/setup`. Seller ke invite pe umar aur Data notice ke do tick zaroori, `consents` me raasta `invite`. Role ko authenticator na chahiye to password ke saath hi account ban jaata hai aur recovery codes nahi bante.
+7. **Bina authenticator ka sign-in (`src/sign-in.ts`):** password ke jawab me `next`: `authenticator`, `emailCode` ya `done`. App ise optional maanti hai, taaki release ke waqt purane server ke saath bhi sign-in chale.
+   - Jaane hue browser `known_browsers` me (account aur device ka jod, 400 din). Password reset pe saare bhool jaate hain.
+   - Email ka code: `POST /sign-in/email`; dobara `POST /sign-in/email/send`. Ek sign-in me zyada se zyada 4 codes.
+   - Role authenticator maange aur ho nahi to code ke jawab me QR, phir `POST /sign-in/new-authenticator`: pehla code, 10 recovery codes aur tabhi session. Master ke reset ke baad ye raasta nahi, sirf setup token (D-200).
+8. **Khud authenticator jodna (`src/own-authenticator.ts`):** `POST /authenticator/new` (password ke saath) aur `POST /authenticator` (pehla code). Phir har sign-in uske saath, aur email.
+9. **Password reset:** bina authenticator wale account pe sirf email ka code. Authenticator ho to server "code chahiye" kehta hai (field `code`) aur app tab uska field dikhati hai; isse kisi ko pehle se pata nahi chalta.
+10. **`GET /me` me `storeRole`** (role aur aakhri din), sirf dukaan ke staff ke liye: app isse Home chunti hai. Haq isse nahi, `permissions` se.
+11. **Roz ke do job:** `identity.storeRoles.ending` (30 din pehle ki khabar, ek hi baar) aur `identity.storeRoles.ended` (03:00 IST: 30 din pehle khatam hue role ka account band).
+12. **Account band karna (`src/closing.ts`):** har account ka apna transaction: rok wali sealed copy, saare records delete, `closed_accounts` me id, `closed_emails` me email, audit `account.closed`, aur event `identity.account.erased`.
+    - Dukaan ho to pehle staff, sabse aakhir me Account Owner. Beech me ruka to wahi command dobara chalane se poora hota hai.
+    - Rok wali copy me: account, consents aur grants. Password ka hash aur authenticator ka secret kisi copy me nahi. Copy public chaabi se band hoti hai; server khud use khol nahi sakta (SR-097).
+    - `closed_accounts` me sirf id, parivaar aur din, hamesha: purana backup wapas aaye to deletes isi list se dobara. Backup is list se bhi purana ho to audit ke `identity.account.closed` se.
+    - `closed_emails` 7 din, sirf aakhri email pahunchane ke liye.
+    - Manzoori ka event band ho chuke account ko role nahi deta.
+13. **Command:** `npm run identity:close-account -w @beautinique/service-identity -- <email>`; `--apply` sirf asli terminal me, email dobara type karke; live pe `--from <file>` ([OPERATIONS.md](../../OPERATIONS.md) §4 ki hold keys ke baad).
+14. **Tests:** `store-staff.int.test.ts`, `close-account.int.test.ts`, `close-account.test.ts`, `query-time.int.test.ts`, dono matrix, aur `src/store-staff.ts` critical list me (§7).
+
 ## 4. Niyam
 
 1. Codes, recovery codes aur invite tokens sirf hash ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.3 niyam 7).
@@ -260,7 +287,13 @@ Staff aur partners sirf invite se: ek baar, misaal 72 ghante, usi email se; toke
 | `sub_role_grants`, `sub_role_invites` | Sub-roles ke grants aur khule invites, `grants` aur `invites` jaise (§3.18) | `account`, `tech` | `grants` aur `invites` jaisa |
 | `national_grants`, `national_invites` | Poore desh ke role (Seller Ops) ke grants aur khule invites, bina jagah (§3.22) | `account`, `tech` | `grants` aur `invites` jaisa |
 | `seller_grants`   | Account Owner ka role: account, seller ki id, bina aakhri din ke (§3.22) | `account` | `grants` jaisa |
-| `consents`        | Consent aur 18+ ka record, sirf jodna: account ka id, kaunsa, version, app, raasta, samay (§3.20, §3.21)             | `account`        | Rok ke niyam se (ST-10 ka kaam)     |
+| `store_grants`    | Seller ke staff ka role: account (unique), dukaan, role, aakhri din (§3.23) | `account` | Role khatam hone ke 30 din baad account ke saath |
+| `store_invites`   | Seller ke staff ka khula invite, `invites` jaisa, dukaan ke saath (§3.23) | `tech` | `invites` jaisa; dukaan band hone pe turant |
+| `store_limits`    | Dukaan ke din ke invite emails ki ginti (§3.23) | `ref` | Dukaan ke saath |
+| `known_browsers`  | Kis browser se kis account ne poora sign-in kiya (§3.23) | `tech` | 400 din bina dekhe TTL; password reset pe turant |
+| `closed_accounts` | Band hue accounts ki id, parivaar aur din, aur kuch nahi (§3.23) | `ref` | Hamesha |
+| `closed_emails`   | Band hue account ka email, aakhri khabar ke liye (§3.23) | `tech` | 7 din, TTL |
+| `consents`        | Consent aur 18+ ka record, sirf jodna: account ka id, kaunsa, version, app, raasta, samay (§3.20, §3.21)             | `account`        | Account ke saath; rok wali copy me (§3.23) |
 | `policy_versions` | Har policy ka har version, poore text ke saath (§3.21)                                                               | `ref`            | Hamesha                             |
 
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain. Token ki signing keys ka koi collection nahi: wo sirf identity ke process ki memory me (D-489).
@@ -271,7 +304,7 @@ Signed-in account ka session (`GET /api/v1/identity/me`, id `identity.session.cu
 
 ## 7. Security
 
-SR-011, SR-013 se SR-019, SR-022, SR-024 se SR-029, SR-031, SR-037, SR-066, SR-077 (sign-in ke events §3.10 niyam 11 me, baaki wahin "Baad me"), SR-092, SR-094. Sabse zyada jokhim wala module: kernel ke hisse (grants aur scope, step-up ki list) pe mutation (RT-21). Abhi `src/grants.ts`, `src/staff.ts`, `src/staff-places.ts`, `src/invites.ts` aur `src/sub-roles.ts` 85% branch ki rok (`critical`) me, aur PR ka mutation job uski badli lines leta hai (`scripts/mutation` ke `CRITICAL_PLACES`, D-501). Saare services ke har route × har role ka matrix yahin: `route-matrix.test.ts`; identity ke apne routes kiska staff aur kiska account chhoote hain: `scope-matrix.int.test.ts` (RT-35).
+SR-011, SR-013 se SR-019, SR-022, SR-024 se SR-029, SR-031, SR-037, SR-066, SR-077 (sign-in ke events §3.10 niyam 11 me, baaki wahin "Baad me"), SR-092, SR-094. Sabse zyada jokhim wala module: kernel ke hisse (grants aur scope, step-up ki list) pe mutation (RT-21). Abhi `src/grants.ts`, `src/staff.ts`, `src/staff-places.ts`, `src/invites.ts`, `src/sub-roles.ts` aur `src/store-staff.ts` 85% branch ki rok (`critical`) me, aur PR ka mutation job uski badli lines leta hai (`scripts/mutation` ke `CRITICAL_PLACES`, D-501). Saare services ke har route × har role ka matrix yahin: `route-matrix.test.ts`; identity ke apne routes kiska staff aur kiska account chhoote hain: `scope-matrix.int.test.ts` (RT-35).
 
 ## 8. Dependencies
 
@@ -327,4 +360,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | v1.1.48 se v1.1.52 | 2026-12-28 | ST-5 ho gaya: sub-roles (D-546) PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live aur jaanche; 22 / 34. §3.19: State Admin aur Super Admin ki appointments, bhejne wale ka haq dobara, nigrani aur escalations ke routes (D-547); §3.17 niyam 7: `app` ab zaroori (D-544 niyam 11). Branch `feat/super-admin-appointments` pe. D-547 ka hissa PR #254 (`06b4e99f`) se merge, release PR #255 (`70153e80`) live aur jaancha. §3.19 niyam 9: facade `areaStaff`, jagah ke zimmedar log (D-549). |
 | v1.1.53 se v1.1.56 | 2026-12-29 | §3.17 niyam 5: Master ka account Support Desk bhi kholta hai (D-550). §3.7: seller parivaar ka roop (D-551). §3.20: seller ke sign-up, sign-in aur reset ka code; §5 me `sign_ups` aur `consents`. §10 ST-7: seller ka account band karne ka command (D-551 niyam 8). |
 | v1.1.57 se v1.1.62 | 2026-12-30 | ST-7 ka pehla hissa PR #260 se merge (`49425541`). §3.21: policies ke versions, seller ka agreement aur notice, facade `sellerConsents` (D-552); §5 me `policy_versions`. §7: route × role ka matrix (RT-35). §3.22: Seller Ops ke do role poore desh ke, Account Owner ka role manzoori ke event se, aur seller ka inbox (D-553); PR #264 me (merge). §5 me poore desh ke aur seller ke grants ki collections.  |
-| v1.1.63 | 2026-12-31 | §3.7: seller ka staff, bina authenticator ka sign-in aur account band karna (D-554), ST-7 ka bacha hissa. |
+| v1.1.63 se v1.1.64 | 2026-12-31 | §3.7: seller ka staff, bina authenticator ka sign-in aur account band karna (D-554), ST-7 ka bacha hissa; uska code ka roop naye §3.23 me, aur §5 me chhe collections. |

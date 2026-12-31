@@ -1,10 +1,10 @@
 # MANUAL: Seller Account Owner (Seller app)
 
-> **Status:** v1.0.2 (2026-12-30). Is role ke bane features ko kaise use karein. Abhi app me account, sign-in, Home, bechne ki application, uski appeal, dukaan, naye states aur Inbox bane hain (D-551, D-552, D-553).
+> **Status:** v1.0.3 (2026-12-31). Is role ke bane features ko kaise use karein. Abhi app me account, sign-in, Home, bechne ki application, uski appeal, dukaan, naye states, contacts, apna staff aur Inbox bane hain (D-551, D-552, D-553, D-554).
 
 ## Role
 
-Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff ([PRODUCT.md](../../PRODUCT.md) §3.2). Manzoori se pehle account sirf apna hi kaam kar sakta hai: sign-in, devices, recovery codes, Inbox aur bechne ki apni application. Manzoori ke saath hi dukaan ka role khud mil jaata hai, bina aakhri din ke.
+Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff ([PRODUCT.md](../../PRODUCT.md) §3.2). Manzoori se pehle account sirf apna hi kaam kar sakta hai: sign-in, devices, recovery codes, Inbox aur bechne ki apni application. Manzoori ke saath hi dukaan ka role khud mil jaata hai, bina aakhri din ke. Unibelle ki dukaan ka Account Owner hi Own-Brand Manager hai.
 
 ## Shuru kaise karein
 
@@ -80,10 +80,39 @@ Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff 
 - **Dhyaan rahe:** jo state na jodein, wahan se aapka maal nahi bikta; baaki states ka kaam waise hi chalta hai. Bina bheje chhoda hua state kuch din baad apne certificate ke saath saaf ho jaata hai; dobara bhar sakte hain. **Sirf nakli jaankari.**
 - **Niyam:** D-553 niyam 7 aur 10, D-036.
 
+### Staff: apne logon ko bulana
+
+- **Kab kaam aata hai:** manzoori ke baad, kisi ko apni dukaan me role dena, badalna ya hatana (`/staff`, sidebar me "Staff"). Sirf aap dekh aur badal sakte hain.
+- **Paanch role:** Grievance Officer, Catalog Manager, Dispatch & Inventory, Compliance & Quality aur Finance. Abhi har role sirf dukaan ka record dekhta hai; unke kaam ke pages aage aayenge.
+- **Naya insaan:**
+  1. Uska email Beautinique ki testers ki list me hona chahiye; na ho to app yahi batata hai.
+  2. "Invites": naam, email, role aur "Last day" (pehle se 1 saal, isse zyada nahi). "Send the invite", phir authenticator ka code.
+  3. Code seedha uske email pe, 72 ghante ke liye. Aapko nahi dikhta. Card pe "Waiting", "Email not sent" ya "Code ended"; "Send again" se naya code, "Cancel" se invite khatam.
+  4. Usne account bana liya to wo "People" me aa jaata hai.
+- **"People" me har insaan ka card:** role, aakhri din, aur wo sign-in kaise karta hai.
+  - "Change the role or last day": role badla to wo sign out, aur dobara sign-in karta hai.
+  - "Take away": usi pal sign out. 30 din tak "Give a role again" se wapas; phir uska account delete.
+- **Dhyaan rahe:**
+  - Ek waqt me 10 log, khule invites milake; ek din me 10 invite. Seema poori ho to form ki jagah wajah dikhti hai.
+  - "This email cannot be invited. Use another email.": us email ka Seller app me pehle se account hai. App ye nahi batata ki kahan ka.
+  - Dispatch & Inventory aur Finance walon ko authenticator lagana hi padta hai.
+  - Kisi ka aakhri din 30 din door ho to card pe "Ends soon", aapke Inbox me khabar aur use email.
+  - Kisi ne beech me kuch badla ho to "Load the new values": pehle naya dekhein, phir badlein.
+  - Doosra Account Owner nahi ban sakta.
+- **Unke liye:** [STORE_STAFF.md](STORE_STAFF.md).
+- **Niyam:** D-554, SR-024, SR-034.
+
+### Who customers reach: customer care aur grievance officer
+
+- **Kab kaam aata hai:** manzoori ke baad number, email ya naam badalna ho. Home pe "Who customers reach" card, "See or change the contacts" (`/store/contacts`).
+- **Kadam:** fields badlein, "Save". Turant lagta hai; Seller Ops ki jaanch nahi.
+- **Dhyaan rahe:** baaki application (business, brand, GST) manzoori ke baad yahan se nahi badalti. **Sirf nakli jaankari.**
+- **Niyam:** D-554 niyam 1, D-238.
+
 ### Inbox
 
 - **Kab kaam aata hai:** har jawab ki khabar ek jagah (`/inbox`, sidebar me "Inbox"; header ki ghanti pe ginti).
-- **Kya aata hai:** application manzoor ya wapas, appeal ke baad jawab wahi, naye state ka jawab, aur kisi naye state me bech sakte hain. Pehle chaar ka email bhi, subah 9 se raat 9 ke beech; naye state ka sirf yahan.
+- **Kya aata hai:** application manzoor ya wapas, appeal ke baad jawab wahi, naye state ka jawab, kisi naye state me bech sakte hain, aur kisi staff ka role 30 din me khatam hoga. Pehle chaar ka email bhi, subah 9 se raat 9 ke beech; baaki do sirf yahan.
 - **Dhyaan rahe:** wajah aur note na email me hote hain, na Inbox me: Home pe. Email me koi link nahi hoti; app khud kholein.
 - **Niyam:** D-553 niyam 8 aur 9, D-419.
 
@@ -99,6 +128,13 @@ Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff 
 - **Dhyaan rahe:** token ek hi baar aur 72 ghante chalta hai. Reset hote hi aap sab jagah se sign out, aur purana authenticator band.
 - **Niyam:** D-200, D-551 niyam 5.
 
+### Account band karwana
+
+- **Kab kaam aata hai:** aap Beautinique pe bechna band karna chahein. App me iska button abhi nahi: Beautinique ko batayein.
+- **Kya hota hai:** aap aur aapka poora staff usi pal sign out, dukaan band, brand aur GSTIN kisi nayi application ke liye khaali. Har account ko ek aakhri email. Wapas nahi khulta; phir bechna ho to naya account aur nayi application.
+- **Kya bachta hai:** kanoon jo records rakhne ko kehta hai wo band copy me, kisi screen pe nahi. Baaki "Data notice" me.
+- **Niyam:** D-554 niyam 12 aur 13.
+
 ### Saajhe hisse
 
 - Security page aur recovery codes: [COMMON.md](../COMMON.md#security-page-staff). "My devices": [COMMON.md](../COMMON.md#my-devices).
@@ -110,3 +146,4 @@ Apne brand ka maalik account: onboarding, listings, maal, payout aur apna staff 
 | ------- | ---------- | -------------------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-12-29 | Nayi file, `17` ST-1 ke PR me: sign-up, Home, Data notice aur khoya authenticator (D-551). |
 | v1.0.1 se v1.0.2 | 2026-12-30 | `17` ST-2: bechne ki application (D-552). Appeal, dukaan, naye states aur Inbox (D-553). |
+| v1.0.3 | 2026-12-31 | `17` ST-3: apna staff, manzoori ke baad contacts badalna, aur account band karwana (D-554). |

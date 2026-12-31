@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.34 (2026-12-30). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.35 (2026-12-31). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -43,7 +43,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 - **Kab kaam aata hai:** har baar app kholne pe, jab session na ho. Laptop jaisi badi screen pe baayein Beautinique aur app ki jaankari, daayein form; phone pe sirf form.
 - **Kadam:** 1. "Work email" aur "Password". 2. "Enter the code from your authenticator app.": authenticator ka abhi ka code (field pe cursor pehle se hota hai, seedha type karo). 3. Authenticator paas na ho to "Use a recovery code" aur ek recovery code; wapas jaane ke liye "Use the authenticator app". 4. Password bhool gaye to "Forgot password?" ("Reset your password"): "Email for the code", email ka code ("Code from the email"; "Resend code" thodi der baad), naya password, aur authenticator ka code ya recovery code.
 - **Dhyaan rahe:** app ka address sign-in ke neeche likha hai (misaal "Beautinique Master is only at beautinique-master.vercel.app"); doosre address pe password mat daalein. Code na chale to "Check that the time on your phone is right, then try the newest code." Wahi code dobara nahi chalta. Kai galat koshishon ke baad sign-in kuch der ke liye rukta hai, aur tab sahi password pe bhi wahi galti dikhti hai: "Forgot password?" se reset poora karte hi rok hat jaati hai. Reset ke baad "Your password may be changed" dikhe to network beech me toota tha: pehle naye password se sign-in karein, na ho to reset dobara.
-- **Seller app me farak:** field ka naam sirf "Email"; form ke neeche "New here? Create your account" (sign-up, [SELLER_ACCOUNT_OWNER.md](seller/SELLER_ACCOUNT_OWNER.md)) aur setup token walon ke liye "Set up your account again".
+- **Seller app me farak:** field ka naam sirf "Email"; form ke neeche "New here? Create your account" (sign-up, [SELLER_ACCOUNT_OWNER.md](seller/SELLER_ACCOUNT_OWNER.md)), aur invite ya setup token walon ke liye `/setup` ki link. Dukaan ke jis staff ke paas authenticator nahi, use naye browser pe email ka code: [STORE_STAFF.md](seller/STORE_STAFF.md#sign-in). "Forgot password?" me authenticator ka field tabhi aata hai jab account pe wo ho.
 - **Niyam:** D-199, D-504, D-551, DS-5.10.
 
 ### Security page (staff)
@@ -51,7 +51,8 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 - **Kab kaam aata hai:** recovery codes khatam hone lage, ya ek bhi code kisi aur ne dekh liya ho.
 - **Kadam:** 1. Sidebar (ya account ke menu) se "Security", neeche "Recovery codes". 2. "Code from your authenticator app" me authenticator ka naya code. 3. "Make new recovery codes". 4. Naye 10 codes rakhein, "I saved them", phir "Done": "New recovery codes are ready".
 - **Dhyaan rahe:** naye codes bante hi purane band, aur aapke baaki saare devices sign-out ho jaate hain ("The old ones no longer work, and every other device was signed out."); yahi session chalta rehta hai. Account ko email aur owner ko alert jaata hai. Code har baar maanga jaata hai, aur sirf authenticator ka: recovery code yahan nahi chalta. "Your old recovery codes may no longer work" dikhe to network beech me toota tha: purane codes pe bharosa na karein, authenticator ka agla code daal ke naye banayein.
-- **Niyam:** D-182, D-504, DS-10.2.
+- **Seller app me farak:** dukaan ke jis staff ke paas authenticator nahi, use "Recovery codes" ki jagah "Authenticator app" dikhta hai ([STORE_STAFF.md](seller/STORE_STAFF.md#authenticator-khud-jodna)).
+- **Niyam:** D-182, D-504, D-554, DS-10.2.
 
 ### My devices
 
@@ -117,6 +118,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
   - "Change the last day": aaj se 1 saal ke andar.
   - "Take away": turant asar. Aakhri jagah hate to wo sab jagah se sign out, aur jagah milne tak sign-in nahi.
 - **Dhyaan rahe:** apne role pe koi button nahi, aur ek jagah pe kai log ho sakte hain. Har badlav Audit me, email ke bina. Kisi ke role ke 30 din bache ho to use email jaata hai.
+- **Seller app me farak:** wahan Account Owner apni dukaan ke log dekhta hai; jagah nahi, role badalta hai, aur hataye insaan ko 30 din tak wapas la sakta hai: [SELLER_ACCOUNT_OWNER.md](seller/SELLER_ACCOUNT_OWNER.md#staff-apne-logon-ko-bulana).
 - **Har role ka farak:** [MASTER.md](master/MASTER.md), [STATE_ADMIN.md](super-admin/STATE_ADMIN.md) aur [SUPER_ADMIN.md](super-admin/SUPER_ADMIN.md) me.
 - **Niyam:** D-545, D-546, D-547, SR-025, SR-037.
 
@@ -148,3 +150,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.28 se v1.1.30 | 2026-12-28 | Naya saajha feature "Staff: log, jagah aur invites": Master aur Super Admin app me ek jaisa; invite ka "Stopped" (D-547). Naya saajha feature "Inbox aur ghanti": Admin aur Super Admin app me (D-549). Khabar switch band karte hi "Resolved". |
 | v1.1.31 se v1.1.33 | 2026-12-29 | Sign-in, Security, "My devices", session, Help, Credits aur jaagta server ab Support Desk me bhi (D-550), aur Seller me bhi, sign-in aur session ke farak ke saath (D-551). Session ki aakhri seema Seller ke Home pe bhi. |
 | v1.1.34 | 2026-12-30 | Inbox Seller app me bhi; Staff ka invite poore desh ke role ke liye bina jagah (D-553). |
+| v1.1.35 | 2026-12-31 | Sign-in, Security aur Staff me Seller app ka farak: dukaan ka staff, bina authenticator ka sign-in (D-554). |

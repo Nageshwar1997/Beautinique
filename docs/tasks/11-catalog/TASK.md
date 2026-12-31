@@ -1,6 +1,6 @@
 # TASK 11: catalog (sellers, products, daam, search aur reviews)
 
-> **Status:** v1.0.10 (2026-12-31). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me; ST-2 ho gaya (PR #264 merge, `590fdcb8`; D-553), roop §3.8 me; dono live nahi (ab release). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 5 / 33 points.
+> **Status:** v1.0.11 (2026-12-31). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me; ST-2 ho gaya (PR #264 merge, `590fdcb8`; D-553), roop §3.8 me; dono live nahi (ab release). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 5 / 33 points.
 
 ## 1. Lakshya
 
@@ -93,6 +93,20 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 8. **Events:** `catalog.seller.statusChanged` me ab galat hisse aur `byAppeal` bhi; naye `catalog.appeal.kept`, `catalog.storeState.answered` aur `catalog.storeState.opened`. Identity pehla leti hai (Account Owner), notify chaaron ([07-notify](../07-notify/TASK.md) §3.8).
 9. **Tests:** `decisions.int.test.ts`, `review.int.test.ts`, `appeals.int.test.ts`, `store.int.test.ts` jaisi asli MongoDB wali files, har query index se (`query-time.int.test.ts`), aur `scope-matrix.int.test.ts` me chhote scope wale naye routes (RT-35).
 
+### 3.9 Dukaan ka staff, contacts aur dukaan band hona: code ka roop (D-554), `08` ST-7 ke PR me
+
+1. **Dukaan ka record:** `GET /store` ab dukaan ke har role ko (`catalog.store.read`, scope `seller`). Dukaan us grant ki, jisne call ko andar aane diya.
+2. **Contacts (`src/store.ts`):** `GET` aur `PUT /store/contacts`, permission `catalog.store_contacts.change`, sirf Account Owner. Body me `version` (seller ke record ka) aur poora hissa; purana version 409. Wahi cheez dobara save karna kuch nahi badalta. Audit `catalog.storeContacts.changed` me sirf kaunsa hissa badla, koi naam, email ya number nahi. Taaza code nahi maanga jaata.
+3. **Seller se jude log (D-553 niyam 11):** dukaan ka staff bhi (abhi ka ya pichhle 30 din ka) kisi seller ka faisla nahi de sakta: identity ke facade `isStoreStaff` se, `src/answerers.ts` me.
+4. **Dukaan band hona (`src/closed.ts`):** catalog `identity.account.erased` leti hai (inbox).
+   - Manzoor na hui application aur uski files hat-ti hain, jaanch me ho ya appeal chalu ho tab bhi.
+   - Manzoor dukaan: brand aur GSTIN usi waqt khaali; seller, brand, states, application aur dastavez ke records ki rok wali copy, phir delete.
+   - `closed_sellers` me sirf business ka naam, GSTIN aur states, manzoori aur band hone ka din, aur files ke pointers. Account ki id, pata aur contacts nahi.
+   - Files dukaan band hone ke din se: GST certificate 72 mahine, PAN card aur brand ka saboot 3 saal. Sirf Seller Ops ki maani files; jaanch ke raaste wale naye state ki file turant delete.
+   - Media ko tareekh raat ka wahi job batata hai jo applications ki safai karta hai (`catalog.applications.daily`, 02:45 IST), phir catalog us file ko bhool jaata hai.
+   - Audit `catalog.store.closed`, karne wala system.
+5. **Tests:** `closed.int.test.ts`, `store-people.int.test.ts`, `scope-matrix.int.test.ts` aur `query-time.int.test.ts`.
+
 ## 4. Niyam
 
 1. Business ki cheez (product, variant, seller) kabhi delete nahi, `archived` ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.3 niyam 2).
@@ -107,6 +121,7 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 | `seller_documents`          | Application ke dastavez, sirf media ke `assetId` | `account`      | File ke saath        |
 | `sellers`                   | Manzoor seller: business, contacts (block), GSTIN (unique), agreement ka version | `book` | D-193, D-227 |
 | `store_states`              | Manzoor seller ka ek aur state: GSTIN, halat, faisla (§3.8) | `account` | §3.8 niyam 7 |
+| `closed_sellers`            | Band dukaan: business ka naam, GSTIN, states aur files ke pointers (§3.9) | `book` | Hamesha; files apne samay pe delete |
 | `brands`                    | Brand (naam ki key unique), uska seller aur rishta | `ref`        | Hamesha (`archived`) |
 | `categories`                | Tree, attributes, variant ki seema, HSN ki list | `ref`           | Hamesha              |
 | `products`, `variants`      | Product, variants, barcode (unique)             | `ref`           | Hamesha (`archived`) |
@@ -135,7 +150,7 @@ Faisla, permission `catalog.seller.decide`: `POST /applications/:applicationId/a
 **ST-2 ke routes** (D-553, §3.8):
 
 - Seller app, apni application pe: `POST /application/appeal` aur `/application/appeal/take-back`.
-- Seller app, apne seller pe: `GET /store`; `POST /store/states/:stateCode/document`, `PUT .../document/:documentId`, `POST .../send` aur `.../take-back`.
+- Seller app, apne seller pe: `GET /store`; `GET` aur `PUT /store/contacts` (D-554, §3.9); `POST /store/states/:stateCode/document`, `PUT .../document/:documentId`, `POST .../send` aur `.../take-back`.
 - Admin aur Master, padhna: `GET /applications` (queue), `/applications/counts`, `/applications/:applicationId` aur `GET /store-states`.
 - Admin, Seller Ops: `POST /applications/:applicationId/documents/:documentId/link`, `POST /applications/:applicationId/appeal/approve` aur `/appeal/keep` (Lead), `POST /store-states/:requestId/document/link`, `/approve` aur `/reject`.
 
@@ -186,4 +201,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.1  | 2026-12-10 | Home ka carousel (D-496): §3.2 niyam 7, §5 me `home_slides`, §6 me routes, naya ST-12 (charan 5, M); 29 points. |
 | v1.0.2  | 2026-12-23 | §3.2 niyam 1: categories teen level ki, ek line ke parichay ke saath, Customer ke menu ke liye (D-542).         |
 | v1.0.3 se v1.0.9 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. ST-1 ho gaya: PR #261 merge. §3.7: purane form ka code `CONFLICT`. `documentAdd` ki rate class `write` (`17` ST-2 ke PR me). §7: scope ka matrix (RT-35). ST-2 ka roop aur code: naya §3.8 (D-553), §5 me `store_states`, §6 me naye routes. §3.7 ke niyam 8 aur 9: haq kiske paas, aur event kaun leta hai. ST-2 ho gaya: PR #264 merge (`590fdcb8`), live nahi; 5 / 29. |
-| v1.0.10 | 2026-12-31 | §3.1 niyam 6 se 8 (D-554): manzoori ke baad ke badlav, seller badalna aur dukaan band hona. Naye ST-13 (charan 4) aur ST-14 (charan 6), dono M; 33 points. |
+| v1.0.10 se v1.0.11 | 2026-12-31 | §3.1 niyam 6 se 8 (D-554): manzoori ke baad ke badlav, seller badalna aur dukaan band hona; code ka roop naye §3.9 me. Naye ST-13 (charan 4) aur ST-14 (charan 6), dono M; 33 points. |

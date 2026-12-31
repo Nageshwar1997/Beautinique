@@ -1,6 +1,6 @@
 # PRODUCT: Beautinique
 
-> **Status:** v1.1.4 (2026-12-30). Kya bana rahe hain aur kyun. Har baat ka faisla [DECISIONS.md](DECISIONS.md) me hai; yahan saar aur faislon ki links. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.5 (2026-12-31). Kya bana rahe hain aur kyun. Har baat ka faisla [DECISIONS.md](DECISIONS.md) me hai; yahan saar aur faislon ki links. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -63,12 +63,12 @@
 | **Seller Account Owner** (main) | Seller account ka maalik: brand ka saboot, dastavez (dummy KYC), agreement, apne staff ke logins, bank aur payouts. Authenticator zaroori.                | R1              | D-032, D-184, D-190 |
 | Seller Grievance Officer        | Seller ke block me grievance officer; seller ke products ki shikayat pe platform ki seedhi ke ticket pe jawab. Account Owner khud bhi ho sakta.           | R1              | D-238, D-163        |
 | Seller Catalog Manager          | Listings aur variants likhna aur badalna; jokhim wale badlav jaanch me jaate hain.                                                                        | R1              | D-098, D-076        |
-| Seller Dispatch & Inventory     | Maal bhejne ki pehle se suchna, maal bhejna, receiving ke farak ka jawab. Authenticator zaroori.                                                          | R1              | D-096, D-184        |
+| Seller Dispatch & Inventory     | Maal bhejne ki pehle se suchna, maal bhejna, receiving ke farak ka jawab. Authenticator zaroori.                                                          | R1              | D-096, D-184, D-554 |
 | Seller Finance                  | Statements, payouts ki halat aur CSV dekhna; bank details nahi badal sakta. Authenticator zaroori.                                                        | R1              | D-143, D-144, D-184 |
 | Seller Compliance & Quality     | Licence ka type, claims ke saboot, label ki jaankari aur recall ke kaam.                                                                                  | Module ke saath | D-128, D-224, D-129 |
 | Seller Marketing                | Brand ka store page, brand ke offers, reviews ka jawab aur product Q&A.                                                                                   | R2              | D-101, D-160, D-170 |
 | Seller API Integration          | Bade seller ke apne system ke liye API keys (stock aur orders ka sync).                                                                                   | Module ke saath | D-017               |
-| **Own-Brand Manager**           | Unibelle ka seller account chalata hai, sirf seller ke haq se; apni listing khud manzoor nahi karta, platform ke haq se Unibelle ka content nahi badalta. | R1              | D-031, D-271        |
+| **Own-Brand Manager**           | Unibelle ke seller account ka Account Owner, alag role nahi (D-554): use chalata hai, sirf seller ke haq se; apni listing khud manzoor nahi karta, platform ke haq se Unibelle ka content nahi badalta. | R1              | D-031, D-271        |
 | Own-Brand QA & Batch Release    | Unibelle ke label, manufacturer ka licence, har batch ki release aur Unibelle ke recall.                                                                  | Module ke saath | D-031, D-129        |
 
 **3. Admin (andar ki team: marketplace ka kaam aur sub-district)**
@@ -274,3 +274,4 @@ HR aur payroll, statutory auditor, company secretary, bahar ka lawyer aur CA, de
 | ---------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.1.3 | 2026-11-17 se 2026-11-22 | Product, business model, 11 apps ke roles, apps, launch aur scope; har badlav ka poora itihaas git me (D-442). |
 | v1.1.4 | 2026-12-30 | §3: Seller Ops Lead ka role abhi Master deta hai (D-553). |
+| v1.1.5 | 2026-12-31 | §3: Own-Brand Manager alag role nahi, Unibelle ka Account Owner (D-554). |

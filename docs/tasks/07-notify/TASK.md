@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.26 (2026-12-30). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
+> **Status:** v1.0.27 (2026-12-31). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
 
 ## 1. Lakshya
 
@@ -78,6 +78,13 @@ Har event ke liye ek hi jagah tay: kaunsa template, kaunsa raasta (inbox, push, 
 3. **Kya nahi:** reviewer ka note aur naam na email me, na Inbox me; app kholne ko kaha jaata hai, link nahi (D-419).
 4. **Inbox:** `notify.inbox.*` ke chaar routes ab seller ke liye bhi chalte hain ([08-identity](../08-identity/TASK.md) §3.22 niyam 6).
 
+### 3.9 Seller ke staff aur band account ki khabar (D-554), `08` ST-7 ke PR me
+
+1. **Role khatam hone wala hai (`identity.storeRole.ending`):** aakhri din se 30 din pehle staff ko email, aur Account Owner ke Inbox me khabar. Ek role pe ek hi baar; din badla to nayi tareekh pe phir.
+2. **Security emails:** naye kind sign-in ke code, seller ke staff ka invite aur jude authenticator ke. Partner app ke emails me "the owner" ki jagah store ka Account Owner ya "Beautinique".
+3. **Account band hua (`identity.account.erased`, `src/closed.ts`):** ek hi transaction me inbox aur push devices ki rok wali copy, account ka sab kuch delete, aur email `accountClosed@1` queue me. Email batata hai ki kyun band hua: maanga gaya, dukaan band hui, ya role khatam hua; app kholne ko nahi kehta. Pata identity 7 din tak deti hai.
+4. **Copy me kya nahi:** push ka `endpoint` aur uski keys (unse koi bhi us browser pe push bhej sakta), aur `inbox_reads`.
+
 ## 4. Niyam
 
 1. Mobile pe koi message nahi: na SMS, na WhatsApp; har OTP sirf email se (CLAUDE.md).
@@ -109,7 +116,7 @@ Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2).
 
 ## 6. API
 
-Facade (sync): identity ka OTP aur codes ka email; har service ka `raiseAlert` aur `resolveAlert` (D-483). Routes contracts me (`notifyRoutes`, [tasks/README.md](../README.md)): inbox ki list aur "padha", owner ke boxes, alert device jodna aur hatana; customers ki push subscription `/push` (§3.6). Leta hai: har woh event jispe khabar jaati hai, aur `identity.account.erased`; abhi `logistics.waitlist.opened` (D-541) aur `logistics.staffShort.changed` (D-549). Bhejta hai: koi event nahi; emails ki 80% wali chetavni bhi `raiseAlert` se (D-483) ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
+Facade (sync): identity ka OTP aur codes ka email; har service ka `raiseAlert` aur `resolveAlert` (D-483). Routes contracts me (`notifyRoutes`, [tasks/README.md](../README.md)): inbox ki list aur "padha", owner ke boxes, alert device jodna aur hatana; customers ki push subscription `/push` (§3.6). Leta hai: har woh event jispe khabar jaati hai, aur `identity.account.erased` (§3.9); abhi `logistics.waitlist.opened` (D-541), `logistics.staffShort.changed` (D-549), seller ke chaar events (§3.8) aur `identity.storeRole.ending` (D-554). Bhejta hai: koi event nahi; emails ki 80% wali chetavni bhi `raiseAlert` se (D-483) ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
 
 ## 7. Security
 
@@ -160,3 +167,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 | v1.0.20 se v1.0.21 | 2026-12-28 | §3.7: staff kam hone ki khabar, inbox aur email me (D-549); §5 me `staff_shorts` aur `inbox` ka `place`. Koi zimmedar na ho to dobara dekhna, bhejne se pehle naam dobara, aur indexes. |
 | v1.0.22 se v1.0.23 | 2026-12-29 | §5: alerts ka purana index hata, aur inbox ke item me `place` wapas zaroori (D-550). Security email ka naya kind `accountExists` ("You already have a Seller account"), aur partner apps ke emails me "the owner" ki jagah "Beautinique" (D-551). |
 | v1.0.24 se v1.0.26 | 2026-12-30 | §7: scope ka matrix (RT-35). §3.8: seller ki khabar, in-app aur email (D-553); PR #264 me (merge).  |
+| v1.0.27 | 2026-12-31 | Naya §3.9: seller ke staff ki khabar, band account ka email aur rok wali copy (D-554), `08` ST-7 ke PR me. |

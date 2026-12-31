@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.38 (2026-12-30). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.39 (2026-12-31). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -59,7 +59,7 @@
 9. **AC-IDENTITY-9** (D-199, D-185, SR-011, SR-026): **Given** staff app, **When** bina authenticator code ya wahi code dobara se sign-in ho, **Then** mana; D-185 ki list ka kaam bina taaza code ke 403, aur misaal 5 minute ki khidki ke baad naya code.
 10. **AC-IDENTITY-10** (SR-022, SR-025, D-200): **Given** invite, **When** dobara, misaal 72 ghante ke baad, ya doosre email se use ho, **Then** mana; doosre role ki app me khole to bhi mana, sahi app ke naam ke saath (D-545); bhejne wale ka haq ja chuka ho to bhi mana (D-547); recovery code ek hi baar; authenticator reset pe saare sessions band, security email aur owner ko alert; D-200 ke bahar ka role reset kare to 403.
 11. **AC-IDENTITY-11** (D-038, D-255, CL-089, CL-101, CL-102): **Given** sign-up, **When** account bane, **Then** har consent ka record (notice ka version, samay, raasta) sirf jodne wala, marketing opt-in alag aur khaali shuru, aur 18+ ki ghoshna ka record.
-12. **AC-IDENTITY-12** (D-151, D-304, SR-016, SR-066): **Given** account delete, **When** dobara pehchaan ke baad maanga jaaye, **Then** misaal 7 din me wapsi ho sake, aur 7 din baad `identity.account.erased` har service ke handler (ARCHITECTURE §10.3 ki table) tak pahunche; wahi email doosre app parivaar me alag account ho sake.
+12. **AC-IDENTITY-12** (D-151, D-304, SR-016, SR-066): **Given** account delete, **When** dobara pehchaan ke baad maanga jaaye, **Then** misaal 7 din me wapsi ho sake, aur 7 din baad `identity.account.erased` har service ke handler (ARCHITECTURE §10.3 ki table) tak pahunche; wahi email doosre app parivaar me alag account ho sake. Seller ka account abhi laptop ke command se (D-554): sign-in usi pal band, brand aur GSTIN khaali, uske staff ke account bhi band, aur har account ko ek email.
 13. **AC-IDENTITY-13** (SR-092, D-017, D-133, D-405): **Given** owner ke base email ke 10 `+` aliases, **When** sign-up ke codes maange jaayein, **Then** mailbox key ki seema pe rukein; tester ki `exact` entry ke email ka alias "demo store" paaye; bade akshar ya domain ke peeche jude text wala email allowlist se bahar.
 14. **AC-IDENTITY-14** (D-533, D-535, SR-028): **Given** ek account ke do apps aur teen browsers me chalu sessions, **When** "My devices" khule, **Then** har session app, browser ke chhote naam, sign-in aur aakhri kaam ke samay ke saath, yahi session "This device", aur IP ya jagah kahin nahi; ek ka "Sign out" sirf use band kare aur "Sign out of all other devices" is session ke siwa sab, dono audit me; band hue device ki agli request 401, aur uske sign-in pe "You were signed out from another device...", baad me kholne pe bhi; doosre account ka session 404.
 
@@ -260,7 +260,7 @@
 
 ### 2.2 SELLER app
 
-1. **AC-SELLER-1** (D-184, SR-024): **Given** seller ke users, **When** listing wala user daam badle, ya bina authenticator ke bank badla jaaye, **Then** 403 ya mana; seller staff ke roles sirf Account Owner de.
+1. **AC-SELLER-1** (D-184, SR-024): **Given** seller ke users, **When** listing wala user daam badle, ya bina authenticator ke bank badla jaaye, **Then** 403 ya mana; seller staff ke roles sirf Account Owner de; doosri dukaan ka staff ya invite na dikhe, na badle (404); role hat-te hi uske saare sessions khatam (D-554).
 2. **AC-SELLER-2** (D-190, SR-052): **Given** bank badalna, **When** dobara code ke saath ho, **Then** purane email aur in-app pe khabar, screen pe sirf aakhri 4 ank.
 3. **AC-SELLER-3** (D-143, D-144, SR-034, SR-036, SR-075, SR-088): **Given** reports aur CSV, **When** bane, **Then** sirf apne rows; customer ka naam, phone, email aur address ke fields hi nahi; `=`, `+`, `-`, `@` se shuru cell ke aage `'`; invoice ki copy export me nahi.
 4. **AC-SELLER-4** (D-087, DS-6.11): **Given** daam ka bada badlav, **When** save ho, **Then** dobara confirm ka dialog; MRP se upar ki galti field ke paas, bhara data saaf nahi.
@@ -389,3 +389,4 @@ Kul 238 criteria (R1).
 | v1.0.35 | 2026-12-27 | AC-MASTER-6: mana permission API se seedhe bhi mana, aur sub-role ka badlav turant (D-546). |
 | v1.0.36 | 2026-12-28 | AC-IDENTITY-10: bhejne wale ka haq ja chuka ho to invite nahi chalta (D-547). |
 | v1.0.37 se v1.0.38 | 2026-12-30 | AC-OPERATIONS-2: Seller ke `connect-src` me private files ke bucket ka path (D-552). AC-ADMIN-2: doosra account bhi nahi, aur khud application bhejne wala kisi seller ka faisla nahi (D-553). |
+| v1.0.39 | 2026-12-31 | AC-IDENTITY-12: seller ka account command se. AC-SELLER-1: doosri dukaan ka staff 404, aur hata role (D-554). |

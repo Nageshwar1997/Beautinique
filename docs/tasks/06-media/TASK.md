@@ -1,6 +1,6 @@
 # TASK 06: media (photos, dastavez, video aur files)
 
-> **Status:** v1.1.23 (2026-12-30). Halat: implementation; charan 1 ka roop tay (D-495); ST-1 aur ST-2 ho gaye (PR #167); ST-3 aur ST-4 ho gaye (PR #168 merge (`c892b0f`); live ke adapters, private images ka encode, media live ke bundle me); private image ki rakhi copy 3200 px tak (Q-435); Cloudinary pe images WebP me, aur Home carousel ka video naya ST-8 (charan 5, D-496); ST-5 ho gaya (PR #170 merge (`e35b993`); D-497: maalik service ki mitne ki tareekh, roz ka job aur hafte ka milaan); charan 1 poora. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `06-media`; charan 1 se shuru (D-446). Progress: 11 / 16 points.
+> **Status:** v1.1.24 (2026-12-31). Halat: implementation; charan 1 ka roop tay (D-495); ST-1 aur ST-2 ho gaye (PR #167); ST-3 aur ST-4 ho gaye (PR #168 merge (`c892b0f`); live ke adapters, private images ka encode, media live ke bundle me); private image ki rakhi copy 3200 px tak (Q-435); Cloudinary pe images WebP me, aur Home carousel ka video naya ST-8 (charan 5, D-496); ST-5 ho gaya (PR #170 merge (`e35b993`); D-497: maalik service ki mitne ki tareekh, roz ka job aur hafte ka milaan); charan 1 poora. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `06-media`; charan 1 se shuru (D-446). Progress: 11 / 16 points.
 
 ## 1. Lakshya
 
@@ -47,6 +47,8 @@ Upload sirf media ke signed params se; `public_id` random, folder, type, allowed
 4. **Hafte ka milaan `media.match.weekly`** (shanivar ke din ka, yaani ravivar misaal 04:00 IST): har maqsad ka Cloudinary folder ya B2 prefix list hota hai (ek page 500) aur `assets` se milta hai. Anjaan file (record nahi, ya record `rejected` ya `deleted`) pe pehli baar `unknown_files` me nishaan aur alert `media.match.unknown`; agle milaan me bhi anjaan ho to file mitti hai, aur jo nishaan ab anjaan nahi (file gayi ya record wapas aaya) wo hat-ta hai. Ek milaan me anjaan files setting `media.match.unknownMax` (misaal 50) se zyada hon to kuch nahi mitta, na nishaan lagta, sirf alert `media.match.tooMany`. `ready` ya `attached` record ki file list me na ho to alert `media.match.missing`, record waisa hi. Alerts notify ke `raiseAlert` se (ops box); notify na mile to error ki line, milaan poora hota hai, aur job sirf wo alert dobara bhejta hai jab tak notify na le (folders ki list dobara nahi; process beech me badle to naya process milaan dobara karta hai aur usi din ke nishaan ginta hai). Maqsadon ke folders ke bahar ki files ye milaan nahi dekhta. Storage ki `list` sirf keys deti hai (ek page, ek call; D-552 niyam 1): size aur type ke liye `head`.
 5. File badli to nayi `assetId`; purani file maalik service `setDeleteAt` se aaj ki tareekh deke turant `deleting` me bhejti hai, siwaye jis purani file ki kisi record ko zaroorat ho ([ARCHITECTURE.md](../../ARCHITECTURE.md) §7 niyam 10).
 6. Kanooni rok (ST-7, D-262) ki band copy roz ke job me file mitne se pehle judti hai.
+
+7. **Account band hona (D-554, `08` ST-7 ke PR me):** media `identity.account.erased` khud leti hai (inbox): `assets` se `accountId` hat-ta hai aur `upload_days` delete. File ka faisla hamesha maalik service ka: wo `setDeleteAt` se tareekh deti hai, isliye media apni koi rok wali copy nahi rakhti.
 
 ### 3.5 Exports ki files
 
@@ -140,3 +142,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): exports charan 1
 | v1.1.16 se v1.1.20 | 2026-12-24 | §3.7 niyam 9: storage band ho to encode ka job bina ginti intezaar karta hai. §3.4 niyam 4: milaan ka alert notify na le to job use dobara bhejta hai. §3.3: pushti aur encode me ek waqt me ek hi private file memory me. §4 niyam 4: live jaanch ki safai rakhi private copies bhi hataati hai. §3.7 niyam 8: list kisi bhi format ki file ki id deti hai. |
 | v1.1.21 se v1.1.22 | 2026-12-25 | §3.4 niyam 4: pehle private maqsad se pehle storage ki `list` sirf keys de. §4 niyam 5: pehla maqsad live jaane se pehle memory ka pehra (owner). |
 | v1.1.23 | 2026-12-30 | Private files ki do tayyari ban gayi (D-552): §3.4 niyam 4 me `list` sirf keys, §4 niyam 5 me 450 MB ka pehra. Pehle teen maqsad, catalog ke. |
+| v1.1.24 | 2026-12-31 | §3.4 niyam 7: account band hone pe media ka apna hissa (D-554), `08` ST-7 ke PR me. |
