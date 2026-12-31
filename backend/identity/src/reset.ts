@@ -20,11 +20,13 @@ import type { Authenticators, Proof } from './authenticators.ts';
 import { CODES, CODE_VALID_MINUTES, type CodeLimiter, type Codes } from './codes.ts';
 import type { Credentials } from './credentials.ts';
 import { EMAIL_PROBLEM_MESSAGES, normalizeEmail } from './email.ts';
-import { challengeExpired, codeWrong } from './errors.ts';
+import { challengeExpired, codeWrong, PROOF_NEEDED_MESSAGE } from './errors.ts';
+import type { KnownBrowsers } from './known-browsers.ts';
 import type { Lockout } from './lockout.ts';
 import type { IdentityLogger } from './logger.ts';
 import { paced, sendAfterAnswer, type Sleep } from './pace.ts';
 import { endSessionsOf, type Sessions } from './sessions.ts';
+import type { StoreStaff } from './store-staff.ts';
 
 /** What the apps show for an email that is not on the allowlist (D-133). */
 export const DEMO_STORE_MESSAGE = 'This is a demo store: only invited emails can have an account.';
@@ -70,6 +72,19 @@ export function proofOf(input: {
   throw validationFailed([{ path: 'code', message: PROOF_MESSAGE }]);
 }
 
+/**
+ * The proof of a reset in the Seller app, where an account may have no authenticator (D-554 rule 7):
+ * none is a proof too, and the server says when it needs one. In every other app it is always asked.
+ */
+export function resetProofOf(input: {
+  app: PasswordApp;
+  code?: string | undefined;
+  recoveryCode?: string | undefined;
+}): Proof | undefined {
+  const none = input.code === undefined && input.recoveryCode === undefined;
+  return input.app === 'seller' && none ? undefined : proofOf(input);
+}
+
 export const PROOF_MESSAGE = 'Give the code of the authenticator app, or one recovery code.';
 
 export interface ResetFinishRequest {
@@ -77,7 +92,8 @@ export interface ResetFinishRequest {
   emailCode: string;
   password: string;
   app: PasswordApp;
-  proof: Proof;
+  /** None from the Seller app, for an account that may have no authenticator. */
+  proof: Proof | undefined;
   ip: string | null;
   userAgent: string | null;
   requestId: string;
@@ -94,6 +110,9 @@ export interface PasswordResetDeps {
   limiter: Pick<CodeLimiter, 'hit'>;
   credentials: Credentials;
   authenticators: Authenticators;
+  /** Whether an account of the sellers' family proves an authenticator (D-554 rule 7). */
+  storeStaff: Pick<StoreStaff, 'stepOf'>;
+  browsers: Pick<KnownBrowsers, 'forget'>;
   /**
    * A wrong authenticator code counts toward the sign-in lock; the lock never stops a reset, and a
    * finished one lifts it (D-182).
@@ -163,8 +182,8 @@ export function createPasswordReset(deps: PasswordResetDeps) {
 
     /**
      * The reset's last step (D-491 small decision 5): the new password's own checks first; then
-     * the email's code, kept but not spent; then the authenticator's code or a recovery code; then
-     * the email's code is spent, by a conditional write, so of two at once only one goes on. The
+     * the email's code, kept but not spent; then the authenticator's code or a recovery code, of an
+     * account that signs in with one; then the email's code is spent, by a conditional write, so of two at once only one goes on. The
      * password is written with its audit event, every session of the account ends, its sign-in
      * locks and counted failures go (D-182), and the account and the owner are told.
      */
@@ -183,8 +202,15 @@ export function createPasswordReset(deps: PasswordResetDeps) {
       if (account?.status !== 'active' || account.family !== familyOf(request.app)) {
         throw challengeExpired();
       }
-      const proved = await deps.authenticators.prove(accountId, request.proof);
-      if (!proved.ok) {
+      // The email's code was right, so whoever asks may know how the account signs in.
+      const asked =
+        account.family !== 'seller' ||
+        (await deps.storeStaff.stepOf(accountId)) === 'authenticator';
+      const proof = asked ? request.proof : undefined;
+      if (asked && proof === undefined) {
+        throw validationFailed([{ path: 'code', message: PROOF_NEEDED_MESSAGE }]);
+      }
+      if (proof !== undefined && !(await deps.authenticators.prove(accountId, proof)).ok) {
         await deps.lockout.recordFailure(accountId, request.ip ?? '');
         throw codeWrong();
       }
@@ -202,13 +228,14 @@ export function createPasswordReset(deps: PasswordResetDeps) {
           // the same moment the later one waits at its first write, and holds nothing of the other's.
           await endSessionsOf(deps.db, deps.clock, [accountId], 'passwordReset', session);
           await deps.credentials.save(accountId, prepared, session);
+          await deps.browsers.forget(accountId, session);
           await deps.lockout.lift(accountId, session);
           await appendAudit(deps.outbox, deps.db, session, {
             name: 'password.reset',
             target: { type: 'account', id: accountId },
             version: 0,
             before: null,
-            after: { proof: request.proof.kind },
+            after: { proof: proof?.kind ?? 'emailCode' },
             context: contextOf(request, null),
             accountId,
           });

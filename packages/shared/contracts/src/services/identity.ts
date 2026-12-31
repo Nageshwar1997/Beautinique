@@ -5,8 +5,9 @@
 // session's refresh and sign-out, the signed-in account's own session (D-498), all its live
 // sessions, "My devices" (D-533, D-535), the staff with their roles of an area and their invites
 // (§3.17, D-545), the sub-roles that Master makes (§3.18, D-546), the sign-up of a seller with the
-// list of the sellers' accounts (§3.7, D-551), and the policies in their versions with what a person
-// agreed to (D-552 rules 6 and 7).
+// list of the sellers' accounts (§3.7, D-551), the policies in their versions with what a person
+// agreed to (D-552 rules 6 and 7), and a seller's own staff with the sign-in of those who have no
+// authenticator (§3.23, D-554).
 import {
   array,
   boolean,
@@ -26,6 +27,7 @@ import { defineAuditActions } from '../audit.ts';
 import { APPS } from '../constants/apps.ts';
 import { SERVICES } from '../constants/services.ts';
 import { defineErrors } from '../error-codes.ts';
+import { defineEvent } from '../event.ts';
 import { defineKillSwitch } from '../kill-switch.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
@@ -64,7 +66,7 @@ export type PasswordApp = (typeof PASSWORD_APPS)[number];
  * together.
  */
 export const DATA_NOTICE_VERSIONS: Readonly<Record<(typeof SIGN_UP_APPS)[number], string>> =
-  Object.freeze({ seller: 'v1.0.1' });
+  Object.freeze({ seller: 'v1.0.2' });
 
 /**
  * The version of the notice that a seller agrees to before their business's details and documents
@@ -91,6 +93,32 @@ export const AREA_ROLE_LEVELS: Readonly<Record<AreaRole, AreaLevel>> = Object.fr
   superAdmin: 'district',
   admin: 'subDistrict',
 });
+
+/**
+ * The roles that an Account Owner gives in their own store (D-554 rule 4), in the order of the forms.
+ * Each account has one of them, in one store; the owner's own role comes with the approval (D-553).
+ */
+export const STORE_ROLES = [
+  'catalogManager',
+  'dispatchInventory',
+  'sellerFinance',
+  'complianceQuality',
+  'sellerGrievanceOfficer',
+] as const;
+export type StoreRole = (typeof STORE_ROLES)[number];
+const STORE: ReadonlySet<string> = new Set(STORE_ROLES);
+export const isStoreRole = (role: string): role is StoreRole => STORE.has(role);
+/**
+ * Those that never sign in without an authenticator (D-184): the goods that leave, and the money. The
+ * others may add one; until then a new browser asks for a code by email (D-554 rule 7).
+ */
+const WITH_AUTHENTICATOR: ReadonlySet<StoreRole> = new Set(['dispatchInventory', 'sellerFinance']);
+export const needsAuthenticator = (role: StoreRole): boolean => WITH_AUTHENTICATOR.has(role);
+/**
+ * An account whose role in a store ended stays this long, for its owner to give it a role again; then
+ * it is deleted (D-554 rule 9).
+ */
+export const STORE_STAFF_KEPT_DAYS = 30;
 
 /**
  * The roles of one team for all of India (D-553 rule 1), the highest first: a role of none of the
@@ -238,6 +266,14 @@ export const identityErrors = defineErrors('identity', {
   SIGN_UPS_PAUSED: 503,
   /** The text was agreed to in a version that is not the one of now: it is read again (D-552). */
   POLICY_CHANGED: 409,
+  /** An email that a store cannot invite: the answer never says why (D-554 rule 3). */
+  EMAIL_NOT_INVITABLE: 409,
+  /** The store has as many people as it may have, with the invites that wait (D-554 rule 5). */
+  STORE_FULL: 409,
+  /** The store has sent all its invites of the day (D-554 rule 5). */
+  STORE_INVITES_USED_UP: 409,
+  /** The account has an authenticator already: a lost one is Master's to take away (D-200). */
+  AUTHENTICATOR_EXISTS: 409,
 });
 
 /** Identity's kill switches (SR-009, D-521): sign-ups, in every app that has one. */
@@ -292,6 +328,18 @@ const authenticatorUse = definePermission({
   authenticator: true,
   stepUp: false,
   subRoleAllowed: true,
+});
+
+/**
+ * Adding an authenticator to one's own account by choice (D-554 rule 7): a store's staff whose role
+ * asks for none. The password is asked again first.
+ */
+const authenticatorAdd = definePermission({
+  name: 'identity.authenticator.add',
+  scope: 'self',
+  authenticator: false,
+  stepUp: false,
+  subRoleAllowed: false,
 });
 
 /** Taking away the lost authenticator of another staff account, or of a seller: Master's (D-200, D-491, D-551). */
@@ -386,6 +434,27 @@ const sellerRead = definePermission({
   subRoleAllowed: false,
 });
 
+/** Reading the people and the invites of one's own store (SR-024, SR-034): the Account Owner's. */
+const storeStaffRead = definePermission({
+  name: 'identity.store_staff.read',
+  scope: 'seller',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/**
+ * Giving, changing and taking away the roles of one's own store, and its invites (SR-024, D-554): the
+ * Account Owner's alone, with a fresh code as every role is given (D-185).
+ */
+const storeStaffManage = definePermission({
+  name: 'identity.store_staff.manage',
+  scope: 'seller',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
 /** Agreeing to a policy or a notice, for oneself (D-552 rules 6 and 7). */
 const consentGive = definePermission({
   name: 'identity.consent.give',
@@ -400,6 +469,7 @@ export const identityPermissions = Object.freeze({
   allowlistRead,
   allowlistChange,
   authenticatorUse,
+  authenticatorAdd,
   authenticatorReset,
   sessionRead,
   sessionManage,
@@ -409,6 +479,8 @@ export const identityPermissions = Object.freeze({
   staffAppoint,
   subRoleManage,
   sellerRead,
+  storeStaffRead,
+  storeStaffManage,
 });
 
 /** The actions of identity that audit keeps (D-486 rule 4): the email and the note stay hidden. */
@@ -422,7 +494,7 @@ export const identityAuditActions = defineAuditActions('identity', {
     shown: ['kind'],
   },
   'authenticator.enrolled': {
-    description: 'An authenticator and new recovery codes were set up with a setup token.',
+    description: 'An authenticator and new recovery codes were set up for an account.',
     shown: ['purpose'],
   },
   'authenticator.reset': {
@@ -477,7 +549,7 @@ export const identityAuditActions = defineAuditActions('identity', {
   },
   // The staff (D-545): the role, the place by its code and the last day; never a name or an email.
   'invite.created': {
-    description: 'A person was invited to a role of the staff.',
+    description: 'A person was invited to a role of the staff, or of a store.',
     shown: ['role', 'place', 'lastDay'],
   },
   'invite.sentAgain': {
@@ -498,11 +570,11 @@ export const identityAuditActions = defineAuditActions('identity', {
     shown: ['role', 'place', 'lastDay'],
   },
   'grant.changed': {
-    description: 'The last day of a staff account’s role in a place was changed.',
+    description: 'The last day of an account’s role was changed, or its role in a store.',
     shown: ['role', 'place', 'lastDay'],
   },
   'grant.removed': {
-    description: 'A staff account’s role in a place was taken away.',
+    description: 'An account’s role in a place or in a store was taken away.',
     shown: ['role', 'place', 'lastDay'],
   },
   // The sub-roles (D-546): the name, the role it is under, and its permissions by their names.
@@ -538,15 +610,23 @@ export const allowlistEntrySchema = strictObject({
 export const allowlistSchema = strictObject({ entries: array(allowlistEntrySchema) });
 
 /**
- * A sign-in's first step, passed (D-489): the ticket's id for the next step, the authenticator's,
- * which gives the session (ST-4).
+ * What a sign-in asks for after the password: the authenticator's code (D-489); or, of an account that
+ * has none and needs none, the code that went to its email, in a browser it never signed in from
+ * (D-554 rule 7). In one that it did, the session is open at once: `done`.
  */
+export const SIGN_IN_STEPS = ['authenticator', 'emailCode', 'done'] as const;
+/** A sign-in's first step, passed: the ticket's id for the next one, and which that is. */
 export const signInTicketSchema = strictObject({
   challengeId: string(),
-  next: literal('authenticator'),
+  next: enumOf(SIGN_IN_STEPS),
 });
 
 const noBody = nothing('The answer has no body.');
+const adultField = literal(true, 'adult is true: an account is for a person of 18 or older.');
+const noticeVersionField = string('noticeVersion is required.').max(
+  20,
+  'noticeVersion is 20 characters or less.',
+);
 const passwordApp = enumOf(PASSWORD_APPS, 'app is one of the apps with a password.');
 const signUpApp = enumOf(SIGN_UP_APPS, 'app is one of the apps with a sign-up.');
 const passwordField = string('password is required.').max(
@@ -580,6 +660,23 @@ const newAuthenticatorSchema = strictObject({
   email: string(),
   secret: string(),
   otpauthUri: string(),
+});
+
+/**
+ * What a setup's first step shows. An invite to a role that needs no authenticator has no secret, and
+ * an invite of a store says so: its last step asks for the two consents (D-554 rule 6).
+ */
+const setupStartSchema = strictObject({
+  email: string(),
+  secret: string().nullable(),
+  otpauthUri: string().nullable(),
+  /**
+   * `null` for a setup token and for an invite of the platform's staff. A server of before the
+   * stores' staff leaves it out.
+   */
+  store: strictObject({ role: enumOf(STORE_ROLES) })
+    .nullable()
+    .optional(),
 });
 
 /** A permission's name as the session gives it: `<service>.<resource>.<action>`. */
@@ -685,6 +782,13 @@ export const sellerAccountSchema = strictObject({
   name: string().nullable(),
   email: string(),
   joinedAt: iso.datetime(),
+  /**
+   * Its role in a store it is staff of (D-554); `null` for a seller's own account. A server of before
+   * the stores' staff leaves these two out.
+   */
+  storeRole: enumOf(STORE_ROLES).nullable().optional(),
+  /** Whether there is an authenticator to take away: a store's staff may have none. */
+  authenticator: boolean().optional(),
 });
 
 /** A page of the sellers' accounts, the newest first; `next` is the cursor of the page after it. */
@@ -795,6 +899,50 @@ export const subRolesSchema = strictObject({
   choices: strictObject({ stateAdmin: choicesOf, superAdmin: choicesOf, admin: choicesOf }),
 });
 
+/** One of the people of a store (D-554): its owner sees them, and nobody of another store. */
+export const storeMemberSchema = strictObject({
+  accountId: string().regex(OBJECT_ID),
+  name: string(),
+  email: string(),
+  role: enumOf(STORE_ROLES),
+  since: iso.datetime(),
+  /** The role's last day; of one that ended, the day it did. */
+  lastDay: iso.date(),
+  /** It ends within `GRANT_ENDING_DAYS`. */
+  endsSoon: boolean(),
+  /** An authenticator is on the account: without one, a role that needs it asks for it at the next sign-in. */
+  authenticator: boolean(),
+  /** The role was taken away, or its last day has passed: the last day to give one again. `null` while it is there. */
+  keptUntil: iso.date().nullable(),
+  /** The last change, which the next one names (`seen`). */
+  updatedAt: iso.datetime(),
+});
+
+/** An invite of a store that is not accepted yet; once its code has ended it is sent again or cancelled. */
+export const storeInviteSchema = strictObject({
+  id: string().regex(OBJECT_ID),
+  name: string(),
+  email: string(),
+  role: enumOf(STORE_ROLES),
+  lastDay: iso.date(),
+  /** `null` while its email has not gone: it is sent again. */
+  sentAt: iso.datetime().nullable(),
+  expiresAt: iso.datetime(),
+  expired: boolean(),
+});
+
+/** A store's people and its invites, each the newest first, with how many more it may have. */
+export const storeStaffSchema = strictObject({
+  people: array(storeMemberSchema),
+  invites: array(storeInviteSchema),
+  limits: strictObject({
+    /** The most people a store may have, with the invites that wait. */
+    people: int().min(1),
+    /** The invites that may still be sent today, in India's day. */
+    invitesLeft: int().min(0),
+  }),
+});
+
 const nameField = string('name is required.')
   .trim()
   .min(PERSON_NAME.min, `name is ${String(PERSON_NAME.min)} characters or more.`)
@@ -846,6 +994,10 @@ const grantParams = {
   accountId: accountParam,
   grantId: string('grantId is required.').regex(OBJECT_ID, 'grantId is a role’s id.'),
 };
+
+const storeRoleField = enumOf(STORE_ROLES, 'role is a role of a store.');
+const seenField = iso.datetime('seen is an ISO date and time in UTC.');
+const accountParams = { accountId: accountParam };
 
 const codesLeft = int().min(0).max(RECOVERY_CODE_COUNT);
 
@@ -932,7 +1084,7 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/password-reset',
       summary:
-        'Sets a new password with the email’s code and the authenticator’s code (or a recovery code); every session of the account ends.',
+        'Sets a new password with the email’s code and, of an account that has an authenticator, its code or a recovery code; every session of the account ends.',
       apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
@@ -954,7 +1106,7 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/sign-in',
       summary:
-        'The first step of a sign-in: the right email and password give a ticket for the authenticator step.',
+        'The first step of a sign-in: the right email and password give a ticket for the next step, or the session itself in a known browser of an account with no authenticator.',
       apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
@@ -965,6 +1117,7 @@ export const identityRoutes = Object.freeze({
         IDENTITY_NOT_ALLOWLISTED: 403,
         IDENTITY_SIGN_IN_FAILED: 401,
         IDENTITY_PASSWORD_RESET_REQUIRED: 403,
+        IDENTITY_NO_ROLE_HERE: 403,
       },
     }),
     authenticator: defineRoute({
@@ -978,6 +1131,57 @@ export const identityRoutes = Object.freeze({
       rateLimit: 'sign-in',
       body: { challengeId: challengeField, app: passwordApp, ...proofFields },
       response: strictObject({ recoveryCodesLeft: codesLeft }),
+      errors: {
+        IDENTITY_SIGN_IN_FAILED: 401,
+        IDENTITY_CODE_WRONG: 400,
+        IDENTITY_CHALLENGE_EXPIRED: 400,
+        IDENTITY_NO_ROLE_HERE: 403,
+      },
+    }),
+    // The accounts with no authenticator: a store's staff whose role needs none (D-554 rule 7).
+    email: defineRoute({
+      id: 'identity.sign_in.email',
+      method: 'POST',
+      path: '/api/v1/identity/sign-in/email',
+      summary:
+        'The second step of a sign-in with no authenticator: the email’s code opens the session in cookies, or, once a role needs one, gives a new authenticator to set up first.',
+      apps: SIGN_UP_APPS,
+      permission: 'public',
+      rateLimit: 'sign-in',
+      body: { challengeId: challengeField, emailCode: emailCodeField, app: signUpApp },
+      /** The new authenticator, before its first code; `null` when the session is open. */
+      response: strictObject({ authenticator: newAuthenticatorSchema.nullable() }),
+      errors: {
+        IDENTITY_SIGN_IN_FAILED: 401,
+        IDENTITY_CODE_WRONG: 400,
+        IDENTITY_CHALLENGE_EXPIRED: 400,
+        IDENTITY_NO_ROLE_HERE: 403,
+      },
+    }),
+    sendCode: defineRoute({
+      id: 'identity.sign_in.send_code',
+      method: 'POST',
+      path: '/api/v1/identity/sign-in/email/send',
+      summary: 'Emails a new code for a sign-in under way; the one before stops working.',
+      apps: SIGN_UP_APPS,
+      permission: 'public',
+      rateLimit: 'code',
+      body: { challengeId: challengeField, app: signUpApp },
+      response: noBody,
+      status: 204,
+      errors: { IDENTITY_CHALLENGE_EXPIRED: 400 },
+    }),
+    enroll: defineRoute({
+      id: 'identity.sign_in.enroll',
+      method: 'POST',
+      path: '/api/v1/identity/sign-in/new-authenticator',
+      summary:
+        'The last step of a sign-in whose role now needs an authenticator: its first code sets it up and opens the session in cookies; answers the recovery codes, once.',
+      apps: SIGN_UP_APPS,
+      permission: 'public',
+      rateLimit: 'sign-in',
+      body: { challengeId: challengeField, code: codeField, app: signUpApp },
+      response: recoveryCodesSchema,
       errors: {
         IDENTITY_SIGN_IN_FAILED: 401,
         IDENTITY_CODE_WRONG: 400,
@@ -1014,12 +1218,9 @@ export const identityRoutes = Object.freeze({
         email: emailField,
         app: signUpApp,
         /** "I am 18 or older" (D-038, CL-102). */
-        adult: literal(true, 'adult is true: an account is for a person of 18 or older.'),
+        adult: adultField,
         /** The version of the Data notice that the page showed and the person agreed to (D-255). */
-        noticeVersion: string('noticeVersion is required.').max(
-          20,
-          'noticeVersion is 20 characters or less.',
-        ),
+        noticeVersion: noticeVersionField,
       },
       response: strictObject({ challengeId: string() }),
       errors: { IDENTITY_NOT_ALLOWLISTED: 403, IDENTITY_SIGN_UPS_PAUSED: 503 },
@@ -1071,17 +1272,18 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/setup/authenticator',
       summary:
-        'For a setup token or an invite’s code: a new authenticator secret and its QR code’s link, for the setup’s last step.',
+        'For a setup token or an invite’s code: a new authenticator secret and its QR code’s link, for the setup’s last step; an invite to a store’s role that needs none has no secret.',
       apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
       // The app the person is in: an invite of another app says so before anything is typed.
       body: { token: tokenField, app: passwordApp },
-      response: newAuthenticatorSchema,
+      response: setupStartSchema,
       errors: {
         IDENTITY_SETUP_INVALID: 400,
         IDENTITY_INVITE_OTHER_APP: 400,
         IDENTITY_NOT_ALLOWLISTED: 403,
+        IDENTITY_SIGN_UPS_PAUSED: 503,
       },
     }),
     finish: defineRoute({
@@ -1089,17 +1291,27 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/setup/finish',
       summary:
-        'Sets the password and the authenticator of a setup token, with its first code, or accepts an invite with them; answers the recovery codes, once.',
+        'Sets the password and the authenticator of a setup token, with its first code, or accepts an invite with them; answers the recovery codes, once, and none for an account with no authenticator.',
       apps: PASSWORD_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
-      body: { token: tokenField, password: passwordField, code: codeField, app: passwordApp },
+      body: {
+        token: tokenField,
+        password: passwordField,
+        /** The authenticator's first code; none where the first step gave no secret. */
+        code: codeField.optional(),
+        app: passwordApp,
+        /** The two consents of an invite of a store (D-554 rule 6), as a sign-up's. */
+        adult: adultField.optional(),
+        noticeVersion: noticeVersionField.optional(),
+      },
       response: recoveryCodesSchema,
       errors: {
         IDENTITY_SETUP_INVALID: 400,
         IDENTITY_CODE_WRONG: 400,
         IDENTITY_INVITE_OTHER_APP: 400,
         IDENTITY_NOT_ALLOWLISTED: 403,
+        IDENTITY_SIGN_UPS_PAUSED: 503,
       },
     }),
   }),
@@ -1130,6 +1342,37 @@ export const identityRoutes = Object.freeze({
       body: { code: codeField },
       response: recoveryCodesSchema,
       errors: { IDENTITY_CODE_WRONG: 400 },
+    }),
+    // By one's own choice, from the Security page (D-554 rule 7).
+    start: defineRoute({
+      id: 'identity.authenticator.start',
+      method: 'POST',
+      path: '/api/v1/identity/authenticator/new',
+      summary:
+        'A new authenticator secret and its QR code’s link for an account that has none, with its password asked again.',
+      apps: SIGN_UP_APPS,
+      permission: authenticatorAdd,
+      rateLimit: 'sign-in',
+      body: { password: passwordField },
+      response: newAuthenticatorSchema.extend({ challengeId: string() }),
+      errors: { IDENTITY_AUTHENTICATOR_EXISTS: 409 },
+    }),
+    add: defineRoute({
+      id: 'identity.authenticator.add',
+      method: 'POST',
+      path: '/api/v1/identity/authenticator',
+      summary:
+        'Sets the new authenticator up with its first code; answers the recovery codes, once, and ends the account’s other sessions.',
+      apps: SIGN_UP_APPS,
+      permission: authenticatorAdd,
+      rateLimit: 'sign-in',
+      body: { challengeId: challengeField, code: codeField },
+      response: recoveryCodesSchema,
+      errors: {
+        IDENTITY_CODE_WRONG: 400,
+        IDENTITY_CHALLENGE_EXPIRED: 400,
+        IDENTITY_AUTHENTICATOR_EXISTS: 409,
+      },
     }),
     reset: defineRoute({
       id: 'identity.authenticator.reset',
@@ -1466,6 +1709,110 @@ export const identityRoutes = Object.freeze({
       response: sellerAccountsSchema,
     }),
   }),
+  // A seller's own staff (D-554). No route names a store: it is always that of the grant that lets the
+  // call in (SR-034).
+  storeStaff: Object.freeze({
+    list: defineRoute({
+      id: 'identity.store_staff.list',
+      method: 'GET',
+      path: '/api/v1/identity/store/staff',
+      summary: 'The people of the caller’s own store with their roles, and its invites.',
+      apps: ['seller'],
+      permission: storeStaffRead,
+      rateLimit: 'read',
+      response: storeStaffSchema,
+    }),
+    change: defineRoute({
+      id: 'identity.store_staff.change',
+      method: 'PUT',
+      path: '/api/v1/identity/store/staff/:accountId',
+      summary:
+        'Changes the role of one of the store’s people, or its last day; with another role their sessions end.',
+      apps: ['seller'],
+      permission: storeStaffManage,
+      rateLimit: 'write',
+      params: accountParams,
+      // `seen`: the last change that the form was opened with; a 409 `CONFLICT` when it has another.
+      body: { role: storeRoleField, lastDay: lastDayField, seen: seenField },
+      response: storeMemberSchema,
+    }),
+    remove: defineRoute({
+      id: 'identity.store_staff.remove',
+      method: 'DELETE',
+      path: '/api/v1/identity/store/staff/:accountId',
+      summary:
+        'Takes the role of one of the store’s people away, and ends their sessions, at once.',
+      apps: ['seller'],
+      permission: storeStaffManage,
+      rateLimit: 'write',
+      params: accountParams,
+      response: noBody,
+      status: 204,
+    }),
+    giveAgain: defineRoute({
+      id: 'identity.store_staff.give_again',
+      method: 'POST',
+      path: '/api/v1/identity/store/staff/:accountId/role',
+      summary: 'Gives a role again to one of the store’s people whose role has ended.',
+      apps: ['seller'],
+      permission: storeStaffManage,
+      rateLimit: 'write',
+      params: accountParams,
+      body: { role: storeRoleField, lastDay: lastDayField },
+      response: storeMemberSchema,
+      status: 201,
+      errors: { IDENTITY_STORE_FULL: 409 },
+    }),
+    invite: defineRoute({
+      id: 'identity.store_staff.invite',
+      method: 'POST',
+      path: '/api/v1/identity/store/invites',
+      summary:
+        'Invites a person of the allowlist to a role of the caller’s own store: a one-time code goes to their email.',
+      apps: ['seller'],
+      permission: storeStaffManage,
+      rateLimit: 'write',
+      body: { name: nameField, email: emailField, role: storeRoleField, lastDay: lastDayField },
+      response: storeInviteSchema,
+      status: 201,
+      errors: {
+        IDENTITY_INVITE_NOT_ALLOWLISTED: 422,
+        IDENTITY_EMAIL_NOT_INVITABLE: 409,
+        IDENTITY_INVITE_EXISTS: 409,
+        IDENTITY_STORE_FULL: 409,
+        IDENTITY_STORE_INVITES_USED_UP: 409,
+        IDENTITY_SIGN_UPS_PAUSED: 503,
+      },
+    }),
+    sendAgain: defineRoute({
+      id: 'identity.store_staff.send_again',
+      method: 'POST',
+      path: '/api/v1/identity/store/invites/:inviteId/send',
+      summary: 'Emails a new code of one of the store’s invites; the one before stops working.',
+      apps: ['seller'],
+      permission: storeStaffManage,
+      rateLimit: 'write',
+      params: inviteParams,
+      response: storeInviteSchema,
+      errors: {
+        IDENTITY_INVITE_NOT_ALLOWLISTED: 422,
+        IDENTITY_STORE_INVITES_USED_UP: 409,
+        IDENTITY_SIGN_UPS_PAUSED: 503,
+      },
+    }),
+    cancel: defineRoute({
+      id: 'identity.store_staff.cancel',
+      method: 'DELETE',
+      path: '/api/v1/identity/store/invites/:inviteId',
+      summary: 'Cancels one of the store’s invites: its code stops working.',
+      apps: ['seller'],
+      permission: storeStaffManage,
+      rateLimit: 'write',
+      params: inviteParams,
+      response: noBody,
+      status: 204,
+    }),
+  }),
   policies: Object.freeze({
     get: defineRoute({
       id: 'identity.policy.get',
@@ -1518,6 +1865,23 @@ export const identityRoutes = Object.freeze({
   }),
 });
 
+/**
+ * The role of one of a store's people ends soon (D-554 rule 8): notify tells the owner in the app, and
+ * the person has an email of their own. Never a name: the owner's Staff page has it.
+ */
+export const storeRoleEndingEvent = defineEvent({
+  type: 'identity.storeRole.ending',
+  version: 1,
+  description: 'A role that an Account Owner gave in their store ends within 30 days.',
+  data: {
+    sellerId: string('sellerId is text.').regex(OBJECT_ID, 'sellerId is an id.'),
+    /** The Account Owner, whom it is told to. */
+    ownerId: string('ownerId is text.').regex(OBJECT_ID, 'ownerId is an id.'),
+    role: enumOf(STORE_ROLES, 'role is a role of a store.'),
+    lastDay: iso.date('lastDay is a day, YYYY-MM-DD.'),
+  },
+});
+
 export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.allowlist),
   ...Object.values(identityRoutes.passwordReset),
@@ -1531,5 +1895,6 @@ export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.invites),
   ...Object.values(identityRoutes.subRoles),
   ...Object.values(identityRoutes.sellers),
+  ...Object.values(identityRoutes.storeStaff),
   ...Object.values(identityRoutes.policies),
 ]);

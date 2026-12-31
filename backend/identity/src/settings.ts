@@ -18,6 +18,7 @@ const number = (key: string, unit: SettingUnit, max: number) => ({
 
 const LOCK = 'Sign-in lock';
 const CODES = 'Emailed codes';
+const STORES = 'Staff of the stores';
 
 /** The numbers of the sign-in lock (D-182, SR-014). */
 export const lockSettings = Object.freeze({
@@ -166,10 +167,44 @@ export const DEFAULT_CODE_LIMITS: Readonly<CodeLimits> = Object.freeze({
   signUpAllDay: codeSettings.signUpAllDay.defaultValue,
 });
 
-/** Every setting of identity, in the order of Master's page: the lock, then the codes. */
+/** What a store may have and send of its own staff (D-554 rule 5): the same for every store. */
+export const storeStaffSettings = Object.freeze({
+  people: defineSetting({
+    key: 'identity.storeStaff.people',
+    title: 'People of one store',
+    group: STORES,
+    ...number('people', 'count', 200),
+    defaultValue: 10,
+    description:
+      'People a seller may have in their store, with the invites that wait; the Account Owner does not count.',
+  }),
+  invitesPerDay: defineSetting({
+    key: 'identity.storeStaff.invitesPerDay',
+    title: 'Invites of one store in a day',
+    group: STORES,
+    ...number('invitesPerDay', 'count', 200),
+    defaultValue: 10,
+    description:
+      'Emails with an invite that one store may send in a day, from midnight to midnight in India. An invite sent again counts too.',
+  }),
+});
+
+export interface StoreStaffLimits {
+  people: number;
+  invitesPerDay: number;
+}
+
+/** A store's limits now, from the process's copy (D-522). */
+export const storeStaffLimitsOf = (settings: Settings): StoreStaffLimits => ({
+  people: settings.get(storeStaffSettings.people),
+  invitesPerDay: settings.get(storeStaffSettings.invitesPerDay),
+});
+
+/** Every setting of identity, in the order of Master's page: the lock, the codes, then the stores. */
 export const IDENTITY_SETTINGS = Object.freeze([
   ...Object.values(lockSettings),
   ...Object.values(codeSettings),
+  ...Object.values(storeStaffSettings),
 ]);
 
 /** The lock's numbers now, from the process's copy (D-522). */

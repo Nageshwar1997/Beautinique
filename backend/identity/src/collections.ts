@@ -23,13 +23,17 @@ import {
   nationalGrantsCollection,
   rolesCollection,
   sellerGrantsCollection,
+  storeGrantsCollection,
+  storeLimitsCollection,
   subRoleGrantsCollection,
 } from './grant-records.ts';
 import {
   invitesCollection,
   nationalInvitesCollection,
+  storeInvitesCollection,
   subRoleInvitesCollection,
 } from './invite-records.ts';
+import { knownBrowsersCollection } from './known-browsers.ts';
 import { signInFailuresCollection, signInLocksCollection } from './lockout.ts';
 import { policyVersionsCollection } from './policies.ts';
 import { sessionsCollection } from './sessions.ts';
@@ -42,7 +46,9 @@ import { signUpsCollection } from './sign-up.ts';
  * codes and their counts, the sign-in locks, the sign-in's tickets, the sign-ups under way with the
  * consents they end in (D-551), the versions of the policies (D-552), the devices, the sessions, the authenticators, the setup tokens, the
  * staff's invites (D-545), the roles and the grants, the sub-roles' own grants and invites (D-546),
- * those for all of India, the roles of the sellers' people in their stores (D-553), its settings
+ * those for all of India, the roles of the sellers' people in their stores (D-553), those that the
+ * stores' owners give with their invites and limits, and the browsers that an account with no
+ * authenticator signed in from (D-554), its settings
  * (D-522), and the platform collections of the audit events' outbox, its inbox of the others'
  * events, the daily job's timers, the leases and the release step (docs/ARCHITECTURE.md §10.2).
  */
@@ -59,17 +65,21 @@ export const identityCollections = defineCollections('identity', [
   consentsCollection,
   policyVersionsCollection,
   devicesCollection,
+  knownBrowsersCollection,
   sessionsCollection,
   authenticatorsCollection,
   setupTokensCollection,
   invitesCollection,
   subRoleInvitesCollection,
   nationalInvitesCollection,
+  storeInvitesCollection,
   rolesCollection,
   grantsCollection,
   subRoleGrantsCollection,
   nationalGrantsCollection,
   sellerGrantsCollection,
+  storeGrantsCollection,
+  storeLimitsCollection,
   settingsCollection,
   outboxCollection,
   processedEventsCollection,

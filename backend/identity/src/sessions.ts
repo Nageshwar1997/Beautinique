@@ -340,6 +340,11 @@ export interface Sessions {
    * end of it, or `undefined` when the session has ended.
    */
   stepUp(sessionId: string): Promise<Date | undefined>;
+  /**
+   * The session's account has an authenticator from now, which its person just proved, in the
+   * transaction that adds it (D-554 rule 7).
+   */
+  proved(sessionId: string, session: ClientSession): Promise<void>;
   /** The times of a session that has not ended and is not past its end; `undefined` otherwise. */
   timesOf(sessionId: string): Promise<SessionTimes | undefined>;
 }
@@ -666,6 +671,14 @@ export function createSessions({
       if (stepped.modifiedCount !== 1) return undefined;
       await cache.forgetSessions([sessionId]);
       return until;
+    },
+
+    async proved(sessionId, session) {
+      await sessions.updateOne(
+        { _id: ObjectId.createFromHexString(sessionId), endedAt: null },
+        { $set: { authenticator: true } },
+        { session },
+      );
     },
 
     async timesOf(sessionId) {

@@ -15,6 +15,7 @@ import {
   GRANT_ENDING_DAYS,
   identityPermissions,
   isNationalRole,
+  isStoreRole,
   isSubRoleId,
   logisticsPermissions,
   logsPermissions,
@@ -27,6 +28,7 @@ import {
   type AreaRole,
   type PermissionDefinition,
   type StaffAccountRole,
+  type StoreRole,
   type SubRoleId,
 } from '@beautinique/shared-contracts';
 import { ObjectId, type ClientSession, type Collection, type Db, type Filter } from 'mongodb';
@@ -38,6 +40,7 @@ import {
   NATIONAL_GRANTS,
   ROLES,
   SELLER_GRANTS,
+  STORE_GRANTS,
   SUB_ROLE_GRANTS,
   type AreaGrantRecord,
   type AreaScope,
@@ -47,11 +50,22 @@ import {
   type GrantRecord,
   type RoleRecord,
   type SellerGrantRecord,
+  type StoreGrantRecord,
   type SubRoleRecord,
 } from './grant-records.ts';
 
 /** The role of the first staff account, the owner's (D-488): the whole system, for a year at a time. */
 export const MASTER_ROLE = 'master';
+
+/**
+ * What only a seller's people do (SR-034, D-554): the staff of a store are its owner's, never Master's,
+ * and an authenticator by choice is for an account whose role asks for none.
+ */
+const OF_SELLERS_ALONE: ReadonlySet<PermissionDefinition> = new Set([
+  identityPermissions.storeStaffRead,
+  identityPermissions.storeStaffManage,
+  identityPermissions.authenticatorAdd,
+]);
 
 /**
  * Master's permissions (D-491): every permission there is now but the "decide" ones
@@ -60,7 +74,7 @@ export const MASTER_ROLE = 'master';
  * joins here with its route.
  */
 const EVERY_PERMISSION: readonly PermissionDefinition[] = [
-  ...Object.values(identityPermissions),
+  ...Object.values(identityPermissions).filter((one) => !OF_SELLERS_ALONE.has(one)),
   ...Object.values(logisticsPermissions),
   ...Object.values(auditPermissions),
   catalogPermissions.applicationManage,
@@ -252,21 +266,48 @@ export const SELLER_ROLE = 'seller';
 
 /**
  * What the Account Owner does in their own store (D-553 rule 7), beside what every seller's account
- * does with its own: reading the store's record, and sending the GSTIN of one more state. The rest
- * of the store joins with its work.
+ * does with its own: reading the store's record, sending the GSTIN of one more state, and the
+ * store's people (D-554). The rest of the store joins with its work, here and in the role whose it is:
+ * an owner does all that their people do.
  */
 const ACCOUNT_OWNER_PERMISSIONS = namesOf([
   catalogPermissions.storeRead,
   catalogPermissions.storeStateAdd,
+  identityPermissions.storeStaffRead,
+  identityPermissions.storeStaffManage,
+]);
+
+/**
+ * What each role that an owner gives does in the store now (D-554 rule 4): its record is read, and the
+ * work of the role joins with its module.
+ */
+const STORE_ROLE_PERMISSIONS: Readonly<Record<StoreRole, readonly string[]>> = Object.freeze({
+  catalogManager: namesOf([catalogPermissions.storeRead]),
+  dispatchInventory: namesOf([catalogPermissions.storeRead]),
+  sellerFinance: namesOf([catalogPermissions.storeRead]),
+  complianceQuality: namesOf([catalogPermissions.storeRead]),
+  sellerGrievanceOfficer: namesOf([catalogPermissions.storeRead]),
+});
+
+/**
+ * What a store's people do with what is their own: never an application to sell, which is of one who
+ * signed up for it (D-554 rule 3).
+ */
+const OF_STORE_STAFF_OWN = namesOf([
+  identityPermissions.sessionRead,
+  identityPermissions.sessionManage,
+  identityPermissions.authenticatorUse,
+  identityPermissions.authenticatorAdd,
+  notifyPermissions.inboxRead,
 ]);
 
 /**
  * Whether one of the account's roles in force opens the app (D-545 rule 5): a staff role its own
- * apps, and a seller's the Seller app.
+ * apps, and a seller's, or one in a store, the Seller app.
  */
 export const opensApp = (grants: readonly Grant[], app: App): boolean =>
   grants.some((grant) => {
-    if (grant.role === SELLER_ROLE) return app === 'seller';
+    if (grant.role === SELLER_ROLE || isStoreRole(grant.role)) return app === 'seller';
     const role = systemRoleOf(grant.role);
     return role !== undefined && (STAFF_ROLE_APPS[role] as readonly App[]).includes(app);
   });
@@ -380,8 +421,18 @@ export interface Grants {
   give(grant: NewGrant, session: ClientSession): Promise<GivenGrantRecord | undefined>;
   /** Makes the account the owner of an approved seller's store; `false` when it is already. */
   giveOwner(accountId: string, sellerId: string, session: ClientSession): Promise<boolean>;
-  /** The grants of a seller's account in its store, one for each permission of its role there. */
+  /**
+   * The grants of an account of the sellers' family, one for each permission: of a seller, what is
+   * their own and the role in their store; of a store's staff, the role in force, and none after it.
+   */
   ofSeller(accountId: string): Promise<Grant[]>;
+  /**
+   * Whether the account is still the owner of the store, in the transaction of an invite that they
+   * sent. Their role is written too: a store that closes at the same moment waits, or was first.
+   */
+  ownsStore(accountId: string, sellerId: string, session: ClientSession): Promise<boolean>;
+  /** The owner of each of these stores, by the seller's id. */
+  ownersOf(sellerIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /** A role that the account was given and has now, by its id. */
   givenGrant(accountId: string, grantId: string): Promise<GivenGrantRecord | undefined>;
   /** Moves the end of a grant in force; `false` when it was changed since it was read. */
@@ -420,6 +471,7 @@ export function createGrants(db: Db, clock: Clock): Grants {
   const subRoleGrants = db.collection<GrantRecord>(SUB_ROLE_GRANTS);
   const nationalGrants = db.collection<GrantRecord>(NATIONAL_GRANTS);
   const sellerGrants = db.collection<SellerGrantRecord>(SELLER_GRANTS);
+  const storeGrants = db.collection<StoreGrantRecord>(STORE_GRANTS);
   const roles = db.collection<SubRoleRecord>(ROLES);
   // An account has one role for good (D-017), so all its grants are in one of the three.
   const storeOf = (role: string) =>
@@ -562,17 +614,52 @@ export function createGrants(db: Db, clock: Clock): Grants {
       return made.upsertedCount === 1;
     },
     async ofSeller(accountId: string) {
-      const held = await sellerGrants
-        .find({ accountId, validFrom: { $lte: clock.now() } }, timeOf())
-        .toArray();
-      return held.flatMap(({ role, sellerId, validFrom }) =>
-        ACCOUNT_OWNER_PERMISSIONS.map((permission) => ({
+      const now = clock.now();
+      const [owned, staffed] = await Promise.all([
+        sellerGrants.find({ accountId, validFrom: { $lte: now } }, timeOf()).toArray(),
+        storeGrants.findOne({ accountId }, timeOf()),
+      ]);
+      if (staffed !== null) {
+        const { role, sellerId, validFrom, validUntil } = staffed;
+        // Taken away or past its last day, it leaves nothing: neither the store nor the account's own.
+        if (validFrom > now || validUntil <= now) return [];
+        const time = { validFrom: validFrom.getTime(), validUntil: validUntil.getTime() };
+        const grant = (scope: Grant['scope']) => (permission: string) => ({
           role,
           permission,
-          scope: { type: 'seller' as const, id: sellerId },
-          validFrom: validFrom.getTime(),
-        })),
+          scope,
+          ...time,
+        });
+        return [
+          ...OF_STORE_STAFF_OWN.map(grant({ type: 'self' })),
+          ...STORE_ROLE_PERMISSIONS[role].map(grant({ type: 'seller', id: sellerId })),
+        ];
+      }
+      return [
+        ...ownGrantsOf('seller'),
+        ...owned.flatMap(({ role, sellerId, validFrom }) =>
+          ACCOUNT_OWNER_PERMISSIONS.map((permission) => ({
+            role,
+            permission,
+            scope: { type: 'seller' as const, id: sellerId },
+            validFrom: validFrom.getTime(),
+          })),
+        ),
+      ];
+    },
+    async ownsStore(accountId: string, sellerId: string, session: ClientSession) {
+      const kept = await sellerGrants.updateOne(
+        { accountId, role: ACCOUNT_OWNER_ROLE, sellerId },
+        { $inc: { kept: 1 } },
+        timeOf(session),
       );
+      return kept.matchedCount === 1;
+    },
+    async ownersOf(sellerIds: readonly string[]) {
+      const found = await sellerGrants
+        .find({ sellerId: { $in: [...sellerIds] }, role: ACCOUNT_OWNER_ROLE }, timeOf())
+        .toArray();
+      return new Map(found.map(({ sellerId, accountId }) => [sellerId, accountId]));
     },
     async givenGrant(accountId: string, grantId: string) {
       const [found] = await given({
@@ -683,7 +770,10 @@ export const GRANTS_ENDING_JOB = Object.freeze({
  * The id of the email that tells of a grant's end, for a day of the job: a run again of that day asks
  * for the same email, and an end moved away and back is news again on another day.
  */
-export const endingId = (grant: GivenGrantRecord, day: string): string =>
+export const endingId = (
+  grant: Pick<GivenGrantRecord, '_id' | 'validUntil'>,
+  day: string,
+): string =>
   createHash('sha256')
     .update(`${grant._id.toHexString()}:${grant.validUntil.toISOString()}:${day}`)
     .digest('hex')

@@ -35,7 +35,8 @@ const placeCode = (key: string) =>
  * `areaStaff` is notify's too: the accounts that answer for some places now, in the order asked
  * (D-549 rule 3). `sellerConsents` is catalog's, before a seller's application is started and sent
  * (D-552 rules 6 and 7): which version of the seller agreement is the one of now, what they agreed
- * to, and whether to the notice of now.
+ * to, and whether to the notice of now. `isStoreStaff` is catalog's before a decision on a seller
+ * (D-553 rule 11, D-554 rule 11): whether the person is one of a store's own people, who decide on none.
  */
 export const identityFacade = defineFacade('identity', {
   emailOf: {
@@ -97,6 +98,13 @@ export const identityFacade = defineFacade('identity', {
         stateAdmins: array(string()),
       }),
     ),
+  },
+  isStoreStaff: {
+    input: strictObject(
+      { personId: string('personId is required.').regex(OBJECT_ID, 'personId is an id.') },
+      'isStoreStaff takes { personId } and nothing else.',
+    ),
+    output: boolean(),
   },
   sellerConsents: {
     input: strictObject(

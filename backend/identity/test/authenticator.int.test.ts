@@ -31,6 +31,7 @@ import { identityCollections } from '../src/collections.ts';
 import { createEndAll } from '../src/end-all.ts';
 import { GRANTS, ROLES, SUB_ROLE_GRANTS, type GrantRecord } from '../src/grant-records.ts';
 import { MASTER_PERMISSIONS, MASTER_ROLE, ownGrantsOf } from '../src/grants.ts';
+import { createKnownBrowsers } from '../src/known-browsers.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS, type LockRecord } from '../src/lockout.ts';
 import { runMaster, runMasterOn, type MasterCommand } from '../src/master.ts';
 import { createMyDevices } from '../src/my-devices.ts';
@@ -161,6 +162,15 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
   const nextStep = () => {
     clock.advance(30 * SECOND);
   };
+  // What a sign-in needs for an account with no authenticator (D-554 rule 7): none here is one.
+  const forNoAuthenticator = () => ({
+    storeStaff: service.storeStaff,
+    browsers: createKnownBrowsers(db(), clock),
+    codes: service.codes,
+    limiter: { hit: () => Promise.resolve() },
+    notify: { sendCode: () => Promise.resolve(null) },
+    outbox: createOutbox({ service: 'identity', subscriptions: IDENTITY_SUBSCRIPTIONS, clock }),
+  });
   const outboxActions = async () =>
     (
       await db()
@@ -726,6 +736,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     const tried: string[] = [];
     const signing = createSignIn({
       ...deps,
+      ...forNoAuthenticator(),
       allowlist: service.allowlist,
       credentials: service.credentials,
       grants: () => Promise.resolve(onlyTheApp()),
@@ -1278,6 +1289,8 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
           ...service.authenticators,
           prove: () => Promise.resolve({ ok: true, recoveryCodesLeft: RECOVERY_CODE_COUNT }),
         },
+        storeStaff: service.storeStaff,
+        browsers: createKnownBrowsers(own.db(dbName), clock),
         lockout: service.lockout,
         sessions: service.sessions,
         outbox,
@@ -1359,6 +1372,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         client: own,
         db: own.db(dbName),
         clock,
+        ...forNoAuthenticator(),
         accounts: service.accounts,
         allowlist: service.allowlist,
         credentials: service.credentials,

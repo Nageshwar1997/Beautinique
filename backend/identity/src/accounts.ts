@@ -94,6 +94,10 @@ export interface Accounts {
   create(account: NewAccount, session?: ClientSession): Promise<AccountRecord>;
   byEmail(emailNorm: string, family: AccountFamily): Promise<AccountRecord | undefined>;
   byId(accountId: string): Promise<AccountRecord | undefined>;
+  /** These accounts, by their ids: one that is not there is left out. */
+  byIds(accountIds: readonly string[]): Promise<ReadonlyMap<string, AccountRecord>>;
+  /** The accounts of a person in a family, by their ids: one for each of their emails (D-017). */
+  idsOfPerson(personId: string, family: AccountFamily): Promise<string[]>;
   /** The names of these accounts, by their ids; `null` for one from before names were asked for. */
   namesOf(accountIds: readonly string[]): Promise<ReadonlyMap<string, string | null>>;
   /** Where the account's emails go (notify's resolver): `undefined` when there is no such account. */
@@ -151,6 +155,20 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
       return (await accounts.findOne({ emailNorm, family }, timeOf())) ?? undefined;
     },
     byId,
+    async byIds(accountIds: readonly string[]) {
+      const found = await accounts
+        .find({ _id: { $in: accountIds.map((id) => new ObjectId(id)) } }, timeOf())
+        .toArray();
+      return new Map(found.map((account) => [account._id.toHexString(), account]));
+    },
+    async idsOfPerson(personId: string, family: AccountFamily) {
+      if (!ObjectId.isValid(personId) || personId.length !== 24) return [];
+      const found = await accounts
+        .find({ personId: new ObjectId(personId), family }, timeOf())
+        .project<Pick<AccountRecord, '_id'>>({ _id: 1 })
+        .toArray();
+      return found.map(({ _id }) => _id.toHexString());
+    },
     async namesOf(accountIds: readonly string[]) {
       const found = await accounts
         .find({ _id: { $in: accountIds.map((id) => new ObjectId(id)) } }, timeOf())

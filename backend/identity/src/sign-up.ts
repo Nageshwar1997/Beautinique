@@ -23,7 +23,7 @@ import {
   type CodeLimiter,
   type Codes,
 } from './codes.ts';
-import { recordSignUpConsents } from './consents.ts';
+import { recordNewAccountConsents } from './consents.ts';
 import type { Credentials } from './credentials.ts';
 import { challengeExpired, codeWrong } from './errors.ts';
 import type { IdentityLogger } from './logger.ts';
@@ -321,9 +321,10 @@ export function createSignUp(deps: SignUpDeps): SignUp {
             const accountId = account._id.toHexString();
             await credentials.save(accountId, prepared, session);
             const recoveryCodes = await authenticators.enroll({ accountId, secret, step }, session);
-            await recordSignUpConsents(db, session, {
+            await recordNewAccountConsents(db, session, {
               accountId,
               app,
+              way: 'signUp',
               noticeVersion,
               at: agreedAt,
             });

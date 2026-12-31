@@ -111,12 +111,19 @@ export type ProofResult = { ok: true; recoveryCodesLeft: number } | { ok: false 
 
 export interface Authenticators {
   has(accountId: string): Promise<boolean>;
+  /** Those of these accounts that have one. */
+  among(accountIds: readonly string[]): Promise<ReadonlySet<string>>;
   /**
    * Checks a proof: a code of a step after the last used one, kept by a conditional write (SR-011);
    * or an unused recovery code, spent by a conditional write (SR-022). Two requests with one proof
    * never both pass. An account with no authenticator never passes.
    */
   prove(accountId: string, proof: Proof): Promise<ProofResult>;
+  /** The same for an account that has none: `undefined`, and nothing written, when it has one by now. */
+  add(
+    enrolled: { accountId: string; secret: string; step: number },
+    session: ClientSession,
+  ): Promise<string[] | undefined>;
   /** Saves a new authenticator, whose first code was of `step`: its recovery codes, shown once. */
   enroll(
     input: { accountId: string; secret: string; step: number },
@@ -205,9 +212,21 @@ export function createAuthenticators({
       : { ok: false };
   }
 
+  const recordOf = (accountId: string, secret: string, step: number, codes: readonly string[]) => ({
+    secret: fields.encrypt(secret, secretPlace(accountId)),
+    lastStep: step,
+    recoveryCodes: hashed(accountId, codes),
+    enrolledAt: clock.now(),
+  });
   return Object.freeze({
     async has(accountId: string) {
       return (await authenticators.countDocuments({ _id: accountId }, { limit: 1 })) === 1;
+    },
+    async among(accountIds: readonly string[]) {
+      const found = await authenticators
+        .find({ _id: { $in: [...accountIds] } }, { projection: { _id: 1 }, ...timeOf() })
+        .toArray();
+      return new Set(found.map(({ _id }) => _id));
     },
     async prove(accountId: string, proof: Proof) {
       const record = await authenticators.findOne({ _id: accountId }, timeOf());
@@ -216,6 +235,18 @@ export function createAuthenticators({
         ? proveCode(record, proof.code)
         : proveRecoveryCode(record, proof.code);
     },
+    async add(
+      { accountId, secret, step }: { accountId: string; secret: string; step: number },
+      session: ClientSession,
+    ) {
+      const codes = newRecoveryCodes();
+      const added = await authenticators.updateOne(
+        { _id: accountId },
+        { $setOnInsert: recordOf(accountId, secret, step, codes) },
+        { upsert: true, session },
+      );
+      return added.upsertedCount === 1 ? codes : undefined;
+    },
     async enroll(
       { accountId, secret, step }: { accountId: string; secret: string; step: number },
       session?: ClientSession,
@@ -223,12 +254,7 @@ export function createAuthenticators({
       const codes = newRecoveryCodes();
       await authenticators.replaceOne(
         { _id: accountId },
-        {
-          secret: fields.encrypt(secret, secretPlace(accountId)),
-          lastStep: step,
-          recoveryCodes: hashed(accountId, codes),
-          enrolledAt: clock.now(),
-        },
+        recordOf(accountId, secret, step, codes),
         { upsert: true, ...(session === undefined ? {} : { session }) },
       );
       return codes;

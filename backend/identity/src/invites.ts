@@ -1,4 +1,4 @@
-import { hashToken, newTotpSecret, randomToken, verifyTotp } from '@beautinique/backend-crypto';
+import { newTotpSecret, verifyTotp } from '@beautinique/backend-crypto';
 import type { Outbox } from '@beautinique/backend-events';
 import { isDuplicateKey, timeOf, withTransaction } from '@beautinique/backend-mongo';
 import {
@@ -11,7 +11,6 @@ import {
 import { istDay, type Clock } from '@beautinique/shared-clock';
 import {
   baseRoleOf,
-  INVITE_HOURS,
   isNationalRole,
   isSubRoleId,
   STAFF_ROLE_APPS,
@@ -52,8 +51,8 @@ import {
   type AreaOf,
   type Grants,
 } from './grants.ts';
+import { hasEnded, liveInvite, newInviteCode, sendInviteCode } from './invite-codes.ts';
 import {
-  INVITE_ATTEMPTS,
   INVITES,
   NATIONAL_INVITES,
   SUB_ROLE_INVITES,
@@ -72,9 +71,6 @@ import {
 } from './staff.ts';
 import type { SubRoleOf, SubRoles } from './sub-roles.ts';
 
-/** A code is 32 random bytes, like a setup token's: 43 base64url characters. */
-const CODE_BYTES = 32;
-const HOUR_MS = 3_600_000;
 /** The most invites a list shows, of each kind of role. */
 export const INVITES_MAX = 500;
 
@@ -187,18 +183,6 @@ export function createInvites(deps: InvitesDeps): Invites {
     return found.find((invite) => invite !== null) ?? null;
   };
 
-  const ended = (invite: InviteRecord, now: Date): boolean =>
-    invite.expiresAt <= now ||
-    invite.attempts >= INVITE_ATTEMPTS ||
-    // Its role would be over before it began.
-    invite.lastDay < istDay(now);
-  const live = (codeHash: string, now: Date) => ({
-    codeHash,
-    expiresAt: { $gt: now },
-    attempts: { $lt: INVITE_ATTEMPTS },
-    lastDay: { $gte: istDay(now) },
-  });
-
   const viewOf = (
     invite: InviteRecord,
     subRole: SubRoleOf | null,
@@ -214,50 +198,16 @@ export function createInvites(deps: InvitesDeps): Invites {
     lastDay: invite.lastDay,
     sentAt: invite.sentAt?.toISOString() ?? null,
     expiresAt: invite.expiresAt.toISOString(),
-    expired: ended(invite, clock.now()),
+    expired: hasEnded(invite, clock.now()),
     stopped,
   });
 
-  const newCode = (now: Date) => {
-    const code = randomToken(CODE_BYTES);
-    return {
+  const send = (invite: InviteRecord, code: string, { requestId }: Appointer['call']) =>
+    sendInviteCode(deps, storeOf(invite.role), invite, {
+      app: appOf(invite.role),
       code,
-      fields: {
-        codeHash: hashToken(code),
-        pendingSecret: null,
-        attempts: 0,
-        sentAt: null,
-        expiresAt: new Date(now.getTime() + INVITE_HOURS * HOUR_MS),
-      },
-    };
-  };
-
-  // The code goes out once its invite is written: one that does not go leaves an invite that says
-  // so, to be sent again, and never a code that is in no invite.
-  async function send(invite: InviteRecord, code: string, call: Appointer['call']) {
-    try {
-      await notify.sendCode(
-        {
-          to: invite.emailNorm,
-          app: appOf(invite.role),
-          purpose: 'invite',
-          code,
-          validMinutes: INVITE_HOURS * 60,
-          requestedAt: clock.now().toISOString(),
-        },
-        { actor: undefined, requestId: call.requestId },
-      );
-    } catch (error) {
-      deps.onNotSent(call.requestId, error);
-      return invite;
-    }
-    const sentAt = clock.now();
-    await storeOf(invite.role).updateOne(
-      { _id: invite._id, codeHash: invite.codeHash },
-      { $set: { sentAt } },
-    );
-    return { ...invite, sentAt };
-  }
+      requestId,
+    });
 
   const audit = (
     session: ClientSession,
@@ -376,7 +326,7 @@ export function createInvites(deps: InvitesDeps): Invites {
       await refuseUnlessAllowed(emailNorm, lets);
       const taken = await takenBy(emailNorm, by);
       if (taken !== undefined) throw taken;
-      const { code, fields } = newCode(now);
+      const { code, fields } = newInviteCode(now);
       const invite: InviteRecord = {
         _id: new ObjectId(),
         emailNorm,
@@ -420,7 +370,7 @@ export function createInvites(deps: InvitesDeps): Invites {
       }
       const subRole = await subRoleOf(before.role);
       await refuseUnlessAllowed(before.emailNorm, lets);
-      const { code, fields } = newCode(now);
+      const { code, fields } = newInviteCode(now);
       const invite: InviteRecord = { ...before, ...fields, invitedBy: by.accountId };
       await withTransaction(
         client,
@@ -456,7 +406,7 @@ export function createInvites(deps: InvitesDeps): Invites {
     },
 
     async start(codeHash: string, app: App, call: CallContext) {
-      const invite = await inAny(live(codeHash, clock.now()));
+      const invite = await inAny(liveInvite(codeHash, clock.now()));
       if (invite === null) throw setupInvalid();
       checkApp(invite.role, app);
       if (!(await allowlist.isAllowed(invite.emailNorm))) throw notAllowlisted();
@@ -468,7 +418,7 @@ export function createInvites(deps: InvitesDeps): Invites {
         recordId: codeHash,
       });
       // One conditional write: an invite accepted, sent again or run out by now gets no secret.
-      const kept = await storeOf(invite.role).updateOne(live(codeHash, clock.now()), {
+      const kept = await storeOf(invite.role).updateOne(liveInvite(codeHash, clock.now()), {
         $set: { pendingSecret },
       });
       if (kept.matchedCount !== 1) throw setupInvalid();
@@ -476,7 +426,7 @@ export function createInvites(deps: InvitesDeps): Invites {
     },
 
     async accept({ codeHash, password, code, app, context }: AcceptInvite) {
-      const invite = await inAny(live(codeHash, clock.now()));
+      const invite = await inAny(liveInvite(codeHash, clock.now()));
       if (invite === null || invite.pendingSecret === null) throw setupInvalid();
       const { emailNorm, name, role, pendingSecret } = invite;
       const waiting = storeOf(role);
@@ -491,7 +441,7 @@ export function createInvites(deps: InvitesDeps): Invites {
       // A new secret has used no code yet.
       const step = verifyTotp(secret, code, { now: clock.now().getTime(), after: 0 });
       if (step === undefined) {
-        await waiting.updateOne(live(codeHash, clock.now()), { $inc: { attempts: 1 } });
+        await waiting.updateOne(liveInvite(codeHash, clock.now()), { $inc: { attempts: 1 } });
         throw codeWrong();
       }
       const roleText = roleTextOf(role, await subRoleOf(role));
@@ -504,7 +454,7 @@ export function createInvites(deps: InvitesDeps): Invites {
         async (session) => {
           // A sub-role with an invite is never deleted, so this one is there (D-546 rule 4).
           const spent = await waiting.deleteOne(
-            { ...live(codeHash, clock.now()), pendingSecret },
+            { ...liveInvite(codeHash, clock.now()), pendingSecret },
             { session },
           );
           if (spent.deletedCount !== 1) throw setupInvalid();

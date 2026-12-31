@@ -79,10 +79,12 @@ import { createInvites, type Invites } from './invites.ts';
 import { createConsents } from './consents.ts';
 import { fakeLeakCheck, hibpLeakCheck, type LeakCheck } from './leak-check.ts';
 import { createPolicies, seedPolicies } from './policies.ts';
+import { createKnownBrowsers } from './known-browsers.ts';
 import { createLockout, type Lockout, type LockedEvent } from './lockout.ts';
 import type { IdentityLogger } from './logger.ts';
 import { createMyDevices } from './my-devices.ts';
 import { sleep as realSleep, type Sleep } from './pace.ts';
+import { createOwnAuthenticator } from './own-authenticator.ts';
 import { createPasswordReset } from './reset.ts';
 import { BROWSER_MAX, identityRegistrations, type RequestPlace } from './routes.ts';
 import { createSessionCache, noSessionCache, type CacheClient } from './session-cache.ts';
@@ -94,6 +96,7 @@ import {
   codeLimitsOf,
   IDENTITY_SETTINGS,
   lockRulesOf,
+  storeStaffLimitsOf,
   type CodeLimits,
   type LockRules,
 } from './settings.ts';
@@ -102,6 +105,7 @@ import { createSignUp } from './sign-up.ts';
 import { createStaffPlaces } from './staff-places.ts';
 import { createStaffWatch } from './staff-watch.ts';
 import { createStaff, placeText, roleTextOf, type Staff } from './staff.ts';
+import { createStoreStaff, storeRolesEndingJob, type StoreStaff } from './store-staff.ts';
 import { createSubRoles } from './sub-roles.ts';
 import { createTokenSigner } from './tokens.ts';
 
@@ -111,8 +115,14 @@ export const IDENTITY_POOL_SIZE = 3;
 /** The fake that the leak check names while it is the fixed list: never live (SR-102). */
 export const LEAK_CHECK_FAKE = 'identity:leakCheck';
 
-/** Who takes identity's events: audit keeps its audited actions (D-486 rule 2). */
-export const IDENTITY_SUBSCRIPTIONS = Object.freeze({ 'identity.audit.recorded': ['audit'] });
+/**
+ * Who takes identity's events: audit keeps its audited actions (D-486 rule 2), and notify tells an
+ * Account Owner of a role in their store that ends soon (D-554 rule 8).
+ */
+export const IDENTITY_SUBSCRIPTIONS = Object.freeze({
+  'identity.audit.recorded': ['audit'],
+  'identity.storeRole.ending': ['notify'],
+});
 
 /** How long a sign-in waits for its news (a security event, an alert): its answer goes out even if not. */
 export const SIGN_IN_EVENT_WAIT_MS = 2_000;
@@ -176,6 +186,7 @@ export interface IdentityService extends ServiceModule {
   readonly grants: Grants;
   readonly staff: Staff;
   readonly invites: Invites;
+  readonly storeStaff: StoreStaff;
   readonly flows: AuthenticatorFlows;
   /** Its kill switches: sign-ups (SR-009, D-551). */
   readonly killSwitches: KillSwitches;
@@ -189,7 +200,7 @@ export interface IdentityService extends ServiceModule {
  * The identity service (docs/tasks/08-identity/TASK.md §3.9 to §3.11; D-488, D-489, D-491): the
  * accounts and notify's resolver, the allowlist with its audit events, the passwords, the sign-in
  * lock and the codes with their limits, a password reset and sign-in with the authenticator, a
- * seller's sign-up with its consents and its kill switch (D-551), the setup tokens, the step-up and the recovery codes, Master's role and grants, and the sessions
+ * seller's sign-up with its consents and its kill switch (D-551), a seller's own staff (D-554), the setup tokens, the step-up and the recovery codes, Master's role and grants, and the sessions
  * with their tokens and the gateway's check. At start the release step makes its schema with the
  * release user and writes the system roles and the policies; then the dispatcher and the daily job's ticker start.
  */
@@ -294,10 +305,10 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   const grants = createGrants(db, clock);
   const grantsOf: GrantSource =
     options.grants ??
-    (async (accountId, family) => [
-      ...ownGrantsOf(family),
-      ...(await (family === 'seller' ? grants.ofSeller(accountId) : grants.of(accountId))),
-    ]);
+    (async (accountId, family) =>
+      family === 'seller'
+        ? grants.ofSeller(accountId)
+        : [...ownGrantsOf(family), ...(await grants.of(accountId))]);
 
   // A lock is a security event and the owner's alert (D-182, SR-014).
   const onLocked = (lock: LockedEvent): Promise<void> =>
@@ -401,6 +412,29 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       );
     },
   });
+  const refuseIfPaused = () => killSwitches.refuseIfOn(identityKillSwitches.signUps);
+  const browsers = createKnownBrowsers(db, clock);
+  const storeStaff = createStoreStaff({
+    client,
+    db,
+    clock,
+    accounts,
+    allowlist,
+    grants,
+    credentials,
+    authenticators,
+    sessions,
+    outbox,
+    notify: { sendCode: notify.sendCode },
+    limits: () => storeStaffLimitsOf(settings),
+    refuseIfPaused,
+    onNotSent: (requestId, error) => {
+      logger.error(
+        { requestId, error: error instanceof Error ? error.message : String(error) },
+        "The email of a store's invite did not go: it is sent again from the store's staff page.",
+      );
+    },
+  });
   const setup = createSetup({
     client,
     db,
@@ -411,6 +445,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     lockout,
     outbox,
     invites,
+    storeStaff,
   });
   const reset = createPasswordReset({
     client,
@@ -422,6 +457,8 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     limiter,
     credentials,
     authenticators,
+    storeStaff,
+    browsers,
     lockout,
     sessions,
     outbox,
@@ -443,7 +480,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     authenticators,
     outbox,
     notify: { sendCode: notify.sendCode, sendSecurity: notify.sendSecurity },
-    refuseIfPaused: () => killSwitches.refuseIfOn(identityKillSwitches.signUps),
+    refuseIfPaused,
     sleep,
     logger,
   });
@@ -483,6 +520,13 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     authenticators,
     sessions,
     grants: grantsOf,
+    storeStaff,
+    browsers,
+    codes,
+    limiter,
+    // A code of a sign-in that does not go is said at once: its password was right.
+    notify: { sendCode: notify.sendCode },
+    outbox,
     onTried,
     onRecoveryCodeUsed: (accountId, app, place) =>
       inTime(tell(accountId, app, 'recoveryCodeUsed', place)),
@@ -500,6 +544,18 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     lockout,
     outbox,
     notify: news,
+  });
+  const ownAuthenticator = createOwnAuthenticator({
+    client,
+    db,
+    clock,
+    accounts,
+    credentials,
+    authenticators,
+    lockout,
+    sessions,
+    storeStaff,
+    outbox,
   });
   const endAll = createEndAll({ client, db, clock, sessions, outbox, notify: news });
   const myDevices = createMyDevices({ client, db, clock, sessions, outbox });
@@ -561,6 +617,20 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         },
         call(),
       );
+    }),
+    storeRolesEndingJob(storeStaff, async (grant, day) => {
+      const context = call();
+      await notify.sendSecurity(
+        {
+          id: endingId(grant, day),
+          accountId: grant.accountId,
+          app: 'seller',
+          kind: 'roleEnding',
+          at: grant.validUntil.toISOString(),
+        },
+        context,
+      );
+      await storeStaff.reminded(grant, context.requestId);
     }),
   ];
   let ticker: Ticker | undefined;
@@ -629,13 +699,15 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
           (await killSwitches.isOn(identityKillSwitches.signUps))
             ? identityKillSwitches.signUps.message
             : null,
-        sellers: createSellers(accounts),
+        sellers: createSellers({ accounts, authenticators, storeStaff }),
         policies,
         consents,
         sessions,
         devices,
         setup,
         flows,
+        ownAuthenticator,
+        storeStaff,
         endAll,
         myDevices,
         staff,
@@ -660,6 +732,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         liveSessions: ({ sessionIds }) => sessions.liveOf(sessionIds),
         areaStaff: ({ places: asked }) => areaStaff(asked),
         sellerConsents: ({ accountId }) => consents.ofSeller(accountId),
+        isStoreStaff: ({ personId }) => storeStaff.isStaff(personId),
       }),
       // Its part of the owner's ops page, which only the gateway asks for (D-508).
       bindFacade(
@@ -710,6 +783,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     grants,
     staff,
     invites,
+    storeStaff,
     flows,
     killSwitches,
     settings,

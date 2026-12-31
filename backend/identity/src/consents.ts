@@ -22,8 +22,8 @@ export const CONSENT_KINDS = [
 ] as const;
 export type ConsentKind = (typeof CONSENT_KINDS)[number];
 
-/** Where they said it. */
-export const CONSENT_WAYS = ['signUp', 'onboarding'] as const;
+/** Where they said it: a store's staff as they accept their invite (D-554 rule 6). */
+export const CONSENT_WAYS = ['signUp', 'onboarding', 'invite'] as const;
 export type ConsentWay = (typeof CONSENT_WAYS)[number];
 
 export interface ConsentRecord {
@@ -62,14 +62,19 @@ export const consentsCollection = defineCollection({
   },
 });
 
-/** The two consents of a sign-up, in the transaction that makes its account. */
-export async function recordSignUpConsents(
+/** The two consents of a new account, in the transaction that makes it. */
+export async function recordNewAccountConsents(
   db: Db,
   session: ClientSession,
-  consent: { accountId: string; app: App; noticeVersion: string; at: Date },
+  consent: {
+    accountId: string;
+    app: App;
+    way: Extract<ConsentWay, 'signUp' | 'invite'>;
+    noticeVersion: string;
+    at: Date;
+  },
 ): Promise<void> {
-  const { accountId, app, noticeVersion, at } = consent;
-  const given = { accountId, app, way: 'signUp' as const, at };
+  const { noticeVersion, ...given } = consent;
   await db.collection<ConsentRecord>(CONSENTS).insertMany(
     [
       { ...given, kind: 'adult', version: null },

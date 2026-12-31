@@ -170,3 +170,44 @@ export const inviteOtherApp = (appName: string): AppError =>
     code: 'IDENTITY_INVITE_OTHER_APP',
     message: `This invite is for the ${appName} app. Open that app and use the code there.`,
   });
+
+// The answers of a store's own Staff page (D-554), and of the sign-in of its people.
+
+export const NOT_INVITABLE_MESSAGE = 'This email cannot be invited. Use another email.';
+/** The allowlist is the platform's: a seller asks for a tester to be let in (D-133). */
+export const STORE_ALLOWLIST_MESSAGE =
+  'This is a demo store, and this email is not on its list of testers. Ask Beautinique to add it.';
+export const ROLE_ENDED_MESSAGE =
+  'This role has ended. Give a role again from the list, or invite the person.';
+export const PROOF_NEEDED_MESSAGE =
+  'This account signs in with an authenticator app. Enter its code, or one recovery code.';
+export const AUTHENTICATOR_EXISTS_MESSAGE = 'Your account has an authenticator already.';
+export const PASSWORD_WRONG_MESSAGE = 'The password is not right.';
+export const ADULT_ASKED_MESSAGE = 'An account is only for a person of 18 or older.';
+
+/** An email that has a Seller account, or another store's invite: never which (D-554 rule 3). */
+export const notInvitable = (): AppError =>
+  ofField('IDENTITY_EMAIL_NOT_INVITABLE', 'email', NOT_INVITABLE_MESSAGE);
+export const storeNotAllowlisted = (): AppError =>
+  ofField('IDENTITY_INVITE_NOT_ALLOWLISTED', 'email', STORE_ALLOWLIST_MESSAGE);
+
+/** The store has all the people it may have, with the invites that wait (D-554 rule 5). */
+export const storeFull = (people: number): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_STORE_FULL,
+    code: 'IDENTITY_STORE_FULL',
+    message: `Your store has ${String(people)} people already, with the invites that wait. Take someone away, or cancel an invite, first.`,
+  });
+export const storeInvitesUsedUp = (invites: number): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_STORE_INVITES_USED_UP,
+    code: 'IDENTITY_STORE_INVITES_USED_UP',
+    message: `Your store has sent its ${String(invites)} invites of today. Send the next one tomorrow.`,
+  });
+
+export const authenticatorExists = (): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_AUTHENTICATOR_EXISTS,
+    code: 'IDENTITY_AUTHENTICATOR_EXISTS',
+    message: AUTHENTICATOR_EXISTS_MESSAGE,
+  });

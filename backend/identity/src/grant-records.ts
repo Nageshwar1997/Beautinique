@@ -3,10 +3,12 @@ import {
   AREA_LEVELS,
   AREA_ROLES,
   NATIONAL_ROLES,
+  STORE_ROLES,
   SUB_ROLE_NAME,
   type AreaLevel,
   type AreaRole,
   type NationalRole,
+  type StoreRole,
   type SubRoleId,
 } from '@beautinique/shared-contracts';
 import type { Document, ObjectId } from 'mongodb';
@@ -27,6 +29,13 @@ export const SUB_ROLE_GRANTS = 'sub_role_grants';
 export const NATIONAL_GRANTS = 'national_grants';
 /** The roles of the sellers' people in their own store (D-553 rule 7): no staff, and no end. */
 export const SELLER_GRANTS = 'seller_grants';
+/**
+ * The roles that an Account Owner gave in their store (D-554), apart from the owner's own: the release
+ * before them reads every record there as an owner's, so after a rollback to it these open nothing.
+ */
+export const STORE_GRANTS = 'store_grants';
+/** What each store has used of its limits (D-554 rule 5): one record a store. */
+export const STORE_LIMITS = 'store_limits';
 
 /** A role that is given in a place: one of an area, or a sub-role under one. */
 export type PlaceRole = AreaRole | SubRoleId;
@@ -113,6 +122,43 @@ export interface SellerGrantRecord {
   sellerId: string;
   validFrom: Date;
   createdAt: Date;
+  /** How often it had to stay as it was for an invite of its store that was accepted (`ownsStore`). */
+  kept?: number;
+}
+
+/**
+ * The role of one of a store's people (D-554): an account has one role, in one store, so it has one
+ * record, which says also when the role ended.
+ */
+export interface StoreGrantRecord {
+  _id: ObjectId;
+  accountId: string;
+  sellerId: string;
+  role: StoreRole;
+  validFrom: Date;
+  /** The end of its last day; the moment it was taken away. */
+  validUntil: Date;
+  grantedBy: string;
+  createdAt: Date;
+  /** Its last change, which the next one names. */
+  updatedAt: Date;
+  /** When its person and the owner were told that it ends soon (D-554 rule 8). */
+  remindedAt?: Date;
+  /**
+   * The role began to need an authenticator that the account never had: the next sign-in sets one up
+   * (D-554 rule 2). Never of one whose authenticator Master took away: that is a setup token's (D-200).
+   */
+  enroll?: true;
+}
+
+export interface StoreLimitRecord {
+  /** The seller's id. */
+  _id: string;
+  /** The IST day that `invites` counts. */
+  day: string;
+  invites: number;
+  /** Every change that adds a person writes it, so two at once never both take the last place. */
+  changes: number;
 }
 
 /** The roles (docs/ARCHITECTURE.md §11 rule 2): a set of permissions each, in the data. */
@@ -262,4 +308,65 @@ export const sellerGrantsCollection = defineCollection({
       'The role of a store lasts as long as the store: it goes when that closes, or with its account.',
   },
   accountDelete: goesWithAccount(SELLER_GRANTS),
+});
+
+/** The roles of the stores' own people (D-554): one record an account, as long as the account is there. */
+export const storeGrantsCollection = defineCollection({
+  name: STORE_GRANTS,
+  retention: 'account',
+  schema: {
+    bsonType: 'object',
+    required: [
+      'accountId',
+      'sellerId',
+      'role',
+      'validFrom',
+      'validUntil',
+      'grantedBy',
+      'createdAt',
+      'updatedAt',
+    ],
+    properties: {
+      accountId: ACCOUNT,
+      sellerId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      role: { enum: [...STORE_ROLES] },
+      validFrom: { bsonType: 'date' },
+      validUntil: { bsonType: 'date' },
+      grantedBy: ACCOUNT,
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' },
+      remindedAt: { bsonType: 'date' },
+      enroll: { enum: [true] },
+    },
+  },
+  indexes: [
+    // One account, one role, one store (D-554 rules 2 and 3).
+    { name: 'accountId_unique', key: { accountId: 1 }, unique: true },
+    { name: 'sellerId', key: { sellerId: 1 } },
+    // The daily jobs': the ones that end soon, and the ones that ended long ago.
+    { name: 'validUntil', key: { validUntil: 1 } },
+  ],
+  expiry: {
+    job: 'The daily job deletes the account of a role that ended 30 days ago, and the record with it (D-554 rule 9).',
+  },
+  accountDelete: goesWithAccount(STORE_GRANTS),
+});
+
+/** The counts of the stores' limits (D-554 rule 5). */
+export const storeLimitsCollection = defineCollection({
+  name: STORE_LIMITS,
+  retention: 'ref',
+  schema: {
+    bsonType: 'object',
+    required: ['day', 'invites', 'changes'],
+    properties: {
+      _id: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      day: { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      invites: { bsonType: 'int', minimum: 0 },
+      changes: { bsonType: 'int', minimum: 1 },
+    },
+  },
+  indexes: [],
+  expiry: { never: 'One small record a store: it goes when the store closes.' },
+  accountDelete: { none: 'A store’s id and two counts: nothing about a person.' },
 });

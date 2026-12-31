@@ -1,5 +1,6 @@
 import {
   authorize,
+  forbidden,
   networkOf,
   notFound,
   unauthenticated,
@@ -35,9 +36,10 @@ import { rolesGivenBy, type AreaOf } from './grants.ts';
 import type { Consents } from './consents.ts';
 import type { Invites } from './invites.ts';
 import type { DeviceOwner, MyDevices } from './my-devices.ts';
+import type { OwnAuthenticator } from './own-authenticator.ts';
 import type { Policies } from './policies.ts';
 import type { PasswordReset } from './reset.ts';
-import { emailOrRefuse, proofOf } from './reset.ts';
+import { emailOrRefuse, proofOf, resetProofOf } from './reset.ts';
 import type { SessionRecord, Sessions, SessionTokens } from './sessions.ts';
 import type { Setup } from './setup.ts';
 import type { Sellers } from './sellers.ts';
@@ -45,6 +47,7 @@ import type { SignIn } from './sign-in.ts';
 import type { SignUp } from './sign-up.ts';
 import type { StaffWatch } from './staff-watch.ts';
 import type { Appointer, Staff, StaffReader } from './staff.ts';
+import type { StoreOwner, StoreStaff } from './store-staff.ts';
 import type { SubRoles } from './sub-roles.ts';
 
 export { BROWSER_MAX, type RequestPlace } from './audit-trail.ts';
@@ -69,6 +72,10 @@ export interface IdentityRoutesOptions {
   devices: Devices;
   setup: Setup;
   flows: AuthenticatorFlows;
+  /** An authenticator by one's own choice, from the Security page (D-554 rule 7). */
+  ownAuthenticator: OwnAuthenticator;
+  /** A seller's own staff and their invites (D-554). */
+  storeStaff: StoreStaff;
   /** "End all sessions" of Master's page (SR-009, D-521). */
   endAll: EndAll;
   /** "My devices": the account's own sessions (D-533, D-535). */
@@ -80,7 +87,6 @@ export interface IdentityRoutesOptions {
   staffWatch: StaffWatch;
   /** The sub-roles that Master makes (D-546). */
   subRoles: SubRoles;
-  /** A sign-in that took a recovery code: the account's security email (D-491). */
   /** A setup that is done: the account's security email (D-491). */
   onEnrolled: (accountId: string, app: App, place: RequestPlace) => Promise<void>;
   /** A refresh token used again: the session has ended; its audit event and email (SR-028). */
@@ -208,6 +214,26 @@ const readerOf = (ctx: {
   call: callOf(ctx),
 });
 
+// The Account Owner in their own store: the store is that of the grant that let the call in, and no
+// request names one (SR-034).
+function storeOwnerOf(ctx: {
+  actor: Actor | undefined;
+  grants: readonly Grant[];
+  requestId: string;
+  ip: string | null;
+  userAgent: string | null;
+}): StoreOwner {
+  const { scope } = ctx.grants[0] as Grant;
+  // The permission's scope is a store: a grant of another kind here is a fault, never a wider reach.
+  if (scope.type !== 'seller' || scope.id === undefined) throw forbidden();
+  return {
+    accountId: (ctx.actor as Actor).accountId,
+    sellerId: scope.id,
+    context: { ...changeOf(ctx), scope },
+    call: callOf(ctx),
+  };
+}
+
 const deviceOwnerOf = (actor: Actor | undefined): DeviceOwner => {
   const { accountId, sessionId } = actor as Actor;
   return { accountId, sessionId };
@@ -238,12 +264,13 @@ export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] 
  * their cookies; the account's own live sessions, "My devices" (D-535); and Master's end of every
  * other session (D-477, D-489, D-491, D-521); and the staff with their roles in places and their
  * invites (D-545), the sub-roles that Master makes (D-546), the sellers' accounts (D-551), and the policies with what a seller agrees to (D-552). An entry that alone lets the signed-in account in
- * says so, and is never removed (D-521).
+ * says so, and is never removed (D-521). A seller's own staff are their Account Owner's (D-554).
  */
 export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
   const { kit, clock, accounts, allowlist, reset, signIn, sessions, devices, setup, flows } =
     options;
   const { myDevices, staff, staffWatch, invites, subRoles, signUp, sellers } = options;
+  const { ownAuthenticator, storeStaff } = options;
   const routes = identityRoutes;
   // The signed-in account's email: what an entry must not lock out (D-521).
   const ownEmail = async (actor: Actor | undefined): Promise<string> => {
@@ -310,7 +337,7 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
         emailCode: body.emailCode,
         password: body.password,
         app: body.app,
-        proof: proofOf(body),
+        proof: resetProofOf(body),
         ip,
         userAgent,
         requestId,
@@ -318,7 +345,7 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
     }),
     kit.route(routes.signIn.password, async (ctx) => {
       const { body, cookies, setCookie, ip, userAgent, requestId } = ctx;
-      return signIn.password({
+      const { tokens, ...ticket } = await signIn.password({
         ...body,
         ip,
         userAgent,
@@ -332,7 +359,40 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
           return at.deviceId;
         },
       });
+      // A known browser of an account with no authenticator: the session is open (D-554 rule 7).
+      if (tokens !== undefined) setSession(setCookie, tokens);
+      return ticket;
     }),
+    kit.route(
+      routes.signIn.email,
+      async ({ body, cookies, setCookie, ip, userAgent, requestId }) => {
+        const done = await signIn.email({
+          ...body,
+          deviceId: await devices.find(cookies[SESSION_COOKIES.device]),
+          ip,
+          userAgent,
+          requestId,
+        });
+        if ('authenticator' in done) return done;
+        setSession(setCookie, done.tokens);
+        return { authenticator: null };
+      },
+    ),
+    kit.route(routes.signIn.sendCode, async ({ body, cookies, ip, userAgent, requestId }) => {
+      const deviceId = await devices.find(cookies[SESSION_COOKIES.device]);
+      await signIn.sendCode({ ...body, deviceId, ip, userAgent, requestId });
+    }),
+    kit.route(
+      routes.signIn.enroll,
+      async ({ body, cookies, setCookie, ip, userAgent, requestId }) => {
+        const place = { ip, userAgent, requestId };
+        const deviceId = await devices.find(cookies[SESSION_COOKIES.device]);
+        const done = await signIn.enroll({ ...body, ...place, deviceId });
+        setSession(setCookie, done.tokens);
+        await options.onEnrolled(done.accountId, body.app, place);
+        return { recoveryCodes: done.recoveryCodes };
+      },
+    ),
     kit.route(routes.signIn.authenticator, async (ctx) => {
       const { body, cookies, setCookie, ip, userAgent, requestId } = ctx;
       const proof = proofOf(body);
@@ -401,10 +461,30 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
         password: body.password,
         code: body.code,
         app: body.app,
+        adult: body.adult === true,
+        noticeVersion: body.noticeVersion,
         context: contextOf(place, null),
       });
-      await options.onEnrolled(done.accountId, body.app, place);
+      // An account of a store's staff may have no authenticator: then there is no news of one.
+      if (done.recoveryCodes.length > 0) {
+        await options.onEnrolled(done.accountId, body.app, place);
+      }
       return { recoveryCodes: done.recoveryCodes };
+    }),
+    kit.route(routes.authenticator.start, async (ctx) =>
+      ownAuthenticator.start(ownStepOf(ctx), {
+        password: ctx.body.password,
+        deviceId: await devices.find(ctx.cookies[SESSION_COOKIES.device]),
+      }),
+    ),
+    kit.route(routes.authenticator.add, async (ctx) => {
+      const step = ownStepOf(ctx);
+      const recoveryCodes = await ownAuthenticator.add(step, {
+        ...ctx.body,
+        deviceId: await devices.find(ctx.cookies[SESSION_COOKIES.device]),
+      });
+      await options.onEnrolled(step.accountId, step.app, ctx);
+      return { recoveryCodes };
     }),
     kit.route(routes.authenticator.stepUp, async (ctx) => {
       const done = await flows.stepUp(ownStepOf(ctx), proofOf(ctx.body));
@@ -494,6 +574,23 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
     ),
     kit.route(routes.invites.cancel, (ctx) =>
       invites.cancel(ctx.params.inviteId, appointerOf(ctx)),
+    ),
+    kit.route(routes.storeStaff.list, (ctx) => storeStaff.list(storeOwnerOf(ctx).sellerId)),
+    kit.route(routes.storeStaff.change, (ctx) =>
+      storeStaff.change({ ...ctx.params, ...ctx.body }, storeOwnerOf(ctx)),
+    ),
+    kit.route(routes.storeStaff.remove, (ctx) =>
+      storeStaff.remove(ctx.params.accountId, storeOwnerOf(ctx)),
+    ),
+    kit.route(routes.storeStaff.giveAgain, (ctx) =>
+      storeStaff.giveAgain({ ...ctx.params, ...ctx.body }, storeOwnerOf(ctx)),
+    ),
+    kit.route(routes.storeStaff.invite, (ctx) => storeStaff.invite(ctx.body, storeOwnerOf(ctx))),
+    kit.route(routes.storeStaff.sendAgain, (ctx) =>
+      storeStaff.sendAgain(ctx.params.inviteId, storeOwnerOf(ctx)),
+    ),
+    kit.route(routes.storeStaff.cancel, (ctx) =>
+      storeStaff.cancel(ctx.params.inviteId, storeOwnerOf(ctx)),
     ),
     kit.route(routes.subRoles.list, () => subRoles.list()),
     kit.route(routes.subRoles.create, (ctx) => subRoles.create(ctx.body, changeOf(ctx))),

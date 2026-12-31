@@ -22,8 +22,11 @@ export const CODE_ATTEMPTS = 5;
 /** A challenge's id: 16 random bytes, what the page that asked for the code holds. */
 export const CHALLENGE_BYTES = 16;
 
-/** The codes identity emails now; the customer sign-in's joins with its subtask. */
-export const IDENTITY_CODE_PURPOSES = ['passwordReset', 'signUp'] as const;
+/**
+ * The codes identity emails now: a sign-in's is of an account with no authenticator, in a browser that
+ * is new to it (D-554 rule 7); the customer's joins with its subtask.
+ */
+export const IDENTITY_CODE_PURPOSES = ['passwordReset', 'signUp', 'signIn'] as const;
 export type IdentityCodePurpose = (typeof IDENTITY_CODE_PURPOSES)[number];
 
 const MINUTE_MS = 60_000;

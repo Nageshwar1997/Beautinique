@@ -1,9 +1,9 @@
 import { hashToken, newTotpSecret, randomToken, verifyTotp } from '@beautinique/backend-crypto';
 import type { Outbox } from '@beautinique/backend-events';
 import { defineCollection, timeOf, withTransaction } from '@beautinique/backend-mongo';
-import type { CallContext } from '@beautinique/backend-server-kit';
+import { validationFailed, type CallContext } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
-import { SETUP_TOKEN_HOURS, type App } from '@beautinique/shared-contracts';
+import { SETUP_TOKEN_HOURS, type App, type StoreRole } from '@beautinique/shared-contracts';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 
 import { familyOf, type AccountRecord, type Accounts } from './accounts.ts';
@@ -13,6 +13,7 @@ import type { Credentials } from './credentials.ts';
 import { codeWrong, setupInvalid } from './errors.ts';
 import type { Invites } from './invites.ts';
 import type { Lockout } from './lockout.ts';
+import type { StoreStaff } from './store-staff.ts';
 
 export const SETUP_TOKENS = 'setup_tokens';
 
@@ -86,14 +87,21 @@ export interface IssuedToken {
 
 export interface SetupStart {
   email: string;
-  secret: string;
-  otpauthUri: string;
+  /** None for an invite to a store's role that needs no authenticator (D-554 rule 4). */
+  secret: string | null;
+  otpauthUri: string | null;
+  /** The role in a store that an invite is to; `null` for every other code. */
+  store: { role: StoreRole } | null;
 }
+
+/** What a setup shows for a missing code of the authenticator: every one but a store's asks for it. */
+const CODE_NEEDED_MESSAGE = 'Enter the 6-digit code of the authenticator app.';
 
 export interface SetupDone {
   accountId: string;
   /** What the token was for: a setup's, or an invite's code (D-545). */
   purpose: SetupPurpose | 'invite';
+  /** None for an account with no authenticator: a store's staff may have none. */
   recoveryCodes: string[];
 }
 
@@ -148,8 +156,12 @@ export interface Setup {
   finish(input: {
     token: string;
     password: string;
-    code: string;
+    /** The first code; none where the first step gave no secret. */
+    code: string | undefined;
     app: App;
+    /** The two consents of an invite of a store (D-554 rule 6). */
+    adult: boolean;
+    noticeVersion: string | undefined;
     context: ChangeContext;
   }): Promise<SetupDone>;
 }
@@ -164,6 +176,8 @@ export interface SetupDeps {
   lockout: Lockout;
   outbox: Outbox;
   invites: Pick<Invites, 'start' | 'accept'>;
+  /** The invites of the stores, whose codes are pasted in the same place (D-554). */
+  storeStaff: Pick<StoreStaff, 'start' | 'accept' | 'enrolled'>;
 }
 
 export function createSetup(deps: SetupDeps): Setup {
@@ -189,11 +203,20 @@ export function createSetup(deps: SetupDeps): Setup {
     if (account?.status !== 'active' || account.family !== familyOf(app)) throw setupInvalid();
     return account;
   }
-  const startOf = (email: string, secret: string): SetupStart => ({
+  const startOf = (
+    email: string,
+    secret: string | null,
+    store: SetupStart['store'] = null,
+  ): SetupStart => ({
     email,
     secret,
-    otpauthUri: authenticators.uriOf(secret, email),
+    otpauthUri: secret === null ? null : authenticators.uriOf(secret, email),
+    store,
   });
+  const codeOrRefuse = (code: string | undefined): string => {
+    if (code !== undefined) return code;
+    throw validationFailed([{ path: 'code', message: CODE_NEEDED_MESSAGE }]);
+  };
 
   return Object.freeze({
     async start(token: string, app: App, call: CallContext) {
@@ -210,7 +233,11 @@ export function createSetup(deps: SetupDeps): Setup {
         { returnDocument: 'after' },
       );
       if (record === null) {
-        // No setup token: an invite's code, or a text that is neither.
+        // No setup token: the code of a store's invite, or of the platform's, or a text that is none.
+        const ofStore = await deps.storeStaff.start(hash, app);
+        if (ofStore !== undefined) {
+          return startOf(ofStore.email, ofStore.secret, { role: ofStore.role });
+        }
         const invited = await deps.invites.start(hash, app, call);
         return startOf(invited.email, invited.secret);
       }
@@ -220,19 +247,26 @@ export function createSetup(deps: SetupDeps): Setup {
     async finish({
       token,
       password,
-      code,
+      code: typed,
       app,
+      adult,
+      noticeVersion,
       context,
-    }: {
-      token: string;
-      password: string;
-      code: string;
-      app: App;
-      context: ChangeContext;
-    }) {
+    }: Parameters<Setup['finish']>[0]) {
       const hash = hashOf(token);
       const record = await tokens.findOne(live(hash, clock.now()), timeOf());
       if (record === null) {
+        const joined = await deps.storeStaff.accept({
+          codeHash: hash,
+          password,
+          code: typed,
+          app,
+          adult,
+          noticeVersion,
+          context,
+        });
+        if (joined !== undefined) return { ...joined, purpose: 'invite' as const };
+        const code = codeOrRefuse(typed);
         const accepted = await deps.invites.accept({
           codeHash: hash,
           password,
@@ -243,6 +277,7 @@ export function createSetup(deps: SetupDeps): Setup {
         return { ...accepted, purpose: 'invite' as const };
       }
       await accountOf(record, app);
+      const code = codeOrRefuse(typed);
       if (record.pendingSecret === null) throw setupInvalid();
       // The password's own checks first (SR-013): a 400 that says why, with no try taken.
       const prepared = await credentials.prepare(password);
@@ -267,6 +302,7 @@ export function createSetup(deps: SetupDeps): Setup {
           if (spent.modifiedCount !== 1) throw setupInvalid();
           await credentials.save(accountId, prepared, session);
           const codes = await authenticators.enroll({ accountId, secret, step }, session);
+          await deps.storeStaff.enrolled(accountId, session);
           await deps.lockout.lift(accountId, session);
           await appendAudit(deps.outbox, db, session, {
             name: 'authenticator.enrolled',

@@ -23,4 +23,4 @@ export {
   type CacheClient,
   type SessionCache,
 } from './session-cache.ts';
-export { codeSettings, lockSettings } from './settings.ts';
+export { codeSettings, lockSettings, storeStaffSettings } from './settings.ts';

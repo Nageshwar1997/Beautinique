@@ -4,6 +4,8 @@ import {
   AREA_ROLES,
   NATIONAL_ROLES,
   PERSON_NAME,
+  STORE_ROLES,
+  type StoreRole,
 } from '@beautinique/shared-contracts';
 import type { Document, ObjectId } from 'mongodb';
 
@@ -18,6 +20,8 @@ export const INVITES = 'invites';
 export const SUB_ROLE_INVITES = 'sub_role_invites';
 /** The invites to a role for all of India, apart too (D-553 rule 1): they have no place. */
 export const NATIONAL_INVITES = 'national_invites';
+/** The invites that an Account Owner sends to their own store (D-554), apart too: they have no place. */
+export const STORE_INVITES = 'store_invites';
 /** Wrong first codes of the authenticator that an invite takes before it is sent again. */
 export const INVITE_ATTEMPTS = 5;
 /** An invite whose code has ended stays this long, to be sent again, and then goes by itself. */
@@ -44,6 +48,12 @@ export interface InviteRecord {
   createdAt: Date;
 }
 
+/** An invite to a role of a store (D-554): the store in place of a place, and the rest the same. */
+export interface StoreInviteRecord extends Omit<InviteRecord, 'role' | 'scope'> {
+  role: StoreRole;
+  sellerId: string;
+}
+
 const IN_A_PLACE: Document = {
   bsonType: 'object',
   required: ['type', 'id'],
@@ -53,10 +63,13 @@ const IN_A_PLACE: Document = {
   },
 };
 
+// What an invite is to: a role in a place or for all of India, or a role of one store.
+type InviteTo = { scope: Document } | { sellerId: Document };
+
 const invitesNamed = (
   name: string,
   role: Document,
-  scope: Document,
+  to: InviteTo,
   more: readonly IndexSpec[] = [],
 ) =>
   defineCollection({
@@ -69,7 +82,7 @@ const invitesNamed = (
         'emailNorm',
         'name',
         'role',
-        'scope',
+        ...Object.keys(to),
         'lastDay',
         'invitedBy',
         'pendingSecret',
@@ -83,7 +96,7 @@ const invitesNamed = (
         emailNorm: { bsonType: 'string', minLength: 3, maxLength: 254 },
         name: { bsonType: 'string', minLength: PERSON_NAME.min, maxLength: PERSON_NAME.max },
         role,
-        scope,
+        ...to,
         lastDay: { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
         invitedBy: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
         pendingSecret: { bsonType: ['string', 'null'] },
@@ -111,13 +124,17 @@ const invitesNamed = (
   });
 
 /** The staff's invites (TASK 08 §3.17, D-545): a role in a place, waiting for its person. */
-export const invitesCollection = invitesNamed(INVITES, { enum: [...AREA_ROLES] }, IN_A_PLACE);
+export const invitesCollection = invitesNamed(
+  INVITES,
+  { enum: [...AREA_ROLES] },
+  { scope: IN_A_PLACE },
+);
 
 /** The invites to a sub-role (D-546), of the same shape. */
 export const subRoleInvitesCollection = invitesNamed(
   SUB_ROLE_INVITES,
   { bsonType: 'string', pattern: SUB_ROLE_PATTERN },
-  IN_A_PLACE,
+  { scope: IN_A_PLACE },
   // Those of one sub-role: how many wait, and whether it can be deleted.
   [{ name: 'role', key: { role: 1 } }],
 );
@@ -126,5 +143,20 @@ export const subRoleInvitesCollection = invitesNamed(
 export const nationalInvitesCollection = invitesNamed(
   NATIONAL_INVITES,
   { enum: [...NATIONAL_ROLES] },
-  { bsonType: 'object', required: ['type'], properties: { type: { enum: ['national'] } } },
+  {
+    scope: {
+      bsonType: 'object',
+      required: ['type'],
+      properties: { type: { enum: ['national'] } },
+    },
+  },
+);
+
+/** The invites of the stores (D-554), each to a role of one store. */
+export const storeInvitesCollection = invitesNamed(
+  STORE_INVITES,
+  { enum: [...STORE_ROLES] },
+  { sellerId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' } },
+  // Those of one store: its list, and how many people it may still have.
+  [{ name: 'sellerId', key: { sellerId: 1 } }],
 );
