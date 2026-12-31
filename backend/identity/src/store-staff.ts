@@ -240,10 +240,10 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
     const { people, invitesPerDay } = deps.limits();
     const now = clock.now();
     const today = istDay(now);
-    const mine = await used.findOneAndUpdate(
+    const before = await used.findOneAndUpdate(
       { _id: sellerId },
       { $inc: { changes: 1 }, $setOnInsert: { day: today, invites: 0 } },
-      { upsert: true, returnDocument: 'after', ...timeOf(session) },
+      { upsert: true, ...timeOf(session) },
     );
     if (what.person) {
       const here = await grants.countDocuments(
@@ -254,7 +254,7 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
       if (here + waiting >= people) throw storeFull(people);
     }
     if (what.email) {
-      const sent = mine?.day === today ? mine.invites : 0;
+      const sent = before?.day === today ? before.invites : 0;
       if (sent >= invitesPerDay) throw storeInvitesUsedUp(invitesPerDay);
       await used.updateOne(
         { _id: sellerId },

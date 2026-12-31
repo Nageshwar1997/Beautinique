@@ -374,6 +374,7 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
 
     test('an invite of someone who does not own the store any more opens nothing', async () => {
       const { token } = await invited(mine, 'mohan');
+      await store.storeOf('bela');
       await db()
         .collection<SellerGrantRecord>(SELLER_GRANTS)
         .deleteOne({ sellerId: mine.sellerId });
@@ -402,7 +403,10 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       expect(codes).toHaveLength(10);
       // The code that was not sent again still works, and another store has a day of its own.
       expect((await begin(codes[8]?.code ?? '')).status).toBe(200);
-      expect((await inviteTo(await store.storeOf('bela'), 'three')).status).toBe(201);
+      const other = await store.storeOf('bela');
+      expect((await inviteTo(other, 'three')).status).toBe(201);
+      expect((await listed(other)).limits.invitesLeft).toBe(9);
+      expect((await listed()).limits.invitesLeft).toBe(0);
 
       // 18:30 UTC is the next day in India.
       clock.set(new Date('2026-12-26T18:30:00.000Z'));
@@ -425,6 +429,11 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       const full = await inviteTo(mine, both[0].status === 201 ? 'right' : 'left');
       expect(refusal(full)).toEqual([409, 'IDENTITY_STORE_FULL']);
       expect(messageOf(full)).toContain('10 people');
+      // The places are the store's own, and an invite that waits has its place already.
+      await invited(await store.storeOf('bela'), 'theirs');
+      const { invites: waiting } = await listed();
+      expect((await sendAgain(String(waiting[0]?.['id']))).status).toBe(200);
+      const { invitesLeft } = (await listed()).limits;
 
       expect((await remove(gone.accountId)).status).toBe(204);
       await invited(mine, 'after');
@@ -434,6 +443,8 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       }));
       expect((await cancel(id)).status).toBe(204);
       expect((await giveAgain(gone.accountId)).status).toBe(201);
+      // A role given again sends no invite: of the day's emails, only the one after took its own.
+      expect((await listed()).limits.invitesLeft).toBe(invitesLeft - 1);
     });
 
     test('SR-009: with the sign-ups paused no invite goes and none is accepted; the people there are go on', async () => {
@@ -480,6 +491,24 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       expect(both.map(({ status }) => status).sort()).toEqual([200, 400]);
       expect(await accountsOf('mohan')).toBe(1);
       expect((await listed()).people).toHaveLength(1);
+    });
+
+    test('D-554 rule 12: a store cannot close while an accept that asked for its owner is open', async () => {
+      const { own } = bench.now();
+      const owners = own.db(db().databaseName).collection<SellerGrantRecord>(SELLER_GRANTS);
+      const ownerId = mine.account._id.toHexString();
+      await own.withSession((accepting) =>
+        own.withSession(async (closing) => {
+          accepting.startTransaction();
+          closing.startTransaction();
+          expect(await service.grants.ownsStore(ownerId, mine.sellerId, accepting)).toBe(true);
+          await expect(
+            owners.deleteOne({ sellerId: mine.sellerId }, { session: closing }),
+          ).rejects.toMatchObject({ codeName: 'WriteConflict' });
+          await accepting.abortTransaction();
+        }),
+      );
+      expect(await owners.countDocuments({ sellerId: mine.sellerId })).toBe(1);
     });
 
     test('an email that made its own account meanwhile joins no store', async () => {
@@ -563,6 +592,39 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
         ),
       );
       expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
+    });
+
+    test('a role that has not begun gives nothing, and an account that is gone has no row', async () => {
+      const person = await joined(mine, 'mohan');
+      const later = await joined(mine, 'lata');
+      await db()
+        .collection<StoreGrantRecord>(STORE_GRANTS)
+        .updateOne(
+          { accountId: later.accountId },
+          { $set: { validFrom: new Date(START.getTime() + DAY) } },
+        );
+      expect(await service.grants.ofSeller(later.accountId)).toEqual([]);
+
+      const seen = await seenOf(person.accountId);
+      await db()
+        .collection(ACCOUNTS)
+        .deleteOne({ emailNorm: emailOf('mohan') });
+      expect((await listed()).people.map(({ email }) => email)).toEqual([later.email]);
+      expect(refusal(await change(person.accountId, { seen }))).toEqual([404, 'NOT_FOUND']);
+    });
+
+    test('the owner of a store is asked for by the store, whoever else owns one', async () => {
+      const other = await store.storeOf('bela');
+      const ids = [mine, other].map(({ account }) => account._id.toHexString());
+      expect(await service.grants.ownersOf([mine.sellerId])).toEqual(
+        new Map([[mine.sellerId, ids[0]]]),
+      );
+      expect(await service.grants.ownersOf([other.sellerId, mine.sellerId])).toEqual(
+        new Map([
+          [other.sellerId, ids[1]],
+          [mine.sellerId, ids[0]],
+        ]),
+      );
     });
 
     test('D-554 rule 9: a role taken away ends the sessions and the sign-in, and is given again for 30 days', async () => {
