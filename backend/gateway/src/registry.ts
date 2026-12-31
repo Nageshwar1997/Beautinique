@@ -177,9 +177,10 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     service: 'media',
     ops: true,
     splitPort: 8005,
+    subscribers: ['media'],
     // The owner services call it; it calls notify for its weekly match's alerts (D-497). Its
     // private images' encode is a heavy job (D-495 rule 2). Its kill switches' audit events go to
-    // audit's inbox (D-521).
+    // audit's inbox (D-521), and identity's news of a closed account comes to its own (D-554).
     open: ({ env, logger, clock, jobs, alert, facades, delivery, memoryTight }) =>
       openMediaService(loadMediaConfig(env), {
         logger: logger('media'),
@@ -212,9 +213,10 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     service: 'catalog',
     ops: true,
     splitPort: 8007,
+    subscribers: ['catalog'],
     // After identity, logistics and media, which it calls: a seller's consents, the states with a
     // warehouse and the documents of an application (D-552). Its audited actions go to audit's
-    // inbox as events.
+    // inbox as events, and identity's news of a closed account comes to its own (D-554).
     open: ({ env, logger, clock, facades, delivery, alert, onDenied, actorOf }) =>
       openCatalogService(loadCatalogConfig(env), {
         logger: logger('catalog'),

@@ -42,6 +42,7 @@
     "backup": "node scripts/foundation/bin/backup.ts create",
     "backup:restore": "node scripts/foundation/bin/backup.ts restore",
     "backup:key": "node scripts/foundation/bin/backup.ts key",
+    "hold:key": "node scripts/foundation/bin/hold-key.ts",
     "memory:measure": "node scripts/foundation/bin/memory-measure.ts",
     "ops:weekly": "node scripts/foundation/bin/weekly-check.ts",
     "packages:build": "node scripts/packages/bin/packages.ts build",

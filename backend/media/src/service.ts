@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   createDispatcher,
+  createInbox,
   createKillSwitches,
   createOutbox,
   createSettings,
@@ -9,6 +10,8 @@ import {
   defineJob,
   killSwitchesFacadeOf,
   killSwitchesImplementation,
+  onEvent,
+  openDeadLetters,
   outboxAgeSeconds,
   settingsFacadeOf,
   settingsImplementation,
@@ -32,6 +35,7 @@ import {
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
+  accountErasedEvent,
   KILL_SWITCHES,
   MEDIA_PURPOSES,
   MEDIA_TRANSFORMATIONS,
@@ -41,7 +45,7 @@ import {
   type MediaPurpose,
 } from '@beautinique/shared-contracts';
 import { notifyFacade } from '@beautinique/service-notify/facade';
-import type { MongoClient } from 'mongodb';
+import { ObjectId, type MongoClient } from 'mongodb';
 import { ZodError } from 'zod';
 
 import { createAssets, throughProvider, type Assets } from './assets.ts';
@@ -125,7 +129,8 @@ export interface MediaService extends ServiceModule {
  * `ready`, joined only to its uploader's record, and a private file only through a short URL. At
  * start the release step makes its schema with the release user. It has no route of its own: the
  * owner services call its facade. Its kill switch of uploads stops every new upload, and its change
- * goes to audit through its outbox (SR-009, D-521).
+ * goes to audit through its outbox (SR-009, D-521). Identity's news of a closed account comes to its
+ * inbox (D-554 rule 12).
  */
 export function createMediaService(options: MediaServiceOptions): MediaService {
   const { client, releaseClient, dbName, clock, logger, jobs, alert } = options;
@@ -197,6 +202,24 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
     pending: (_db, limit) => assets.pendingEncodes(limit),
     // A storage that is away is a 503 here too: the job waits for it and spends none of its tries.
     run: (assetId) => throughProvider(() => assets.encode(assetId)),
+  });
+  // A closed account (D-554 rule 12): its files' records name nobody any more. Which of the files go,
+  // and when, the service whose record they are on says.
+  const inbox = createInbox({
+    subscriber: 'media',
+    client,
+    db,
+    clock,
+    logger,
+    alert,
+    handlers: [
+      onEvent(accountErasedEvent, async ({ data }, { session }) => {
+        const accountId = new ObjectId(data.accountId);
+        for (const { accountDelete } of mediaCollections.specs.values()) {
+          if ('run' in accountDelete) await accountDelete.run({ db, session, accountId });
+        }
+      }),
+    ],
   });
   let serviceJobs: ServiceJobs | undefined;
   let ticker: Ticker | undefined;
@@ -291,9 +314,12 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
       { name: 'ticker:media', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: options.fakes,
-    // Its part of the ops snapshot: its outbox's age and its pool's longest wait (D-494).
+    inboxes: [inbox],
+    // Its part of the ops snapshot: its outbox's age, its dead letters and its pool's longest wait
+    // (D-494).
     probe: async () => ({
       outboxAgeSeconds: await outboxAgeSeconds(db, clock.now()),
+      deadLetters: await openDeadLetters(db),
       dbPoolWaitMs: poolWait.take(),
     }),
     assets,

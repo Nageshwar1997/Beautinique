@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 
+import { generateSealingKeyPair } from '@beautinique/backend-crypto/break-glass';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import { createServerKit, type Grant } from '@beautinique/backend-server-kit';
 import {
@@ -57,6 +58,7 @@ describe.skipIf(!runs)(
         IDENTITY_MONGO_DB: dbName,
         IDENTITY_BLIND_KEYS: `t1:${Buffer.alloc(32, 7).toString('base64url')}`,
         IDENTITY_FIELD_KEYS: `t1:${Buffer.alloc(32, 9).toString('base64url')}`,
+        IDENTITY_HOLD_PUBLIC_KEY: generateSealingKeyPair('t1').publicKey,
         IDENTITY_LEAK_CHECK: 'fake',
       });
       const service = createIdentityService({
@@ -73,6 +75,7 @@ describe.skipIf(!runs)(
         dbName,
         blindKeys: config.IDENTITY_BLIND_KEYS,
         fieldKeys: config.IDENTITY_FIELD_KEYS,
+        holdKey: config.IDENTITY_HOLD_PUBLIC_KEY,
         leakCheck: leakCheckOf(config),
         // The grants as each test sets them; the roles' own collection is ST-5's.
         grants: (accountId) => Promise.resolve(grantsOf.get(accountId) ?? []),
@@ -83,7 +86,7 @@ describe.skipIf(!runs)(
         actorOf: () => undefined,
         facades: (() => ({})) as never,
         delivery: {
-          subscribers: new Set(['audit', 'notify']),
+          subscribers: new Set(['audit', 'notify', 'identity', 'catalog', 'media']),
           deliver: () => Promise.resolve('delivered'),
         },
         alert: () => Promise.resolve(),

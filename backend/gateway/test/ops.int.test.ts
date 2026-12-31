@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { generateSealingKeyPair } from '@beautinique/backend-crypto/break-glass';
 import {
   DEAD_LETTERS_COLLECTION,
   HEAVY_QUEUE,
@@ -144,6 +145,7 @@ describe.skipIf(!runs)(
         IDENTITY_MONGO_DB: names.identity,
         IDENTITY_BLIND_KEYS: `t1:${Buffer.alloc(32, 7).toString('base64url')}`,
         IDENTITY_FIELD_KEYS: `t1:${Buffer.alloc(32, 9).toString('base64url')}`,
+        IDENTITY_HOLD_PUBLIC_KEY: generateSealingKeyPair('t1').publicKey,
         IDENTITY_LEAK_CHECK: 'fake',
       });
       processJobs = openProcessJobs({
@@ -207,6 +209,7 @@ describe.skipIf(!runs)(
           dbName: names.identity,
           blindKeys: config.IDENTITY_BLIND_KEYS,
           fieldKeys: config.IDENTITY_FIELD_KEYS,
+          holdKey: config.IDENTITY_HOLD_PUBLIC_KEY,
           leakCheck: leakCheckOf(config),
           tickMs: 3_600_000,
           bootDelayMs: 3_600_000,
@@ -215,7 +218,7 @@ describe.skipIf(!runs)(
           actorOf: () => undefined,
           facades,
           delivery: {
-            subscribers: new Set(['audit']),
+            subscribers: new Set(['audit', 'notify', 'identity', 'catalog', 'media']),
             deliver: () => Promise.resolve('delivered'),
           },
           alert: () => Promise.resolve(),

@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 
+import { generateSealingKeyPair } from '@beautinique/backend-crypto/break-glass';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import {
   createMemoryCounter,
@@ -88,6 +89,7 @@ describe.skipIf(!runs)('Valkey that is open but silent, for real (RT-47, SR-008,
       IDENTITY_MONGO_DB: dbName,
       IDENTITY_BLIND_KEYS: `t1:${Buffer.alloc(32, 7).toString('base64url')}`,
       IDENTITY_FIELD_KEYS: `t1:${Buffer.alloc(32, 9).toString('base64url')}`,
+      IDENTITY_HOLD_PUBLIC_KEY: generateSealingKeyPair('t1').publicKey,
       IDENTITY_LEAK_CHECK: 'fake',
     });
     const mine: Grant = {
@@ -109,6 +111,7 @@ describe.skipIf(!runs)('Valkey that is open but silent, for real (RT-47, SR-008,
       dbName,
       blindKeys: config.IDENTITY_BLIND_KEYS,
       fieldKeys: config.IDENTITY_FIELD_KEYS,
+      holdKey: config.IDENTITY_HOLD_PUBLIC_KEY,
       leakCheck: leakCheckOf(config),
       grants: () => Promise.resolve([mine]),
       tickMs: 3_600_000,
@@ -118,7 +121,7 @@ describe.skipIf(!runs)('Valkey that is open but silent, for real (RT-47, SR-008,
       actorOf: () => undefined,
       facades: (() => ({})) as never,
       delivery: {
-        subscribers: new Set(['audit', 'notify']),
+        subscribers: new Set(['audit', 'notify', 'identity', 'catalog', 'media']),
         deliver: () => Promise.resolve('delivered'),
       },
       alert: () => Promise.resolve(),

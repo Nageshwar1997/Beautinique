@@ -105,6 +105,7 @@ services:
       - NOTIFY_VAPID_PUBLIC_KEY
       - NOTIFY_VAPID_PRIVATE_KEY
       - NOTIFY_VAPID_SUBJECT
+      - NOTIFY_HOLD_PUBLIC_KEY
       - AUDIT_MONGO_URI
       - AUDIT_MONGO_DB
       - IDENTITY_MONGO_URI
@@ -112,6 +113,7 @@ services:
       - IDENTITY_MONGO_DB
       - IDENTITY_BLIND_KEYS
       - IDENTITY_FIELD_KEYS
+      - IDENTITY_HOLD_PUBLIC_KEY
       - IDENTITY_LEAK_CHECK
       - MEDIA_MONGO_URI
       - MEDIA_RELEASE_MONGO_URI
@@ -131,6 +133,7 @@ services:
       - CATALOG_MONGO_URI
       - CATALOG_RELEASE_MONGO_URI
       - CATALOG_MONGO_DB
+      - CATALOG_HOLD_PUBLIC_KEY
 
   # The seed and the load runner (scripts/foundation/bin/memory-phase.ts), from the same image,
   # with no CPU limit, so the load is never what holds the gateway back.

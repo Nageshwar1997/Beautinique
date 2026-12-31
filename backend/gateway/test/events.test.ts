@@ -69,7 +69,7 @@ const entryOf = (
 });
 
 describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => {
-  test('audit after notify on 8003 with its one inbox; identity after audit on 8004 with none', () => {
+  test('audit after notify on 8003, identity after audit on 8004, each with its one inbox', () => {
     expect(SERVICES_JOINED.map((entry) => [entry.service, entry.splitPort])).toEqual([
       ['logs', 8001],
       ['notify', 8002],
@@ -90,6 +90,11 @@ describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => 
     expect(SERVICES_JOINED.find((entry) => entry.service === 'identity')?.subscribers).toEqual([
       'identity',
     ]);
+    // Identity's news of a closed account comes to every service that has something of it (D-554).
+    for (const service of ['media', 'catalog']) {
+      const entry = SERVICES_JOINED.find((one) => one.service === service);
+      expect(entry?.subscribers).toEqual([service]);
+    }
   });
 });
 
@@ -106,6 +111,9 @@ describe('the registry joins media, logistics and catalog in the bundle too (D-4
     ]);
   });
 });
+
+/** The inboxes of the registry, in its order. */
+const EVERY_INBOX = ['notify', 'audit', 'identity', 'media', 'catalog'];
 
 describe('bundle mode: an event is a call to the inbox in the process (D-486 rule 2)', () => {
   test('the inboxes are looked up at the delivery; a subscriber with none is a failed try', async () => {
@@ -129,12 +137,12 @@ describe('bundle mode: an event is a call to the inbox in the process (D-486 rul
     expect(SERVICES_JOINED.map((entry) => entry.service).indexOf('notify')).toBeLessThan(
       SERVICES_JOINED.map((entry) => entry.service).indexOf('audit'),
     );
-    expect([...delivery.subscribers]).toEqual(['notify', 'audit', 'identity']);
+    expect([...delivery.subscribers]).toEqual(EVERY_INBOX);
     // Until audit is open, a try fails and the dispatcher tries again later.
     expect(await delivery.deliver(request)).toBe('failed');
     const { inbox } = fakeInbox('audit');
     modules.push(moduleOf('audit', [inbox]));
-    expect([...delivery.subscribers]).toEqual(['notify', 'audit', 'identity']);
+    expect([...delivery.subscribers]).toEqual(EVERY_INBOX);
     expect(await delivery.deliver(request)).toBe('delivered');
   });
 

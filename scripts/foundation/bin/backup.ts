@@ -9,10 +9,7 @@ import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import {
-  generateSealingKeyPair,
-  parseOpeningKey,
-} from '../../../packages/backend/crypto/src/break-glass.ts';
+import { parseOpeningKey } from '../../../packages/backend/crypto/src/break-glass.ts';
 import { backupConfigOf, clusterNamesOf, PUBLIC_KEY } from '../src/backup/clusters.ts';
 import { createBackup, type Checkout } from '../src/backup/create.ts';
 import { createDrill, restoreUri } from '../src/backup/drill.ts';
@@ -31,6 +28,7 @@ import {
 import { askHidden, clearTerminal, confirmed, needTerminal } from '../src/backup/terminal.ts';
 import { ROOT } from '../src/constants/paths.ts';
 import { dockerIsRunning } from '../src/infra.ts';
+import { newKeyPair } from '../src/key-pair.ts';
 import { blueprintVars } from '../src/memory-measure.ts';
 import { dockerEndpoint } from '../src/remote-infra.ts';
 
@@ -158,16 +156,10 @@ async function restore(args: string[]): Promise<void> {
 async function newKey(args: string[]): Promise<void> {
   const { positionals } = parseArgs({ args, allowPositionals: true });
   needTerminal();
-  const pair = generateSealingKeyPair(positionals[0] ?? 'b1');
-  say('The private key. Keep it in the password manager and in one offline copy, nowhere else:\n');
-  say(pair.privateKey);
-  const back = await askHidden('\nNow paste it back from the password manager (not shown): ');
-  clearTerminal();
-  if (back !== pair.privateKey) {
-    throw new BackupError('That is not the key: nothing was made. Run the command again.');
-  }
-  say('The password manager has the private key. The public key, for the .env.backup file:\n');
-  say(`${PUBLIC_KEY}=${pair.publicKey}`);
+  await newKeyPair(
+    { id: positionals[0] ?? 'b1', publicKeys: [PUBLIC_KEY], goesTo: 'the .env.backup file' },
+    { say, askHidden, clear: clearTerminal },
+  );
 }
 
 const COMMANDS: Readonly<Record<string, (args: string[]) => Promise<void>>> = {

@@ -8,11 +8,14 @@ import {
   createMongoClient,
   QUERY_MAX_TIME_MS,
   releasedFingerprint,
+  withTransaction,
 } from '@beautinique/backend-mongo';
 import {
+  createOutbox,
   killSwitchesFacadeOf,
   OUTBOX_COLLECTION,
   settingsFacadeOf,
+  type OutboxRecord,
 } from '@beautinique/backend-events';
 import {
   createFacadeClient,
@@ -20,6 +23,7 @@ import {
   type Actor,
 } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
+import { accountErasedEvent } from '@beautinique/shared-contracts';
 import { ObjectId, type Document, type MongoClient } from 'mongodb';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
@@ -763,6 +767,55 @@ describe.skipIf(!runs)(
       await service.stop();
     });
 
+    test('D-554 rule 12: identity’s news of a closed account does the same, once however often it comes', async () => {
+      const { service, media, clock } = open();
+      const [gone, stays] = [new ObjectId().toHexString(), new ObjectId().toHexString()];
+      for (const accountId of [gone, stays]) {
+        await media.signUpload(
+          { purpose: sellerDocument.name, accountId, type: 'png', bytes: 64 },
+          call,
+        );
+      }
+      const db = admin.db(dbName);
+      const outbox = createOutbox({
+        service: 'identity',
+        subscriptions: { 'identity.account.erased': ['media'] },
+        clock,
+      });
+      const payload = await withTransaction(
+        admin,
+        async (session) => {
+          await outbox.append(db, session, accountErasedEvent, {
+            aggregate: { type: 'account', id: gone, version: 0 },
+            actor: { type: 'system', id: 'laptop' },
+            correlationId: 'req-close',
+            causationId: 'req-close',
+            data: { accountId: gone, app: 'seller', why: 'asked' },
+          });
+          const mine = { aggregateKey: `account:${gone}` };
+          const event = await db
+            .collection<OutboxRecord>(OUTBOX_COLLECTION)
+            .findOneAndDelete(mine, { session });
+          return event?.payload ?? '';
+        },
+        { clock },
+      );
+      const [inbox, ...more] = service.inboxes ?? [];
+      expect(more).toEqual([]);
+      expect(inbox?.subscriber).toBe('media');
+      const request = { subscriber: 'media', payload, attempt: 1, maxAttempts: 5 };
+      for (const attempt of [1, 2]) {
+        expect(await inbox?.receive({ ...request, attempt })).toBe('delivered');
+      }
+      const countOf = async (accountId: string) =>
+        Promise.all(
+          [ASSETS, UPLOAD_DAYS].map((name) => db.collection(name).countDocuments({ accountId })),
+        );
+      expect(await countOf(gone)).toEqual([0, 0]);
+      expect(await countOf(stays)).toEqual([1, 1]);
+      await service.stop();
+    });
+
     test('/ready asks its database, its dispatcher and its ticker; its probe gives the outbox and the pool', async () => {
       const { service } = open();
       const checks = () => Promise.all(service.readiness.map((check) => check.check()));
@@ -776,6 +829,7 @@ describe.skipIf(!runs)(
       expect(await checks()).toEqual([true, true, true]);
       expect(await service.probe?.()).toEqual({
         outboxAgeSeconds: expect.any(Number) as number,
+        deadLetters: 0,
         dbPoolWaitMs: expect.any(Number) as number,
       });
       await service.stop();

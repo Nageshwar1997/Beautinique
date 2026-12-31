@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 import { generateVapidKeys } from '../../../backend/notify/src/push/webpush.ts';
+import { generateSealingKeyPair } from '../../../packages/backend/crypto/src/break-glass.ts';
 import { newKeyText, randomToken } from '../../../packages/backend/crypto/src/index.ts';
 import { ROOT } from './constants/paths.ts';
 import type { LoadStats } from './memory-load.ts';
@@ -103,6 +104,8 @@ export interface FakeSecrets {
   vapidPrivateKey: string;
   blindKeys: string;
   fieldKeys: string;
+  /** The public key of a pair whose private one nobody keeps (SR-097). */
+  holdKey: string;
 }
 
 /** A run's secrets: random, and a VAPID pair of P-256, so the boot's checks take them as live. */
@@ -115,6 +118,7 @@ export function newFakeSecrets(): FakeSecrets {
     vapidPrivateKey: vapid.privateKey,
     blindKeys: newKeyText('m1'),
     fieldKeys: newKeyText('m2'),
+    holdKey: generateSealingKeyPair('m3').publicKey,
   };
 }
 
@@ -137,11 +141,13 @@ export const FAKE_VALUES: Readonly<Record<string, (secrets: FakeSecrets) => stri
     NOTIFY_VAPID_PUBLIC_KEY: (secrets) => secrets.vapidPublicKey,
     NOTIFY_VAPID_PRIVATE_KEY: (secrets) => secrets.vapidPrivateKey,
     NOTIFY_VAPID_SUBJECT: () => MEASURE_APP_ORIGIN,
+    NOTIFY_HOLD_PUBLIC_KEY: (secrets) => secrets.holdKey,
     AUDIT_MONGO_URI: mongoUri,
     IDENTITY_MONGO_URI: mongoUri,
     IDENTITY_RELEASE_MONGO_URI: mongoUri,
     IDENTITY_BLIND_KEYS: (secrets) => secrets.blindKeys,
     IDENTITY_FIELD_KEYS: (secrets) => secrets.fieldKeys,
+    IDENTITY_HOLD_PUBLIC_KEY: (secrets) => secrets.holdKey,
     MEDIA_MONGO_URI: mongoUri,
     MEDIA_RELEASE_MONGO_URI: mongoUri,
     MEDIA_STORAGE_ENDPOINT: () => 'https://s3.memory.invalid',
@@ -156,6 +162,7 @@ export const FAKE_VALUES: Readonly<Record<string, (secrets: FakeSecrets) => stri
     LOGISTICS_RELEASE_MONGO_URI: mongoUri,
     CATALOG_MONGO_URI: mongoUri,
     CATALOG_RELEASE_MONGO_URI: mongoUri,
+    CATALOG_HOLD_PUBLIC_KEY: (secrets) => secrets.holdKey,
   });
 
 export function readBlueprint(root = ROOT): Blueprint {

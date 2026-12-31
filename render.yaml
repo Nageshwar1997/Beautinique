@@ -78,6 +78,8 @@ services:
         sync: false
       - key: NOTIFY_VAPID_SUBJECT
         sync: false
+      - key: NOTIFY_HOLD_PUBLIC_KEY
+        sync: false
       - key: AUDIT_MONGO_URI
         sync: false
       - key: AUDIT_MONGO_DB
@@ -91,6 +93,8 @@ services:
       - key: IDENTITY_BLIND_KEYS
         sync: false
       - key: IDENTITY_FIELD_KEYS
+        sync: false
+      - key: IDENTITY_HOLD_PUBLIC_KEY
         sync: false
       - key: IDENTITY_LEAK_CHECK
         value: hibp
@@ -130,6 +134,8 @@ services:
         sync: false
       - key: CATALOG_MONGO_DB
         value: bq_catalog
+      - key: CATALOG_HOLD_PUBLIC_KEY
+        sync: false
 
   - type: keyvalue
     name: bq-live-kv
