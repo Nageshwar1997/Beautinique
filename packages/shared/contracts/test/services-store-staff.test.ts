@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   accountErasedEvent,
+  catalogRoutes,
   CLOSED_WHYS,
   DATA_NOTICE_VERSIONS,
   EMAIL_MAX,
@@ -297,6 +298,13 @@ describe('the news that a role ends soon (D-554 rule 8)', () => {
       'role is a role of a store.',
       'lastDay is a day, YYYY-MM-DD.',
     ]);
+    expect(messages(schema, event({ ...data, sellerId: 1, ownerId: null }))).toEqual([
+      'sellerId is text.',
+      'ownerId is text.',
+    ]);
+    expect(storeRoleEndingEvent.description).toBe(
+      'A role that an Account Owner gave in their store ends within 30 days.',
+    );
   });
 });
 
@@ -328,6 +336,10 @@ describe('an account that is gone for good (D-554 rule 12)', () => {
       'app is one of the apps.',
       'why is one of the reasons.',
     ]);
+    expect(messages(schema, event({ ...data, accountId: 1 }))).toEqual(['accountId is text.']);
+    expect(accountErasedEvent.description).toBe(
+      'An account was closed and its data is to go from every service.',
+    );
   });
 
   it('D-250: a sealed copy of what goes stays for 180 days', () => {
@@ -347,5 +359,9 @@ describe('who customers reach at an approved store (D-554 rule 1)', () => {
     expect(messages(storeContactsSchema, { version: 1, value })).toBeUndefined();
     expect(messages(storeContactsSchema, { value })).toEqual(['version is a whole number.']);
     expect(messages(storeContactsSchema, { version: 1, value: null })).toHaveLength(1);
+    const { body } = catalogRoutes.storeContactsChange;
+    expect(messages(body, { version: 1, value })).toBeUndefined();
+    expect(messages(body, { value })).toEqual(['version is a whole number.']);
+    expect(messages(body, { version: 1, value: { ...value, customerCare: null } })).toHaveLength(1);
   });
 });

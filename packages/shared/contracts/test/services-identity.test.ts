@@ -545,6 +545,23 @@ describe("the signed-in account's session (D-498)", () => {
     expect(current.response.parse(stepped)).toEqual(stepped);
   });
 
+  it("D-554: has the role and its last day of one of a store's own staff, and nothing more of it", () => {
+    const storeRole = { role: 'catalogManager', lastDay: '2027-06-30' };
+    expect(currentSessionSchema.parse({ ...session, storeRole })).toEqual({
+      ...session,
+      storeRole,
+    });
+    for (const wrong of [
+      { role: 'accountOwner', lastDay: '2027-06-30' },
+      { role: 'catalogManager', lastDay: 'soon' },
+      { role: 'catalogManager' },
+      { ...storeRole, sellerId: 'a'.repeat(24) },
+    ]) {
+      const { success } = currentSessionSchema.safeParse({ ...session, storeRole: wrong });
+      expect(success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
   it('refuses another field, an id that is not one, an app that is not one and a name not of the shape', () => {
     for (const wrong of [
       { ...session, extra: 1 },
