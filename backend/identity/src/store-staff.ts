@@ -470,10 +470,6 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
       const after = await inTransaction(async (session) => {
         const written = await write(before, { role, validUntil: endOf(lastDay) }, enroll, session);
         if (another) await endSessionsOf(db, clock, [accountId], 'role', session);
-        const changed = (its: { role: string; lastDay: string }) => ({
-          ...(another ? { role: its.role } : {}),
-          ...(was === lastDay ? {} : { lastDay: its.lastDay }),
-        });
         await audit(
           session,
           'grant.changed',
@@ -481,8 +477,8 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
           {
             // What it was and stays: the entry says of which role and store.
             of: { ...(another ? {} : { role }), place: placeOf(by.sellerId) },
-            before: changed({ role: before.role, lastDay: was }),
-            after: changed({ role, lastDay }),
+            before: { role: before.role, lastDay: was },
+            after: { role, lastDay },
           },
           by.context,
         );
