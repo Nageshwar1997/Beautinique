@@ -10,7 +10,7 @@ npm install @beautinique/frontend-icons
 
 Peer dependency: `react` 19.
 
-Import the package's Tailwind CSS in every app and playground that shows its credits, or their classes are dropped (docs/RULES.md CR-33):
+Import the package's Tailwind CSS in every app and playground that shows its credits or the logo's mark, or their classes are dropped (docs/RULES.md CR-33):
 
 ```css
 @import '@beautinique/frontend-icons/tailwind.css';
@@ -39,6 +39,7 @@ Every icon draws on a 24 px grid in `currentColor` with a 1.5 px stroke (Solar's
   - `label`: what a standalone icon means; it gives `role="img"` and `aria-label`. Without it the icon gets `aria-hidden` and `focusable="false"`.
   - any other SVG prop (`className`, `id`, `ref`, handlers), passed through. The drawing's own props (`viewBox`, `fill`, `stroke`, `strokeWidth`, size and accessibility attributes) are not taken.
   - `ICON_SIZES`, and the types `IconProps`, `IconSize` and `IconComponent`.
+- `BrandMark` (`className?`), also from `.`: the mark of Beautinique's logo for a header, 34 px high, the letter in the theme's text color and the hair and petals in the brand's (docs/DESIGN.md DS-7.3). It is decorative; the words beside it, or its link's label, are its name. It is our own drawing, so it needs no credit.
 - `./credits`: `IconCredits` (the icons' part of an app's Credits page: every set's author, license, changes and full license notice; `headingLevel` 2 or 3), `ICON_SETS`, `ALLOWED_LICENSES` and their types.
 
 ## Adding an icon

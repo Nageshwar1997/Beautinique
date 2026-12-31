@@ -67,7 +67,9 @@ describe('StoreLayout (03-frontend-kit ST-19, DS-5.4, D-542)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
 
     const header = within(screen.getByRole('banner'));
-    expect(header.getByRole('link', { name: 'Beautinique, home' })).toHaveAttribute('href', '/');
+    const logo = header.getByRole('link', { name: 'Beautinique, home' });
+    expect(logo).toHaveAttribute('href', '/');
+    expect(logo.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(header.getByRole('button', { name: 'Check delivery' })).toBeInTheDocument();
     expect(header.getByRole('button', { name: /theme/i })).toBeInTheDocument();
     // On a wide screen the logo is Home, so the header names the other three.
