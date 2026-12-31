@@ -330,4 +330,16 @@ describe("Home of a store's own staff (D-554 rules 3 and 4)", () => {
     expect(fake.inputs('storeContacts')).toEqual([]);
     expect(fake.inputs('currentSession')).toHaveLength(1);
   });
+
+  it('opens no page of the Account Owner, and says who gives roles in a store', async () => {
+    const { fake } = openStore(storeOf(stateOf()), {
+      path: '/staff',
+      session: { storeRole: { role: 'catalogManager', lastDay: '2027-06-30' } },
+    });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: "You can't open this page" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Ask the Account Owner of your store to give it/)).toBeInTheDocument();
+    expect(fake.inputs('storeStaff')).toEqual([]);
+  });
 });

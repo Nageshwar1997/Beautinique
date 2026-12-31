@@ -67,7 +67,7 @@ const signUps = {
   title: 'Sign-ups',
   message: 'New sign-ups are paused.',
   description:
-    'Nobody makes a new account at a sign-up page. Sign-ins, password resets and the staff’s invites go on.',
+    'Nobody makes a new account at a sign-up page, and no store invites its staff. Sign-ins, password resets and our own staff’s invites go on.',
 };
 /** Identity's switch as the page has it, when media's are what a test looks at. */
 const signUpsOff = {

@@ -56,6 +56,7 @@ export function SessionLayout() {
       nav={NAV}
       helpHref="/help"
       creditsHref="/credits"
+      askWho="the Account Owner of your store"
       actions={<OwnInboxBell />}
     />
   );

@@ -12,7 +12,11 @@ import { createToastQueue } from '@beautinique/frontend-components';
 import { INBOX_PERMISSION, INBOX_ROUTES } from '@beautinique/frontend-inbox';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
-import { DATA_NOTICE_VERSIONS, identityPermissions } from '@beautinique/shared-contracts';
+import {
+  catalogPermissions,
+  DATA_NOTICE_VERSIONS,
+  identityPermissions,
+} from '@beautinique/shared-contracts';
 import { screen, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
@@ -68,8 +72,10 @@ function partsOf(all: RouteObject[]) {
   return { outside, session, pages };
 }
 
-const titleOf = (route: RouteObject | undefined) =>
-  (route?.handle as { title?: string } | undefined)?.title;
+const handleOf = (route: RouteObject | undefined) =>
+  route?.handle as { title?: string; permission?: string } | undefined;
+const titleOf = (route: RouteObject | undefined) => handleOf(route)?.title;
+const permissionOf = (route: RouteObject) => handleOf(route)?.permission;
 
 const lazyOf = async (route: RouteObject | undefined) =>
   typeof route?.lazy === 'function' ? (await route.lazy()).Component : undefined;
@@ -152,26 +158,27 @@ describe('Seller (17-app-seller ST-1, D-551)', () => {
     ]);
   });
 
-  it('every page in the session has a title, and the nav points at pages that exist', () => {
+  it('every page in the session has a title and its permission, and the nav points at pages that exist', () => {
     const { pages } = partsOf(routes());
     const pathOf = (page: RouteObject) =>
       page.index ? '/' : (page.path ?? '').replace(/^(?!\/)/, '/');
-    expect(pages.map((page) => [pathOf(page), titleOf(page)])).toEqual([
-      ['/', 'Home'],
-      ['/application/business', 'Business'],
-      ['/application/brand', 'Brand'],
-      ['/application/gst', 'GST'],
-      ['/application/contacts', 'Contacts for customers'],
-      ['/application/agreement', 'Agreement'],
-      ['/application/review', 'Your application'],
-      ['/states/:stateCode', 'One more state'],
-      ['/store/contacts', 'Who customers reach'],
-      ['/staff', 'Staff'],
-      ['/inbox', 'Inbox'],
-      [AUTH_PATHS.security, 'Security'],
-      ['/help', 'Help'],
-      ['/credits', 'Credits'],
-      ['/*', 'Not found'],
+    const OWNER = catalogPermissions.applicationManage.name;
+    expect(pages.map((page) => [pathOf(page), titleOf(page), permissionOf(page)])).toEqual([
+      ['/', 'Home', undefined],
+      ['/application/business', 'Business', OWNER],
+      ['/application/brand', 'Brand', OWNER],
+      ['/application/gst', 'GST', OWNER],
+      ['/application/contacts', 'Contacts for customers', OWNER],
+      ['/application/agreement', 'Agreement', OWNER],
+      ['/application/review', 'Your application', OWNER],
+      ['/states/:stateCode', 'One more state', OWNER],
+      ['/store/contacts', 'Who customers reach', catalogPermissions.storeContactsChange.name],
+      ['/staff', 'Staff', identityPermissions.storeStaffRead.name],
+      ['/inbox', 'Inbox', INBOX_PERMISSION],
+      [AUTH_PATHS.security, 'Security', undefined],
+      ['/help', 'Help', undefined],
+      ['/credits', 'Credits', undefined],
+      ['/*', 'Not found', undefined],
     ]);
     for (const item of NAV) expect(pages.map(pathOf), item.label).toContain(item.href);
   });

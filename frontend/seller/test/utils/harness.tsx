@@ -11,6 +11,7 @@ import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import {
   ApiError,
+  identityPermissions,
   SELLER_NOTICE_VERSION,
   type SellerApplication,
   type SellerDocument,
@@ -109,9 +110,9 @@ export function openSeller({
   });
   const client = fake.client as SellerClient;
   const toasts = createToastQueue();
-  const page = (at: string, title: string, element: React.ReactElement) => ({
+  const page = (at: string, title: string, element: React.ReactElement, permission?: string) => ({
     path: at,
-    handle: { title },
+    handle: { title, permission },
     element,
   });
   const router = createMemoryRouter(
@@ -146,7 +147,7 @@ export function openSeller({
                   page('application/review', 'Your application', <ReviewPage />),
                   page('states/:stateCode', 'One more state', <StatePage />),
                   page('store/contacts', 'Who customers reach', <StoreContactsPage />),
-                  page('staff', 'Staff', <StaffPage />),
+                  page('staff', 'Staff', <StaffPage />, identityPermissions.storeStaffRead.name),
                   page('inbox', 'Inbox', <Inbox />),
                 ],
               },
