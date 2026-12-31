@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { openSealed } from '@beautinique/backend-crypto/break-glass';
+import { SEALED_RECORDS_COLLECTION } from '@beautinique/backend-crypto/mongo';
 import {
   createJobQueues,
   createOutbox,
@@ -15,6 +17,8 @@ import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock, istDay } from '@beautinique/shared-clock';
 import {
+  accountErasedEvent,
+  legalHoldEnd,
   sellerAppealKeptEvent,
   sellerStatusChangedEvent,
   staffShortChangedEvent,
@@ -25,7 +29,7 @@ import {
 } from '@beautinique/shared-contracts';
 import { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
-import type { Db, Document, MongoClient } from 'mongodb';
+import { ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { object, string } from 'zod';
 
@@ -38,7 +42,7 @@ import {
   type EmailCaps,
 } from '../src/email/caps.ts';
 import { EMAIL_JOBS, type EmailRecord } from '../src/email/records.ts';
-import { INBOX, type InboxItem } from '../src/inbox/records.ts';
+import { INBOX, INBOX_READS, type InboxItem } from '../src/inbox/records.ts';
 import {
   SEND_EMAIL_JOB,
   type QueuedTemplate,
@@ -46,7 +50,7 @@ import {
 } from '../src/email/queued.ts';
 import { EmailNotSent, type EmailTransport } from '../src/email/transport.ts';
 import { notifyFacade } from '../src/facade.ts';
-import { createAlertDevices } from '../src/push/subscriptions.ts';
+import { createAlertDevices, PUSH_SUBSCRIPTIONS } from '../src/push/subscriptions.ts';
 import type { PushTransport } from '../src/push/transport.ts';
 import { createNotifyService, type NotifyService } from '../src/service.ts';
 import { html } from '../src/templates/html.ts';
@@ -59,7 +63,14 @@ import {
   VALKEY_PORT,
   VALKEY_URL,
 } from './utils/containers.ts';
-import { codeEmailOf, fakePush, fakeTransport, memoryLogger } from './utils/fakes.ts';
+import {
+  codeEmailOf,
+  fakePush,
+  fakeTransport,
+  memoryLogger,
+  TEST_HOLD_KEY,
+  TEST_OPENING_KEY,
+} from './utils/fakes.ts';
 
 const runs = await integrationRuns('service.int.test.ts', [MONGO_PORT, VALKEY_PORT]);
 
@@ -153,6 +164,7 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       transport: options.transport ?? fake.transport,
       push: push.transport,
       alertEmail: 'owner.alerts@example.com',
+      holdKey: TEST_HOLD_KEY,
       actorOf: () => undefined,
       clock,
       logger,
@@ -1080,6 +1092,119 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     });
     expect(items[0]?.notice).toBeUndefined();
     expect(await records()).toEqual([]);
+  });
+
+  test('D-554 rule 12: a closed account leaves only sealed copies of its inbox and browsers, and one email says so', async () => {
+    const { service, db, fake, records } = await open();
+    const OTHER = 'b'.repeat(24);
+    const now = clock.now();
+    const push = (accountId: string, name: string) => ({
+      _id: new ObjectId(),
+      kind: 'session',
+      accountId,
+      deviceId: `dev-${name}`,
+      sessionId: `ses-${name}`,
+      browser: 'Chrome on Android',
+      endpoint: `https://push.example.test/${name}`,
+      p256dh: 'browser-key',
+      auth: 'browser-secret',
+      createdAt: now,
+    });
+    const phone = push(ACCOUNT_ID, 'phone');
+    await db.collection(PUSH_SUBSCRIPTIONS).insertMany([phone, push(OTHER, 'other')]);
+    await db.collection(INBOX_READS).insertMany([
+      { box: 'ops', accountId: ACCOUNT_ID, upTo: new ObjectId() },
+      { box: 'ops', accountId: OTHER, upTo: new ObjectId() },
+    ]);
+    const news = (accountId: string) =>
+      service.addToInbox({
+        accountId,
+        app: 'seller',
+        template: 'storeStateOpened@1',
+        params: { state: 'Kerala' },
+      });
+    const itemId = await news(ACCOUNT_ID);
+    await news(OTHER);
+    // An email that waits goes with its account.
+    await queueNote(service, 'other', ACCOUNT_ID);
+
+    const outbox = createOutbox({
+      service: 'identity',
+      subscriptions: { 'identity.account.erased': ['notify'] },
+      clock,
+    });
+    await withTransaction(
+      admin,
+      (session) =>
+        outbox.append(db, session, accountErasedEvent, {
+          aggregate: { type: 'account', id: ACCOUNT_ID, version: 0 },
+          actor: { type: 'system', id: 'laptop' },
+          correlationId: 'req-1',
+          causationId: 'req-1',
+          data: { accountId: ACCOUNT_ID, app: 'seller', why: 'asked' },
+        }),
+      { clock },
+    );
+    const event = await db
+      .collection<OutboxRecord>(OUTBOX_COLLECTION)
+      .findOne({ type: 'identity.account.erased' });
+    const request = {
+      subscriber: 'notify',
+      payload: event?.payload ?? '',
+      attempt: 1,
+      maxAttempts: 5,
+    };
+    const inbox = service.inboxes?.[0];
+    expect(await inbox?.receive(request)).toBe('delivered');
+    expect(await inbox?.receive({ ...request, attempt: 2 })).toBe('delivered');
+
+    // Nothing of the account is left, and all of everyone else's is.
+    for (const name of [INBOX, INBOX_READS, PUSH_SUBSCRIPTIONS]) {
+      const left = await db.collection(name).find().toArray();
+      expect(left.map(({ accountId }) => accountId as string)).toEqual([OTHER]);
+    }
+    const copies = await db.collection(SEALED_RECORDS_COLLECTION).find().sort({ _id: 1 }).toArray();
+    expect(copies).toMatchObject([
+      { collection: INBOX, recordId: itemId },
+      { collection: PUSH_SUBSCRIPTIONS, recordId: phone._id.toHexString() },
+    ]);
+    const opened = copies.map(({ accountId, eraseAt, sealed, collection, recordId }) => {
+      expect(accountId).toEqual(new ObjectId(ACCOUNT_ID));
+      expect(eraseAt).toEqual(legalHoldEnd(now));
+      return openSealed(sealed as string, TEST_OPENING_KEY, {
+        service: 'notify',
+        collection: collection as string,
+        recordId: recordId as string,
+      });
+    });
+    expect(opened[0]).toMatchObject({
+      accountId: ACCOUNT_ID,
+      template: 'storeStateOpened@1',
+      params: { state: 'Kerala' },
+    });
+    expect(opened[1]).toEqual({
+      kind: 'session',
+      accountId: ACCOUNT_ID,
+      deviceId: 'dev-phone',
+      sessionId: 'ses-phone',
+      browser: 'Chrome on Android',
+      createdAt: now.toISOString(),
+    });
+
+    // One email, on the ticker's list from the commit on.
+    const [email, ...more] = await records();
+    expect(more).toEqual([]);
+    expect(email).toMatchObject({
+      template: 'accountClosed@1',
+      app: 'seller',
+      status: 'pending',
+      recipient: { accountId: ACCOUNT_ID },
+      params: { app: 'seller', why: 'asked', at: now.toISOString() },
+    });
+    await service.runEmailJob(email?._id.toHexString() ?? '');
+    expect(fake.sent.map(({ to, subject }) => [to, subject])).toEqual([
+      ['ravi.kumar@example.com', 'Your Beautinique Seller account is closed'],
+    ]);
   });
 
   test('D-549: a place short of staff is told once by its event, by email too, and the owner of one with nobody', async () => {

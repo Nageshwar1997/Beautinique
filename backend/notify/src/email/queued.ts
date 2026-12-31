@@ -9,7 +9,7 @@ import { serviceUnavailable } from '@beautinique/backend-server-kit';
 import { istDay, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import type { App } from '@beautinique/shared-contracts';
 import { UnrecoverableError } from 'bullmq';
-import { ObjectId, type Db } from 'mongodb';
+import { ObjectId, type ClientSession, type Db } from 'mongodb';
 import type { ZodType } from 'zod';
 
 import type { NotifyLogger } from '../logger.ts';
@@ -319,6 +319,35 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     run: (recordId) => run(recordId),
   });
 
+  /** The record of a queued email, its template and values checked. */
+  function recordOf(email: QueuedEmail): EmailRecord {
+    const queued = templates.get(email.template);
+    if (queued === undefined)
+      throw new RangeError(`No queued email uses the template ${email.template}.`);
+    const params = queued.params.parse(email.params);
+    const now = clock.now();
+    return {
+      _id: new ObjectId(email.id),
+      kind: 'queued',
+      line: email.line,
+      rank: LINE_RANK[email.line],
+      template: email.template,
+      app: email.app,
+      status: 'pending',
+      sendDay: istDay(now),
+      ...(email.dayOnly === true ? { dayOnly: true as const } : {}),
+      recipient:
+        email.recipient.kind === 'alerts'
+          ? { alerts: true }
+          : { accountId: email.recipient.accountId },
+      params,
+      tries: 0,
+      createdAt: now,
+      updatedAt: now,
+      expireAt: new Date(now.getTime() + keepDays * DAY_MS),
+    };
+  }
+
   return {
     kind: sendKind,
     /** Called once the service's jobs are given to the process's queues (at start). */
@@ -327,31 +356,7 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     },
     /** Records a queued email and puts its job on the queue. Its address is looked up at the send. */
     async queue(email: QueuedEmail): Promise<string> {
-      const queued = templates.get(email.template);
-      if (queued === undefined)
-        throw new RangeError(`No queued email uses the template ${email.template}.`);
-      const params = queued.params.parse(email.params);
-      const now = clock.now();
-      const record: EmailRecord = {
-        _id: new ObjectId(email.id),
-        kind: 'queued',
-        line: email.line,
-        rank: LINE_RANK[email.line],
-        template: email.template,
-        app: email.app,
-        status: 'pending',
-        sendDay: istDay(now),
-        ...(email.dayOnly === true ? { dayOnly: true as const } : {}),
-        recipient:
-          email.recipient.kind === 'alerts'
-            ? { alerts: true }
-            : { accountId: email.recipient.accountId },
-        params,
-        tries: 0,
-        createdAt: now,
-        updatedAt: now,
-        expireAt: new Date(now.getTime() + keepDays * DAY_MS),
-      };
+      const record = recordOf(email);
       const recordId = record._id.toHexString();
       try {
         await records.insertOne(record, { maxTimeMS: QUERY_MAX_TIME_MS });
@@ -374,6 +379,13 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
         );
       });
       return recordId;
+    },
+    /**
+     * Records a queued email in a transaction of its caller, so that it is there only with what it
+     * tells of. The ticker puts its job on the queue: one put here could run before the commit.
+     */
+    async add(email: Omit<QueuedEmail, 'id'>, session: ClientSession): Promise<void> {
+      await records.insertOne(recordOf(email), { session });
     },
     run,
   };

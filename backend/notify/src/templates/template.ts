@@ -45,9 +45,13 @@ const LINE_BREAK = /[\r\n]/;
 // No email has a link (D-419, SR-012): no scheme, no `www.`, no anchor.
 const LINK = /:\/\/|www\.|<a[\s>]|href\s*=/i;
 
-/** Every email's frame: the app's name on top, and a closing line that says to open the app. */
-export function layout(app: App, body: SafeHtml): string {
+/**
+ * Every email's frame: the app's name on top, and a closing line that says to open the app, but for
+ * the email of an account that has none to open any more.
+ */
+export function layout(app: App, body: SafeHtml, { opens = true } = {}): string {
   const name = APP_NAMES[app];
+  const ending = `This email is from ${appPhrase(app)}.${opens ? ' To go on, open the app.' : ''}`;
   return html`<!doctype html>
     <html lang="en">
       <head>
@@ -64,9 +68,7 @@ export function layout(app: App, body: SafeHtml): string {
             ${name}
           </p>
           ${body}
-          <p style="margin:24px 0 0;font-size:12px;color:#6b605c;">
-            This email is from ${appPhrase(app)}. To go on, open the app.
-          </p>
+          <p style="margin:24px 0 0;font-size:12px;color:#6b605c;">${ending}</p>
         </div>
       </body>
     </html>`.text;

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type { SealingKey } from '@beautinique/backend-crypto';
 import {
   createDispatcher,
   createInbox as createEventInbox,
@@ -37,6 +38,7 @@ import type { MongoClient } from 'mongodb';
 
 import { alertSettings, createAlerts } from './alerts/alerts.ts';
 import { createAlertDays } from './alerts/days.ts';
+import { accountClosedHandler } from './closed.ts';
 import { notifyCollections } from './collections.ts';
 import type { NotifyKeys } from './config.ts';
 import { brevoTransport } from './email/brevo.ts';
@@ -93,6 +95,8 @@ export interface NotifyServiceOptions {
   push: PushTransport;
   /** The owner's address of the grave alerts (D-483). */
   alertEmail: string;
+  /** The public key of the legal hold (D-554 rule 15). */
+  holdKey: SealingKey;
   clock: Clock;
   logger: NotifyLogger;
   /** Who asks a route: the gateway's checked session (its ST-3); `undefined` is a 401. */
@@ -283,6 +287,12 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
         await staffShort.changed(aggregate.id, aggregate.version, data, session);
       }),
       ...sellerNewsHandlers({ notices, inbox }),
+      accountClosedHandler({
+        db,
+        clock,
+        holdKey: options.holdKey,
+        addEmail: (email, session) => queued.add(email, session),
+      }),
     ],
   });
   const kit = createServerKit({
@@ -507,5 +517,6 @@ export function openNotifyService(config: NotifyKeys, deps: OpenNotifyDeps): Not
     transport: transportOf(config),
     push: pushOf(config, deps),
     alertEmail: config.NOTIFY_ALERT_EMAIL,
+    holdKey: config.NOTIFY_HOLD_PUBLIC_KEY,
   });
 }

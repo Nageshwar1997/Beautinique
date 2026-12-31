@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { generateSealingKeyPair } from '@beautinique/backend-crypto/break-glass';
 import { envExampleProblems, parseConfig, parseEnvFile } from '@beautinique/backend-config';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { describe, expect, test } from 'vitest';
@@ -15,6 +16,7 @@ const partOf = (text: string, section: string) =>
   parseEnvFile(text.split(`# [${section}]`)[1]?.split(/\n# \[/)[0] ?? '').values;
 
 const vapid = generateVapidKeys();
+const hold = generateSealingKeyPair('h1');
 const LIVE = {
   NODE_ENV: 'production',
   NOTIFY_MONGO_URI: 'mongodb+srv://notify-app@notify.example.net/',
@@ -28,6 +30,7 @@ const LIVE = {
   NOTIFY_VAPID_PUBLIC_KEY: vapid.publicKey,
   NOTIFY_VAPID_PRIVATE_KEY: vapid.privateKey,
   NOTIFY_VAPID_SUBJECT: 'https://master.beautinique.test',
+  NOTIFY_HOLD_PUBLIC_KEY: hold.publicKey,
 };
 const LAPTOP_PUSH = {
   NOTIFY_PUSH_TRANSPORT: 'fake',
@@ -135,5 +138,17 @@ describe('the config of the notify service', () => {
     const push = pushOf(config, deps);
     expect(push.name).toBe('fake');
     expect(push.publicKey).toMatch(/^B[\w-]{86}$/);
+  });
+
+  test('SR-097: the key of the legal hold is a public one: a private key stops the boot', () => {
+    expect(problemKeys(LIVE)).toEqual([]);
+    expect(problemKeys({ ...LIVE, NOTIFY_HOLD_PUBLIC_KEY: hold.privateKey })).toContain(
+      'NOTIFY_HOLD_PUBLIC_KEY',
+    );
+    expect(problemKeys({ ...LIVE, NOTIFY_HOLD_PUBLIC_KEY: 'h1:short' })).toContain(
+      'NOTIFY_HOLD_PUBLIC_KEY',
+    );
+    const uri = `${LIVE.NOTIFY_MONGO_URI}?k=${hold.privateKey}`;
+    expect(problemKeys({ ...LIVE, NOTIFY_MONGO_URI: uri })).toContain('NOTIFY_MONGO_URI');
   });
 });

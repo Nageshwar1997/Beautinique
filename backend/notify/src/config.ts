@@ -8,6 +8,7 @@ import {
   type ConfigRuleProblem,
   type RawValues,
 } from '@beautinique/backend-config';
+import { noPrivateKeysRule, sealingKeySchema } from '@beautinique/backend-crypto';
 import { email, enum as enumOf, string } from 'zod';
 
 import { PUSH_TRANSPORTS } from './push/transport.ts';
@@ -60,6 +61,8 @@ export const notifyConfig = defineConfig({
       VAPID_SUBJECT,
       'NOTIFY_VAPID_SUBJECT is the https address of the Master app.',
     ),
+    /** The public key of the legal hold (D-554 rule 15): its private key is with the owner alone. */
+    NOTIFY_HOLD_PUBLIC_KEY: sealingKeySchema('NOTIFY_HOLD_PUBLIC_KEY'),
   },
   rules: [
     keyModeRule({
@@ -68,6 +71,7 @@ export const notifyConfig = defineConfig({
       prefixes: { brevo: 'xkeysib-', inbox: 'inbox-' },
     }),
     vapidKeysRule,
+    noPrivateKeysRule(),
   ],
 });
 

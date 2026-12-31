@@ -1,3 +1,6 @@
+import { parseSealingKey } from '@beautinique/backend-crypto';
+import { generateSealingKeyPair, parseOpeningKey } from '@beautinique/backend-crypto/break-glass';
+
 import type { CodeEmail } from '../../src/email/codes.ts';
 import {
   EmailNotSent,
@@ -128,3 +131,8 @@ export function subscriptionOf(token: string) {
     auth: 'A'.repeat(22),
   };
 }
+
+const pair = generateSealingKeyPair('h1');
+/** The keys of the tests' legal hold (D-554 rule 15): only a test has the private one. */
+export const TEST_HOLD_KEY = parseSealingKey(pair.publicKey, 'NOTIFY_HOLD_PUBLIC_KEY');
+export const TEST_OPENING_KEY = parseOpeningKey(pair.privateKey);

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 
 import { ALERT_KIND_NAMES, ALERT_KINDS } from '../src/alerts/kinds.ts';
 import { CODE_PURPOSES } from '../src/purposes.ts';
+import { accountClosedEmailTemplate } from '../src/templates/account-closed.ts';
 import { alertEmailTemplate, QUEUED_TEMPLATES } from '../src/templates/alert.ts';
 import { codeTemplate, istTimeOf } from '../src/templates/code.ts';
 import { INBOX_TEMPLATES } from '../src/inbox/templates.ts';
@@ -301,6 +302,44 @@ describe('the account’s security email (SR-028, D-489 rule 6)', () => {
     }
     const unnamed = securityEmailTemplate.render({ kind: 'roleEnding', app: 'admin', at: end });
     expect(unnamed.text).toContain('app: its last day is 25 Jan 2027.');
+  });
+});
+
+describe('a closed account (D-554 rules 9, 12 and 13)', () => {
+  const at = '2026-12-31T06:00:00.000Z';
+  const queued = QUEUED_TEMPLATES.get('accountClosed@1');
+
+  test.each([
+    ['asked', 'closed, as we were asked to do', 'If you did not ask for this, tell Beautinique'],
+    ['storeClosed', 'The store you worked for was closed', 'you can make a new account'],
+    ['roleEnded', 'ended 30 days ago', 'you can make a new account'],
+  ] as const)('%s: why, what became of its data, and what to do', (why, line, act) => {
+    const email = accountClosedEmailTemplate.render({ app: 'seller', why, at });
+    expect(email.subject).toBe('Your Beautinique Seller account is closed');
+    for (const part of [email.text, email.html]) {
+      expect(part).toContain(line);
+      expect(part).toContain('In Beautinique Seller, on 31 Dec 2026, 11:30 am');
+      expect(part).toContain('You can no longer sign in');
+      expect(part).toContain('The law asks us to keep some records for a time');
+      expect(part).toContain(act);
+      // There is no account to open the app with.
+      expect(part).not.toContain('open the app');
+      expect(part).not.toMatch(LINKISH);
+    }
+  });
+
+  test('its queued values are the app, why and when only, and it goes while identity knows the address', () => {
+    const params = { app: 'seller', why: 'asked', at };
+    expect(queued?.template).toBe(accountClosedEmailTemplate);
+    expect(queued?.params.safeParse(params).success).toBe(true);
+    for (const wrong of [
+      { ...params, app: 'partner' },
+      { ...params, why: 'other' },
+      { ...params, at: '31 Dec 2026' },
+      { ...params, email: 'a@example.com' },
+    ])
+      expect(queued?.params.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    expect(queued?.maxAgeDays).toBe(6);
   });
 });
 
