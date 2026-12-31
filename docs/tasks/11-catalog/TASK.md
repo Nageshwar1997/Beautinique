@@ -1,6 +1,6 @@
 # TASK 11: catalog (sellers, products, daam, search aur reviews)
 
-> **Status:** v1.0.9 (2026-12-30). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me; ST-2 ho gaya (PR #264 merge, `590fdcb8`; D-553), roop §3.8 me; dono live nahi (ab release). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 5 / 29 points.
+> **Status:** v1.0.10 (2026-12-31). Halat: implementation; ST-1 ho gaya (PR #261 merge, `342269b6`; D-552), roop §3.7 me; ST-2 ho gaya (PR #264 merge, `590fdcb8`; D-553), roop §3.8 me; dono live nahi (ab release). Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 5 / 33 points.
 
 ## 1. Lakshya
 
@@ -27,6 +27,9 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 3. Seller ka block (naam, pata, customer care, seller ka grievance officer) ke bina seller live nahi (D-238, AC-CATALOG-8).
 4. Staff ki manzoori ke baad hi seller live; jisne reject kiya wo appeal tay nahi karta (D-084, SR-038); har badlav pe `catalog.seller.statusChanged`, jisse identity seller ka grant deti hai.
 5. Apna brand (Unibelle) sirf apne seller account se, koi shortcut nahi (D-031, D-271).
+6. Manzoori ke baad (D-552 niyam 11, D-554 niyam 1): customer care aur grievance officer ke contact Account Owner khud badle, turant, audit ke saath (`08` ST-7 ke PR me). Business naam, pata, brand, GSTIN aur dastavez ka badlav phir Seller Ops ki jaanch se (ST-13); jawab aane tak dukaan purane record se chalti hai.
+7. Seller badalna (D-075 niyam 3, D-552 niyam 5, D-554 niyam 10): brand ka maalik khud aaye, ya dukaan ka maalik badle: notice, naye insaan ka agreement aur dastavez, aur Seller Ops ki haan (ST-14).
+8. Dukaan band hona (D-554 niyam 13): brand aur GSTIN khaali, record me sirf business ka naam, states aur GSTIN; pata aur contacts rok wali copy me; dastavez kisi screen pe nahi, GST certificate 72 mahine aur baaki 3 saal baad delete (D-193, D-227).
 
 ### 3.2 Catalog (charan 5)
 
@@ -171,7 +174,9 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ST-10 | Moderation, reports aur seller ka reviews dekhna                               | 11     | M (2)  | Baaki |
 | ST-11 | Seller ke udhaar pe block ke kadam                                             | 12     | S (1)  | Baaki |
 | ST-12 | Home carousel ki slides: data, Home ka API, link ki jaanch (D-496)             | 5      | M (2)  | Baaki |
-|       | **Kul**                                                                        |        | **29** |       |
+| ST-13 | Manzoori ke baad business, brand, GSTIN aur dastavez ka badlav, phir jaanch se | 4      | M (2)  | Baaki |
+| ST-14 | Seller badalna: brand ka maalik ya dukaan ka maalik, Seller Ops ki haan se     | 6      | M (2)  | Baaki |
+|       | **Kul**                                                                        |        | **33** |       |
 
 ## Change log
 
@@ -181,3 +186,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.1  | 2026-12-10 | Home ka carousel (D-496): §3.2 niyam 7, §5 me `home_slides`, §6 me routes, naya ST-12 (charan 5, M); 29 points. |
 | v1.0.2  | 2026-12-23 | §3.2 niyam 1: categories teen level ki, ek line ke parichay ke saath, Customer ke menu ke liye (D-542).         |
 | v1.0.3 se v1.0.9 | 2026-12-30 | ST-1 ke design ke sawal (G82) aur unka faisla (D-552). ST-1 ka code: naya §3.7; §5 me `applications` aur `seller_documents`; §6 me 15 routes. ST-1 ho gaya: PR #261 merge. §3.7: purane form ka code `CONFLICT`. `documentAdd` ki rate class `write` (`17` ST-2 ke PR me). §7: scope ka matrix (RT-35). ST-2 ka roop aur code: naya §3.8 (D-553), §5 me `store_states`, §6 me naye routes. §3.7 ke niyam 8 aur 9: haq kiske paas, aur event kaun leta hai. ST-2 ho gaya: PR #264 merge (`590fdcb8`), live nahi; 5 / 29. |
+| v1.0.10 | 2026-12-31 | §3.1 niyam 6 se 8 (D-554): manzoori ke baad ke badlav, seller badalna aur dukaan band hona. Naye ST-13 (charan 4) aur ST-14 (charan 6), dono M; 33 points. |
