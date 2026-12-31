@@ -1,6 +1,6 @@
 # @beautinique/frontend-staff
 
-The Staff page of Beautinique's staff apps: the people whose roles a person gives, their places and last days, and the invites that wait. Master and Super Admin show the same page, each person with their own area alone.
+The Staff page of Beautinique's staff apps: the people whose roles a person gives, their places and last days, and the invites that wait. Master and Super Admin show the same page, each person with their own area alone. The Seller app makes the Staff page of a store from its parts: that one has other roles and no places.
 
 ## Install
 
@@ -62,6 +62,15 @@ const pages = [
 - `FindPeople` (`find`, `onFind`, `label?`): the "Name or email" search of a list, which never goes into the address. Master's list of the sellers has it too.
 - `nameOf`, `ROLE_NAMES`, `underRole`, and the type `StaffMember`: a person's name, or their email until they have one, and the roles in words.
 
+The parts of the page, for one with roles of its own (Seller's, D-554). They need the staff session, but no `StaffProvider`:
+
+- `StaffFrame` (`about`, `views`, `refresh`): the page with its title, its tabs in the address and "Refresh". A view (`StaffView`) has its `id`, `label`, the `routeKey` of what it reads, and `show(part)`, where `part` is the region that takes the focus when a button has gone.
+- `ListLoading` and `EmptyNote`: a list that loads, and one with nobody in it.
+- `FormDialog` (`title`, `description`, `isOpen`, `focusAfter`, `onClose`, `children(onSending)`) with `FormButtons`: a form of one person, which stays while it is sent. `useLast` keeps the words of a dialog while it closes.
+- `TakeAwayDialog`: the question before a role or an invite goes. When the answer was lost, it reads the list again and says how it went.
+- `PersonFields`, `RoleField`, `LastDayField`, with `personChecks(today)`, `lastDayField(today)` and `lastDayMax(today)`: the fields of an invite and their checks, inside a `Form`.
+- `InviteList` (`invites`, `calls`, `canChange`, `rows`, `part`): the invites that wait, each with "Send again" and "Cancel the invite". `invitedToast` is what an invite says once it is made.
+
 What a person may see, give and take away is the server's to decide: the page shows what it answers.
 
 ## Development
@@ -72,4 +81,4 @@ What a person may see, give and take away is the server's to decide: the page sh
 
 ## Visibility
 
-Really: **private**. It is the inside of two staff apps and has no use outside them; it holds no secret and decides nothing (the server checks every scope, role and code). Every package is published publicly (D-445); this is only to understand it.
+Really: **private**. It is the inside of three apps and has no use outside them; it holds no secret and decides nothing (the server checks every scope, role and code). Every package is published publicly (D-445); this is only to understand it.

@@ -1,20 +1,17 @@
-import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
-import { ConfirmDialog, dayWords, useSubmitChange } from '@beautinique/frontend-areas';
-import { isStepUpCancelled, useDashboardAuth, useStepUp } from '@beautinique/frontend-auth-ui';
-import { Button, Dialog } from '@beautinique/frontend-components';
+import { dayWords, useSubmitChange } from '@beautinique/frontend-areas';
+import { useDashboardAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import {
   ComboBoxFormField,
-  DateFormField,
   Form,
   FormError,
   SubmitButton,
   useZodForm,
 } from '@beautinique/frontend-forms';
 import { AREA_ROLE_LEVELS, isNationalRole } from '@beautinique/shared-contracts';
-import { useMutation } from '@tanstack/react-query';
-import { useState, type ReactNode, type RefObject } from 'react';
+import type { RefObject } from 'react';
 import { strictObject, string } from 'zod';
 
+import { FormButtons, FormDialog, TakeAwayDialog, useLast } from './dialogs.tsx';
 import {
   aRole,
   lastDayField,
@@ -27,6 +24,7 @@ import {
   type StaffGrant,
   type StaffMember,
 } from './parts.ts';
+import { LastDayField } from './person-fields.tsx';
 import { PlaceFields } from './place-fields.tsx';
 import { useReadPageAgain, useStaffClient } from './provider.tsx';
 
@@ -49,25 +47,6 @@ interface FormProps {
   today: string;
   onSending: (isSending: boolean) => void;
   onDone: () => void;
-}
-
-function FormButtons({
-  isBusy,
-  onCancel,
-  children,
-}: {
-  isBusy: boolean;
-  onCancel: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-      <Button variant="outline" onPress={onCancel} isDisabled={isBusy}>
-        Cancel
-      </Button>
-      {children}
-    </div>
-  );
 }
 
 function GiveForm({
@@ -126,15 +105,7 @@ function GiveForm({
           {(field) => <ComboBoxFormField control={form.control} name="placeCode" {...field} />}
         </PlaceFields>
       )}
-      <DateFormField
-        control={form.control}
-        name="lastDay"
-        label="Last day"
-        description="A year away at most."
-        minValue={today}
-        maxValue={lastDayMax(today)}
-        isRequired
-      />
+      <LastDayField today={today} description="A year away at most." />
       <FormButtons isBusy={form.formState.isSubmitting} onCancel={onDone}>
         <SubmitButton variant="primary">
           {isNational ? 'Give the role' : 'Give the place'}
@@ -182,15 +153,7 @@ function MoveForm({
       }
     >
       <FormError />
-      <DateFormField
-        control={form.control}
-        name="lastDay"
-        label="Last day"
-        description="From today to a year away."
-        minValue={today}
-        maxValue={lastDayMax(today)}
-        isRequired
-      />
+      <LastDayField today={today} description="From today to a year away." />
       <FormButtons isBusy={form.formState.isSubmitting} onCancel={onDone}>
         <SubmitButton variant="primary">Change</SubmitButton>
       </FormButtons>
@@ -210,24 +173,22 @@ const giveWords = ({ member, role }: Extract<Asked, { what: 'give' }>) =>
         about: `As ${aRole(role)}, the role they have.`,
       };
 
-/** The dialog of a form: while its change is on its way it stays, since a failure must find it. */
-export function FormDialog({
+/** The dialog of a person's form: another place, or another last day. */
+export function MemberDialog({
   asked,
   today,
+  focusAfter,
   onClose,
 }: {
   asked: Asked | null;
   today: string;
+  focusAfter: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
   const open = asked?.what === 'give' || asked?.what === 'move' ? asked : null;
-  // The last one stays on the dialog while it leaves.
-  const [last, setLast] = useState(open);
-  if (open !== null && open !== last) setLast(open);
-  const [isSending, setSending] = useState(false);
-  const props = { today, onSending: setSending, onDone: onClose };
+  const last = useLast(open);
   return (
-    <Dialog
+    <FormDialog
       title={last?.what === 'give' ? giveWords(last).title : 'Change the last day'}
       description={
         last === null
@@ -237,16 +198,19 @@ export function FormDialog({
             : `${nameOf(last.member)}, ${placeWords(last.grant.place)}.`
       }
       isOpen={open !== null}
-      onOpenChange={(isOpen) => {
-        if (!isOpen && !isSending) onClose();
-      }}
+      focusAfter={focusAfter}
+      onClose={onClose}
     >
-      {last === null ? null : last.what === 'give' ? (
-        <GiveForm key={last.member.accountId} member={last.member} role={last.role} {...props} />
-      ) : (
-        <MoveForm key={last.grant.id} member={last.member} grant={last.grant} {...props} />
-      )}
-    </Dialog>
+      {(onSending) => {
+        const props = { today, onSending, onDone: onClose };
+        if (last === null) return null;
+        return last.what === 'give' ? (
+          <GiveForm key={last.member.accountId} member={last.member} role={last.role} {...props} />
+        ) : (
+          <MoveForm key={last.grant.id} member={last.member} grant={last.grant} {...props} />
+        );
+      }}
+    </FormDialog>
   );
 }
 
@@ -263,77 +227,42 @@ export function RemoveDialog({
   onSent: () => void;
   onClose: () => void;
 }) {
-  const open = asked?.what === 'remove' ? asked : null;
-  const [last, setLast] = useState(open);
-  if (open !== null && open !== last) setLast(open);
   const client = useStaffClient();
-  const stepUp = useStepUp();
-  const { toasts } = useDashboardAuth();
-  const readPageAgain = useReadPageAgain();
-  type Taken = NonNullable<typeof open>;
-  const taken = ({ member, grant }: Taken) => {
-    toasts.add({
-      title: `${nameOf(member)} no longer has ${takenWords(grant.place)}`,
-      tone: 'success',
-    });
-  };
-  const remove = useMutation({
-    mutationFn: ({ member, grant }: Taken) =>
-      stepUp.run(
-        () => client.roleRemove({ params: { accountId: member.accountId, grantId: grant.id } }),
-        `Take ${takenWords(grant.place)} away from ${nameOf(member)}`,
-      ),
-    onSuccess: (_answer, what) => {
-      taken(what);
-    },
-    onError: async (error, what) => {
-      if (isStepUpCancelled(error)) return;
-      const failure = toUiError(error, client.roleRemove.route);
-      const went = await outcomeOf(failure, readAgain, (staff) => {
-        const now = staff.find(({ accountId }) => accountId === what.member.accountId);
-        return now === undefined ? undefined : !now.grants.some(({ id }) => id === what.grant.id);
-      });
-      if (went === 'done') {
-        taken(what);
-        return;
-      }
-      toasts.add({
-        title: went === 'unknown' ? 'Not known whether it was taken away' : 'Not taken away',
-        description: failure.message,
-        tone: 'error',
-      });
-    },
-    onSettled: async () => {
-      onSent();
-      onClose();
-      await readPageAgain();
-    },
-  });
+  const refresh = useReadPageAgain();
   return (
-    <ConfirmDialog
-      title={
-        last === null
-          ? 'Take the place away?'
-          : `Take ${takenWords(last.grant.place)} away from ${nameOf(last.member)}?`
-      }
-      isOpen={open !== null}
-      focusAfter={focusAfter}
-      isPending={remove.isPending}
+    <TakeAwayDialog
+      asked={asked?.what === 'remove' ? asked : null}
+      title={({ member, grant }) => `Take ${takenWords(grant.place)} away from ${nameOf(member)}?`}
       confirm="Take away"
-      destructive
-      onConfirm={() => {
-        if (open !== null) remove.mutate(open);
+      route={client.roleRemove.route}
+      send={({ member, grant }) =>
+        client.roleRemove({ params: { accountId: member.accountId, grantId: grant.id } })
+      }
+      action={({ member, grant }) => `Take ${takenWords(grant.place)} away from ${nameOf(member)}`}
+      done={({ member, grant }) => `${nameOf(member)} no longer has ${takenWords(grant.place)}`}
+      failed={{ notDone: 'Not taken away', unknown: 'Not known whether it was taken away' }}
+      readAgain={readAgain}
+      isDone={(staff, { member, grant }) => {
+        const now = staff.find(({ accountId }) => accountId === member.accountId);
+        return now === undefined ? undefined : !now.grants.some(({ id }) => id === grant.id);
       }}
+      refresh={refresh}
+      focusAfter={focusAfter}
+      onSent={onSent}
       onClose={onClose}
     >
-      <p>It works at once.</p>
-      {last?.member.grants.length === 1 && last.member.elsewhere !== true ? (
-        <p>
-          {last.grant.place === null
-            ? 'They are signed out and cannot sign in until they have the role again.'
-            : 'This is their only place: they are signed out and cannot sign in until they have one.'}
-        </p>
-      ) : null}
-    </ConfirmDialog>
+      {({ member, grant }) => (
+        <>
+          <p>It works at once.</p>
+          {member.grants.length === 1 && member.elsewhere !== true ? (
+            <p>
+              {grant.place === null
+                ? 'They are signed out and cannot sign in until they have the role again.'
+                : 'This is their only place: they are signed out and cannot sign in until they have one.'}
+            </p>
+          ) : null}
+        </>
+      )}
+    </TakeAwayDialog>
   );
 }

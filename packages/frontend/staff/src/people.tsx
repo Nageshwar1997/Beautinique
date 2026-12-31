@@ -8,7 +8,7 @@ import {
 } from '@beautinique/frontend-areas';
 import { useDashboardAuth } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
-import { Badge, Button, FieldRow, Skeleton } from '@beautinique/frontend-components';
+import { Badge, Button, FieldRow } from '@beautinique/frontend-components';
 import { Form, SubmitButton, TextFormField, useZodForm } from '@beautinique/frontend-forms';
 import { PlusIcon, SearchIcon } from '@beautinique/frontend-icons';
 import { formatDate, istDay } from '@beautinique/shared-clock';
@@ -25,7 +25,8 @@ import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { strictObject, string } from 'zod';
 
 import { STAFF_PATH } from './address.ts';
-import { FormDialog, RemoveDialog, type Asked } from './member-dialogs.tsx';
+import { EmptyNote, ListLoading } from './frame.tsx';
+import { MemberDialog, RemoveDialog, type Asked } from './member-dialogs.tsx';
 import {
   givenRoleOf,
   nameOf,
@@ -335,17 +336,9 @@ export function PeopleTab({ part, role, roles, action }: PeopleTabProps) {
         <ReadProblem page={pages} route={client.staff.route} what="The staff" />
       )}
       {pages.isPending ? (
-        <div aria-busy="true" className="flex flex-col gap-4">
-          <p role="status" className="sr-only">
-            Loading the staff
-          </p>
-          <Skeleton className="h-48 w-full" />
-          <Skeleton className="h-48 w-full" />
-        </div>
+        <ListLoading>Loading the staff</ListLoading>
       ) : pages.data === undefined ? null : staff.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border p-8 text-center text-foreground-muted">
-          {emptyWords(role, find)}
-        </p>
+        <EmptyNote>{emptyWords(role, find)}</EmptyNote>
       ) : (
         <div ref={list} className="grid items-start gap-4 lg:grid-cols-2">
           {staff.map((member, index) => (
@@ -377,7 +370,7 @@ export function PeopleTab({ part, role, roles, action }: PeopleTabProps) {
           Load more
         </Button>
       ) : null}
-      <FormDialog asked={asked} today={istDay(clock.now())} onClose={close} />
+      <MemberDialog asked={asked} today={istDay(clock.now())} focusAfter={part} onClose={close} />
       <RemoveDialog
         asked={asked}
         focusAfter={part}
