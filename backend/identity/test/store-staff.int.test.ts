@@ -10,7 +10,7 @@ import {
   STORE_STAFF_KEPT_DAYS,
   storeRoleEndingEvent,
 } from '@beautinique/shared-contracts';
-import { ObjectId } from 'mongodb';
+import { ObjectId, type ClientSession, type Db } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { ACCOUNTS } from '../src/accounts.ts';
@@ -27,6 +27,7 @@ import {
 import {
   SELLER_GRANTS,
   STORE_GRANTS,
+  STORE_LIMITS,
   type SellerGrantRecord,
   type StoreGrantRecord,
 } from '../src/grant-records.ts';
@@ -92,6 +93,49 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       ?.issues;
   /** The last thing that audit keeps. */
   const lastEntry = async () => (await audited()).at(-1);
+  /** The fields of the last entry in the order of `shown`: what stays as it was is there too. */
+  const lastChanges = async () =>
+    [...((await lastEntry())?.changes ?? [])].sort((a, b) => a.field.localeCompare(b.field));
+  const placeOf = ({ sellerId } = mine) => `seller:${sellerId}`;
+
+  /** Another's change of the same records, open in a transaction while `work` runs. */
+  const withOpen = async <T>(
+    change: (at: Db, session: ClientSession) => Promise<unknown>,
+    work: (session: ClientSession) => Promise<T>,
+  ): Promise<T> => {
+    const { own } = bench.now();
+    return own.withSession(async (session) => {
+      session.startTransaction();
+      await change(own.db(db().databaseName), session);
+      return work(session);
+    });
+  };
+  const waited = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** The answer to what was asked before another's change was there, and written after it. */
+  const crossed = (
+    change: (at: Db, session: ClientSession) => Promise<unknown>,
+    ask: () => Promise<Answer>,
+  ) =>
+    withOpen(change, async (session) => {
+      const asked = ask();
+      await waited(250);
+      await session.commitTransaction();
+      return asked;
+    });
+  const inviteGone = (name: string) => (at: Db, session: ClientSession) =>
+    at.collection(STORE_INVITES).deleteOne({ emailNorm: emailOf(name) }, { session });
+  /** The database takes no event for a while, so no change can say what it did. */
+  const withoutEvents = async <T>(work: () => Promise<T>): Promise<T> => {
+    const [found] = await db()
+      .listCollections({ name: OUTBOX_COLLECTION }, { nameOnly: false })
+      .toArray();
+    const validator = (found as { options?: { validator?: object } }).options?.validator ?? {};
+    await db().command({
+      collMod: OUTBOX_COLLECTION,
+      validator: { $and: [validator, { type: 'none' }] },
+    });
+    return work().finally(() => db().command({ collMod: OUTBOX_COLLECTION, validator }));
+  };
 
   interface Listed {
     people: Record<string, unknown>[];
@@ -201,6 +245,7 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       expect(await lastEntry()).toMatchObject({
         action: 'identity.invite.accepted',
         target: { type: 'account', id: accountId },
+        changes: shown(null, { role: WITHOUT, place: placeOf(), lastDay: LAST_DAY }),
       });
       expect(await listed()).toMatchObject({
         people: [
@@ -244,6 +289,7 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
         'identity.invite.accepted',
         'identity.authenticator.enrolled',
       ]);
+      expect(await lastChanges()).toEqual(shown(null, { purpose: 'invite' }));
       expect((await listed()).people).toEqual([expect.objectContaining({ authenticator: true })]);
 
       const other = await invited(mine, 'gopal', { role: WITH_ONE });
@@ -269,6 +315,7 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
           [400, 'IDENTITY_INVITE_OTHER_APP'],
           [400, 'IDENTITY_INVITE_OTHER_APP'],
         ]);
+        for (const answer of answers) expect(messageOf(answer)).toContain('Seller');
       }
       expect((await accept(token)).status).toBe(200);
     });
@@ -320,7 +367,11 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
 
       const again = await sendAgain(id);
       expect([again.status, again.json['expired']]).toEqual([200, false]);
-      expect(await lastEntry()).toMatchObject({ action: 'identity.invite.sentAgain' });
+      expect(await lastEntry()).toMatchObject({
+        action: 'identity.invite.sentAgain',
+        target: { type: 'invite', id },
+        changes: shown(null, { role: WITHOUT, place: placeOf() }),
+      });
       const fresh = codes.at(-1)?.code ?? '';
       expect(refusal(await accept(token))).toEqual([400, 'IDENTITY_SETUP_INVALID']);
       expect((await begin(fresh)).status).toBe(200);
@@ -338,11 +389,26 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
 
     test('an invite whose last day has passed is not sent again', async () => {
       const lastDay = istDay(START);
-      const { id, token } = await invited(mine, 'mohan', { lastDay });
+      const { id } = await invited(mine, 'mohan', { lastDay });
+      // On the day itself it is.
+      expect((await sendAgain(id)).status).toBe(200);
       clock.advance(DAY);
+      const token = codes.at(-1)?.code ?? '';
       expect(refusal(await begin(token))).toEqual([400, 'IDENTITY_SETUP_INVALID']);
-      expect(refusal(await sendAgain(id))).toEqual([400, 'VALIDATION_FAILED', 'lastDay']);
-      expect(codes).toHaveLength(1);
+      const late = await sendAgain(id);
+      expect(refusal(late)).toEqual([400, 'VALIDATION_FAILED', 'lastDay']);
+      expect(wordsOf(late)?.[0]?.message).toContain('Cancel the invite and make a new one.');
+      expect(codes).toHaveLength(2);
+    });
+
+    test('of two invites, the newest is first, and the one sent again is the one with a new code', async () => {
+      const first = await invited(mine, 'mohan');
+      const second = await invited(mine, 'lata');
+      expect((await listed()).invites.map(({ id }) => id)).toEqual([second.id, first.id]);
+      expect((await sendAgain(second.id)).status).toBe(200);
+      expect(refusal(await begin(second.token))).toEqual([400, 'IDENTITY_SETUP_INVALID']);
+      expect((await begin(codes.at(-1)?.code ?? '')).status).toBe(200);
+      expect((await begin(first.token)).status).toBe(200);
     });
 
     test('an invite whose email did not go is there to be sent again', async () => {
@@ -511,6 +577,56 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       expect(await owners.countDocuments({ sellerId: mine.sellerId })).toBe(1);
     });
 
+    test('of two invites of one store to one email, the later hears that the first is there', async () => {
+      const { id } = await invited(mine, 'mohan');
+      const sent = await inviteOf('mohan');
+      expect((await cancel(id)).status).toBe(204);
+      const answer = await crossed(
+        (at, session) => at.collection(STORE_INVITES).insertOne({ ...sent }, { session }),
+        () => inviteTo(mine, 'mohan'),
+      );
+      expect(refusal(answer)).toEqual([409, 'IDENTITY_INVITE_EXISTS', 'email']);
+      expect(await invites()).toBe(1);
+    });
+
+    test('an invite that is cancelled meanwhile is not sent, cancelled, started or accepted', async () => {
+      const asks: [string, (invite: { id: string; token: string }) => Promise<Answer>][] = [
+        ['sent', ({ id }) => sendAgain(id)],
+        ['cancelled', ({ id }) => cancel(id)],
+        ['started', ({ token }) => begin(token)],
+      ];
+      for (const [name, ask] of asks) {
+        const invite = await invited(mine, name, { role: WITH_ONE });
+        const answer = await crossed(inviteGone(name), () => ask(invite));
+        expect(refusal(answer), name).toEqual(
+          name === 'started' ? [400, 'IDENTITY_SETUP_INVALID'] : [404, 'NOT_FOUND'],
+        );
+      }
+      const { token } = await invited(mine, 'mohan');
+      const accepted = await crossed(inviteGone('mohan'), () => accept(token));
+      expect(refusal(accepted)).toEqual([400, 'IDENTITY_SETUP_INVALID']);
+      expect(await accountsOf('mohan')).toBe(0);
+      expect(await listed()).toMatchObject({ people: [], invites: [] });
+    });
+
+    test('an accept that the database keeps waiting is a 503, and works when it is tried again', async () => {
+      const { token } = await invited(mine, 'mohan');
+      const answer = await withOpen(inviteGone('mohan'), async (session) => {
+        const state = { done: false };
+        const asked = accept(token).finally(() => {
+          state.done = true;
+        });
+        while (!state.done) {
+          clock.advance(SECOND);
+          await waited(20);
+        }
+        await session.abortTransaction();
+        return asked;
+      });
+      expect(refusal(answer)).toEqual([503, 'SERVICE_UNAVAILABLE']);
+      expect((await accept(token)).status).toBe(200);
+    });
+
     test('an email that made its own account meanwhile joins no store', async () => {
       const { token } = await invited(mine, 'mohan');
       await service.accounts.create({
@@ -521,6 +637,42 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       expect(refusal(await accept(token))).toEqual([400, 'IDENTITY_SETUP_INVALID']);
       expect((await listed()).people).toEqual([]);
       expect(await accountsOf('mohan')).toBe(1);
+    });
+  });
+
+  describe('RT: a change and its audit entry are one', () => {
+    test('with no place for the entry, nothing is changed', async () => {
+      const person = await joined(mine, 'mohan', { lastDay: '2027-01-24' });
+      const gone = await joined(mine, 'gopal');
+      expect((await remove(gone.accountId)).status).toBe(204);
+      const { id, token } = await invited(mine, 'farid', { role: WITH_ONE });
+      const secret = String((await begin(token)).json['secret']);
+      await allow(emailOf('new'));
+      const [grant] = await service.storeStaff.endingSoon();
+      if (grant === undefined) throw new Error('The role of 24 January ends soon.');
+      const all = () =>
+        Promise.all(
+          [STORE_INVITES, STORE_GRANTS, STORE_LIMITS, ACCOUNTS, CONSENTS, 'credentials'].map(
+            (name) => db().collection(name).find({}).sort({ _id: 1 }).toArray(),
+          ),
+        );
+      const before = await all();
+      const asks: [string, () => Promise<Answer>][] = [
+        ['invite', () => inviteTo(mine, 'new')],
+        ['send again', () => sendAgain(id)],
+        ['cancel', () => cancel(id)],
+        ['accept', () => accept(token, { code: codeNow(secret) })],
+        ['change', () => change(person.accountId, { role: 'complianceQuality' })],
+        ['remove', () => remove(person.accountId)],
+        ['give again', () => giveAgain(gone.accountId)],
+      ];
+      await withoutEvents(async () => {
+        for (const [name, ask] of asks) expect((await ask()).status, name).toBe(500);
+        await expect(service.storeStaff.reminded(grant, 'job-1')).rejects.toThrow();
+      });
+      expect(await all()).toEqual(before);
+      // With the place for it, each is done.
+      expect((await accept(token, { code: codeNow(secret) })).status).toBe(200);
     });
   });
 
@@ -555,18 +707,80 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
         action: 'identity.grant.changed',
         target: { type: 'account', id: person.accountId },
       });
+      // The entry says of which role and store, and what changed alone.
+      const place = placeOf();
+      expect(await lastChanges()).toEqual(
+        shown(
+          { role: WITHOUT, place, lastDay: LAST_DAY },
+          { role: WITHOUT, place, lastDay: '2027-07-31' },
+        ),
+      );
       expect(await endsOf(person.accountId)).toEqual([null]);
+      // There is no authenticator to set up for a last day.
+      expect((await grantOf(person.accountId))?.enroll).toBeUndefined();
 
       const changed = await change(person.accountId, {
         role: 'complianceQuality',
         lastDay: '2027-07-31',
       });
       expect(changed.json).toMatchObject({ role: 'complianceQuality', lastDay: '2027-07-31' });
+      expect(await lastChanges()).toEqual(
+        shown({ role: WITHOUT, place }, { role: 'complianceQuality', place }),
+      );
       expect(await endsOf(person.accountId)).toEqual(['role']);
       expect((await grantOf(person.accountId))?.role).toBe('complianceQuality');
       expect(await db().collection(STORE_GRANTS).countDocuments({})).toBe(1);
       // The browser is still a known one: the password signs in.
       expect((await password(person.email, device)).json['next']).toBe('done');
+      clock.advance(SECOND);
+      expect((await change(person.accountId, {})).status).toBe(200);
+      expect(await lastChanges()).toEqual(
+        shown(
+          { role: 'complianceQuality', place, lastDay: '2027-07-31' },
+          { role: WITHOUT, place, lastDay: LAST_DAY },
+        ),
+      );
+    });
+
+    test('SR-024: a session that is open knows of each change at its next request', async () => {
+      const person = await joined(mine, 'mohan');
+      const device = await signInByEmail(person.email);
+      const opened = async () => {
+        const answer = await password(person.email, device);
+        return answer.cookies.get(SESSION_COOKIES.access) ?? '';
+      };
+      const seenBy = async (token: string) => {
+        const input = { token, app: 'seller', background: false } as const;
+        const checked = await service.sessions.authenticate(input);
+        if (!('actor' in checked)) return checked;
+        return [...new Set(checked.actor.grants.map((grant) => grant.validUntil))];
+      };
+      const until = (lastDay: string) => [Date.parse(`${lastDay}T18:30:00.000Z`)];
+      let token = await opened();
+      expect(await seenBy(token)).toEqual(until(LAST_DAY));
+      expect((await change(person.accountId, { lastDay: '2027-07-31' })).status).toBe(200);
+      expect(await seenBy(token)).toEqual(until('2027-07-31'));
+      clock.advance(SECOND);
+      expect((await change(person.accountId, { role: 'complianceQuality' })).status).toBe(200);
+      expect(await seenBy(token)).toEqual({ problem: 'ended' });
+
+      token = await opened();
+      expect(await seenBy(token)).toEqual(until(LAST_DAY));
+      clock.advance(SECOND);
+      expect((await remove(person.accountId)).status).toBe(204);
+      expect(await seenBy(token)).toEqual({ problem: 'ended' });
+
+      // One whose role ran out by itself keeps the session, with nothing in it, until a role is there.
+      clock.advance(SECOND);
+      const today = istDay(clock.now());
+      expect((await giveAgain(person.accountId, { lastDay: today })).status).toBe(201);
+      clock.set(new Date(`${today}T18:29:00.000Z`));
+      token = await opened();
+      expect(await seenBy(token)).toEqual(until(today));
+      clock.set(new Date(`${today}T18:30:00.000Z`));
+      expect(await seenBy(token)).toEqual([]);
+      expect((await giveAgain(person.accountId)).status).toBe(201);
+      expect(await seenBy(token)).toEqual(until(LAST_DAY));
     });
 
     test('a change of a form that is old is a 409, and the same again changes nothing', async () => {
@@ -606,9 +820,17 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       expect(await service.grants.ofSeller(later.accountId)).toEqual([]);
 
       const seen = await seenOf(person.accountId);
+      // The newest is first.
+      expect((await listed()).people.map(({ email }) => email)).toEqual([
+        later.email,
+        person.email,
+      ]);
       await db()
         .collection(ACCOUNTS)
         .deleteOne({ emailNorm: emailOf('mohan') });
+      expect(await service.storeStaff.rolesOf([later.accountId])).toEqual(
+        new Map([[later.accountId, WITHOUT]]),
+      );
       expect((await listed()).people.map(({ email }) => email)).toEqual([later.email]);
       expect(refusal(await change(person.accountId, { seen }))).toEqual([404, 'NOT_FOUND']);
     });
@@ -660,13 +882,23 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
         expect(messageOf(answer)).toBe(ROLE_ENDED_MESSAGE);
       }
 
+      const past = await giveAgain(person.accountId, { lastDay: addIstDays(today, -1) });
+      expect(refusal(past)).toEqual([400, 'VALIDATION_FAILED', 'lastDay']);
       const given = await giveAgain(person.accountId, { role: 'complianceQuality' });
       expect([given.status, given.json['keptUntil'], given.json['role']]).toEqual([
         201,
         null,
         'complianceQuality',
       ]);
-      expect(await lastEntry()).toMatchObject({ action: 'identity.grant.given' });
+      expect(await lastEntry()).toMatchObject({
+        action: 'identity.grant.given',
+        target: { type: 'account', id: person.accountId },
+        changes: shown(null, {
+          role: 'complianceQuality',
+          place: placeOf(),
+          lastDay: LAST_DAY,
+        }),
+      });
       expect((await password(person.email, device)).json['next']).toBe('done');
       expect(refusal(await giveAgain(person.accountId))).toEqual([409, 'CONFLICT']);
     });
@@ -842,6 +1074,8 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
 
   describe('D-554 rule 2: a role that begins to need an authenticator', () => {
     test('the next sign-in sets it up after the code of the email, in a known browser too; then it is asked each time', async () => {
+      const other = await joined(mine, 'lata');
+      expect((await change(other.accountId, { role: WITH_ONE })).status).toBe(200);
       const person = await joined(mine, 'mohan');
       const device = await signInByEmail(person.email);
       expect((await change(person.accountId, { role: WITH_ONE })).json['authenticator']).toBe(
@@ -875,6 +1109,8 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
         changes: shown(null, { purpose: 'signIn' }),
       });
       expect((await grantOf(person.accountId))?.enroll).toBeUndefined();
+      // Another's is still to be set up.
+      expect((await grantOf(other.accountId))?.enroll).toBe(true);
       nextCode();
 
       const next = await password(person.email, device);
@@ -903,6 +1139,33 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       clock.advance(SECOND);
       expect((await change(person.accountId, { role: WITHOUT })).status).toBe(200);
       expect((await grantOf(person.accountId))?.enroll).toBeUndefined();
+    });
+
+    test('a role taken away keeps whether an authenticator is still to be set up', async () => {
+      const person = await joined(mine, 'mohan');
+      expect((await change(person.accountId, { role: WITH_ONE })).status).toBe(200);
+      const done = await joined(mine, 'farid', { role: WITH_ONE });
+      for (const { accountId } of [person, done]) {
+        clock.advance(SECOND);
+        expect((await remove(accountId)).status).toBe(204);
+        expect((await giveAgain(accountId, { role: WITH_ONE })).status).toBe(201);
+      }
+      expect((await grantOf(person.accountId))?.enroll).toBe(true);
+      expect((await grantOf(done.accountId))?.enroll).toBeUndefined();
+    });
+
+    test('D-200: one that Master took away is not set up by a role taken away and given again', async () => {
+      const person = await joined(mine, 'farid', { role: WITH_ONE });
+      const reset = await call('POST', `/accounts/${person.accountId}/authenticator/reset`, {
+        as: await bench.asOwner(),
+        body: {},
+      });
+      expect(reset.status).toBe(200);
+      expect((await remove(person.accountId)).status).toBe(204);
+      expect((await giveAgain(person.accountId, { role: WITH_ONE })).status).toBe(201);
+      expect((await password(person.email)).json['next']).toBe('authenticator');
+      // So it is for the seller's own account, which has no role of a store's staff.
+      expect(await service.storeStaff.stepOf(mine.account._id.toHexString())).toBe('authenticator');
     });
 
     test('a role that changes in the middle of a sign-in starts it again', async () => {
@@ -1123,6 +1386,18 @@ describe.skipIf(!runs)('AC-SELLER-1, SR-024, D-554: a seller’s own staff', () 
       // The end that was read before the change is told of no more.
       await service.storeStaff.reminded(grant, 'job-2');
       expect(await news()).toHaveLength(1);
+    });
+
+    test('of a store that nobody owns, it is marked and told to nobody', async () => {
+      await joined(mine, 'mohan', { lastDay: '2027-01-24' });
+      const [grant] = await service.storeStaff.endingSoon();
+      await db()
+        .collection<SellerGrantRecord>(SELLER_GRANTS)
+        .deleteOne({ sellerId: mine.sellerId });
+      if (grant === undefined) throw new Error('The role of 24 January ends soon.');
+      await service.storeStaff.reminded(grant, 'job-1');
+      expect(await service.storeStaff.endingSoon()).toEqual([]);
+      expect(await news()).toEqual([]);
     });
 
     test('the daily job writes to the person and tells the owner, once', async () => {

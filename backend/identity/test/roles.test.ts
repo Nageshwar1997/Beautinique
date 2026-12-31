@@ -57,6 +57,16 @@ const grantOf = (role: string): Grant => ({
   validUntil: 1,
 });
 
+describe('Master’s permissions (D-491, SR-034)', () => {
+  it('has none of what only a seller’s people do, and the rest of identity', () => {
+    const ofIdentity = MASTER_PERMISSIONS.filter((name) => name.startsWith('identity.'));
+    expect(ofIdentity).not.toContain('identity.store_staff.read');
+    expect(ofIdentity).not.toContain('identity.store_staff.manage');
+    expect(ofIdentity).not.toContain('identity.authenticator.add');
+    expect(ofIdentity).toContain('identity.staff.appoint');
+  });
+});
+
 describe('the roles of an area (D-426, D-545)', () => {
   it('gives each role its own permissions, and no other', () => {
     const sorted = (names: readonly string[]) => [...names].sort();

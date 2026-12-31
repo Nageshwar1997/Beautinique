@@ -589,10 +589,7 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
           recordId: codeHash,
         });
         // A new secret has used no code yet.
-        const step =
-          code === undefined
-            ? undefined
-            : verifyTotp(secret, code, { now: clock.now().getTime(), after: 0 });
+        const step = verifyTotp(secret, code, { now: clock.now().getTime(), after: 0 });
         if (step === undefined) {
           await invites.updateOne(liveInvite(codeHash, clock.now()), { $inc: { attempts: 1 } });
           throw codeWrong();
@@ -692,10 +689,7 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
     },
 
     async rolesOf(accountIds) {
-      const found = await grants
-        .find({ accountId: { $in: [...accountIds] } }, timeOf())
-        .project<Pick<StoreGrantRecord, 'accountId' | 'role'>>({ accountId: 1, role: 1 })
-        .toArray();
+      const found = await grants.find({ accountId: { $in: [...accountIds] } }, timeOf()).toArray();
       return new Map(found.map(({ accountId, role }) => [accountId, role]));
     },
 
@@ -730,12 +724,7 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
 
     async isStaff(personId) {
       const ids = await accounts.idsOfPerson(personId, 'seller');
-      if (ids.length === 0) return false;
-      const found = await grants.findOne(
-        { accountId: { $in: ids } },
-        { projection: { _id: 1 }, ...timeOf() },
-      );
-      return found !== null;
+      return (await grants.findOne({ accountId: { $in: ids } }, timeOf())) !== null;
     },
   });
 }
