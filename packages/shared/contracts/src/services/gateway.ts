@@ -19,86 +19,22 @@ import { defineAuditActions } from '../audit.ts';
 import { SERVICES, type Service } from '../constants/services.ts';
 import { COMMON_ERRORS, defineErrors } from '../error-codes.ts';
 import type { KillSwitch } from '../kill-switch.ts';
-import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
 import { SETTING_UNITS } from '../setting.ts';
 import { AUDIT_REASON_MAX, AUDIT_REASON_MIN } from './audit.ts';
-import { identityPermissions } from './identity.ts';
+import { catalogPermissions } from './catalog-access.ts';
+import { gatewayPermissions } from './gateway-access.ts';
+import { identityKillSwitches, identityPermissions } from './identity.ts';
 import { mediaKillSwitches, mediaPermissions } from './media.ts';
-import { notifyPermissions } from './notify.ts';
-
-/** The ops page (D-508): the owner and the Head of Operations. */
-const opsStatusRead = definePermission({
-  name: 'gateway.ops_status.read',
-  scope: 'global',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: false,
-});
-
-/** A dead letter or a failed timer tried again, one at a time (D-508): the same two. */
-const deadLetterRetry = definePermission({
-  name: 'gateway.dead_letter.retry',
-  scope: 'global',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: false,
-});
-
-/** The day of the last backup, written by hand (D-508, docs/OPERATIONS.md §7 rule 6): the owner. */
-const backupRecord = definePermission({
-  name: 'gateway.backup.record',
-  scope: 'global',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: false,
-});
-
-/** The kill switches and their state (SR-009, D-521): the owner's. */
-const killSwitchRead = definePermission({
-  name: 'gateway.kill_switch.read',
-  scope: 'global',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: false,
-});
-
-/** Turning a kill switch on or off: the owner's, with a fresh step-up (D-185). */
-const killSwitchChange = definePermission({
-  name: 'gateway.kill_switch.change',
-  scope: 'global',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/**
- * The settings and their values (SR-043, D-522): the owner's, with no code. Changing one is its
- * own service's permission, which the service checks (`<service>.settings.change`).
- */
-const settingsRead = definePermission({
-  name: 'gateway.settings.read',
-  scope: 'global',
-  authenticator: true,
-  stepUp: false,
-  subRoleAllowed: false,
-});
-
-export const gatewayPermissions = Object.freeze({
-  opsStatusRead,
-  deadLetterRetry,
-  backupRecord,
-  killSwitchRead,
-  killSwitchChange,
-  settingsRead,
-});
+import { notifyPermissions } from './notify-access.ts';
 
 /**
  * Every kill switch, in the order of Master's page (SR-009, D-521). A switch joins with its flow, in
- * that flow's change: sign-up and customer sign-in with identity's, checkout with orders',
- * payouts with finance's.
+ * that flow's change: the customer sign-in with identity's, checkout with orders', payouts with
+ * finance's.
  */
 export const KILL_SWITCHES: readonly KillSwitch[] = Object.freeze([
+  ...Object.values(identityKillSwitches),
   ...Object.values(mediaKillSwitches),
 ]);
 
@@ -106,13 +42,19 @@ export const KILL_SWITCHES: readonly KillSwitch[] = Object.freeze([
  * The services whose settings Master changes, in the order of its page's tabs (D-522): each keeps
  * them in its own `settings`. A service joins with its first setting.
  */
-export const SETTINGS_SERVICES: readonly Service[] = Object.freeze(['identity', 'notify', 'media']);
+export const SETTINGS_SERVICES: readonly Service[] = Object.freeze([
+  'identity',
+  'notify',
+  'media',
+  'catalog',
+]);
 
 /** The permission that changes each one's settings, which the service checks itself (SR-071). */
 export const SETTINGS_CHANGE_PERMISSIONS = Object.freeze({
   identity: identityPermissions.settingsChange,
   notify: notifyPermissions.settingsChange,
   media: mediaPermissions.settingsChange,
+  catalog: catalogPermissions.settingsChange,
 });
 
 /**
@@ -378,7 +320,7 @@ export const gatewayRoutes = Object.freeze({
     summary:
       "The ops page: the wakes, each service's sweeps, daily jobs and stuck work, the backup.",
     apps: ['master'],
-    permission: opsStatusRead,
+    permission: gatewayPermissions.opsStatusRead,
     rateLimit: 'read',
     response: opsStatusSchema,
   }),
@@ -388,7 +330,7 @@ export const gatewayRoutes = Object.freeze({
     path: '/api/v1/gateway/dead-letters/retry',
     summary: 'Tries one dead letter again: its producer delivers it now, and the try is audited.',
     apps: ['master'],
-    permission: deadLetterRetry,
+    permission: gatewayPermissions.deadLetterRetry,
     rateLimit: 'write',
     body: { producer: service('producer'), eventId, subscriber },
     response: noBody,
@@ -401,7 +343,7 @@ export const gatewayRoutes = Object.freeze({
     path: '/api/v1/gateway/failed-timers/retry',
     summary: 'Tries one failed timer again now, and its chain goes on; the try is audited.',
     apps: ['master'],
-    permission: deadLetterRetry,
+    permission: gatewayPermissions.deadLetterRetry,
     rateLimit: 'write',
     body: { service: service('service'), kind: timerKind, ref: timerRef },
     response: noBody,
@@ -414,7 +356,7 @@ export const gatewayRoutes = Object.freeze({
     path: '/api/v1/gateway/backup',
     summary: 'Writes the day of the last backup, by hand (docs/OPERATIONS.md §7 rule 6).',
     apps: ['master'],
-    permission: backupRecord,
+    permission: gatewayPermissions.backupRecord,
     rateLimit: 'write',
     body: {
       day: istDay('day'),
@@ -432,7 +374,7 @@ export const gatewayRoutes = Object.freeze({
     path: '/api/v1/gateway/kill-switches',
     summary: 'Every kill switch, with its state from its owner service (SR-009).',
     apps: ['master'],
-    permission: killSwitchRead,
+    permission: gatewayPermissions.killSwitchRead,
     rateLimit: 'read',
     response: killSwitchesSchema,
   }),
@@ -443,7 +385,7 @@ export const gatewayRoutes = Object.freeze({
     summary:
       'Turns one kill switch on or off in its owner service, with its audit entry; on raises an alert.',
     apps: ['master'],
-    permission: killSwitchChange,
+    permission: gatewayPermissions.killSwitchChange,
     rateLimit: 'write',
     params: { key: killSwitchKey },
     body: { on: boolean('on is true or false.') },
@@ -456,7 +398,7 @@ export const gatewayRoutes = Object.freeze({
     summary:
       'Every setting with its value, from its owner service, and the ones of a release (D-522).',
     apps: ['master'],
-    permission: settingsRead,
+    permission: gatewayPermissions.settingsRead,
     rateLimit: 'read',
     response: settingsPageSchema,
   }),
@@ -467,7 +409,7 @@ export const gatewayRoutes = Object.freeze({
     summary:
       'Changes one setting in its owner service, which checks its own permission and a fresh code, with its audit entry and the reason; null sends it back to its default.',
     apps: ['master'],
-    permission: settingsRead,
+    permission: gatewayPermissions.settingsRead,
     // The key's service checks its own; Master's session carries them, for its "Change".
     ownerChecks: Object.values(SETTINGS_CHANGE_PERMISSIONS),
     rateLimit: 'write',

@@ -137,6 +137,9 @@ export interface ObjectStorage {
   write(request: WriteRequest): Promise<void>;
   /** Removes the file; `hold` refuses before its retention ends; one not there is no error. */
   remove(bucket: Bucket, key: string): Promise<void>;
-  /** The files under a prefix in the order of their keys: the weekly match (§7 rule 9). */
-  list(request: ListRequest & { bucket: Bucket; prefix: string }): Promise<Page<StoredObject>>;
+  /**
+   * The keys under a prefix, in their order: the weekly match (§7 rule 9). Only the keys, so a page
+   * is one call to the storage; `head` gives one file's size and type.
+   */
+  list(request: ListRequest & { bucket: Bucket; prefix: string }): Promise<Page<string>>;
 }

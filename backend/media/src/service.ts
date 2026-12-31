@@ -48,6 +48,7 @@ import { createAssets, throughProvider, type Assets } from './assets.ts';
 import { mediaCollections } from './collections.ts';
 import { createUploadDays, dayLimitsOf, type DayLimits } from './days.ts';
 import { createImageEncoder, type ImageEncoder } from './encode.ts';
+import { memoryTight } from './errors.ts';
 import { mediaFacade } from './facade.ts';
 import type { MediaLogger } from './logger.ts';
 import { createRetention, type MediaAlertKind, type Retention } from './retention.ts';
@@ -92,6 +93,12 @@ export interface MediaServiceOptions {
   delivery: DeliveryTransport;
   /** The most unknown files one weekly match deletes: its setting's copy, unless a test gives its own. */
   unknownMax?: () => number;
+  /**
+   * Whether the process is short of memory now (docs/ARCHITECTURE.md §9 rule 4): no upload is
+   * checked or joined then, as a private file is held whole while it is checked. Never, when left
+   * out.
+   */
+  memoryTight?: () => boolean;
   /** The private images' encoder; `sharp`'s when left out. */
   encoder?: ImageEncoder;
   /** The ticker's waits, shorter in tests. */
@@ -210,6 +217,9 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
       if (!(failed instanceof ZodError)) throw failed;
     }
   };
+  const refuseIfTight = (): void => {
+    if (options.memoryTight?.() === true) throw memoryTight();
+  };
   const retention = createRetention({
     db,
     clock,
@@ -231,9 +241,15 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
           const signed = await assets.sign(input);
           return { ...signed, expiresAt: signed.expiresAt.toISOString() };
         },
-        confirmUpload: (input) => assets.confirm(input),
+        confirmUpload: async (input) => {
+          refuseIfTight();
+          return await assets.confirm(input);
+        },
         status: (input) => assets.status(input),
-        attach: (input) => assets.attach(input),
+        attach: async (input) => {
+          refuseIfTight();
+          return await assets.attach(input);
+        },
         privateUrl: async (input) => {
           const { url, expiresAt } = await assets.privateUrl(input);
           return { url, expiresAt: expiresAt.toISOString() };

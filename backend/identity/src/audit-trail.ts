@@ -69,6 +69,8 @@ export interface AuditRecord {
    * the event is then the account; with neither, the laptop.
    */
   accountId?: string;
+  /** The part of the system that made it by itself, when neither an account nor the laptop did. */
+  system?: string;
 }
 
 /**
@@ -92,7 +94,7 @@ export async function appendAudit(
       actor !== null
         ? { type: 'account', id: actor.accountId }
         : record.accountId === undefined
-          ? { type: 'system', id: 'laptop' }
+          ? { type: 'system', id: record.system ?? 'laptop' }
           : { type: 'account', id: record.accountId },
     correlationId: requestId,
     causationId: requestId,

@@ -139,14 +139,14 @@ export function createRetention(options: RetentionOptions): Retention {
       };
     }
     const prefix = `${purpose.folder}/`;
-    const page: Page<{ key: string }> = await throughProvider(() =>
+    const page: Page<string> = await throughProvider(() =>
       storage.list({ bucket: 'private', prefix, cursor, limit: MATCH_PAGE }),
     );
     return {
-      items: page.items.map((object) => ({
-        key: object.key,
+      items: page.items.map((key) => ({
+        key,
         // An upload's key and its kept file's key (D-499) name the same asset id.
-        assetId: assetIdOfName(object.key.slice(prefix.length)),
+        assetId: assetIdOfName(key.slice(prefix.length)),
       })),
       next: page.next,
     };

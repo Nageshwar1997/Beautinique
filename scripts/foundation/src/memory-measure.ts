@@ -79,6 +79,7 @@ export const MEASURE_DATABASES = Object.freeze({
   identity: 'bq_identity',
   media: 'bq_media',
   logistics: 'bq_logistics',
+  catalog: 'bq_catalog',
 });
 
 /** Where the gateway, MongoDB and Valkey are on the measure's network. */
@@ -153,6 +154,8 @@ export const FAKE_VALUES: Readonly<Record<string, (secrets: FakeSecrets) => stri
     MEDIA_CLOUDINARY_API_SECRET: () => 'memoryCheckFakeApiSecret01',
     LOGISTICS_MONGO_URI: mongoUri,
     LOGISTICS_RELEASE_MONGO_URI: mongoUri,
+    CATALOG_MONGO_URI: mongoUri,
+    CATALOG_RELEASE_MONGO_URI: mongoUri,
   });
 
 export function readBlueprint(root = ROOT): Blueprint {
@@ -354,6 +357,21 @@ export function refusedText(stats: LoadStats): string {
 }
 
 /**
+ * A finished run's numbers for the log: its p95 and its OOM kills too, so a stop later in the
+ * measure loses none of them.
+ */
+export function runLine({ states, container, steady, peak }: RunResult): string {
+  return [
+    `RSS usual ${String(states.steady.rssUsualMb)} MB, peak ${String(states.peak.rssPeakMb)} MB; container peak ${String(container.peakMb)} MB`,
+    `p95 usual read ${String(p95(steady, 'read'))} ms, worst read ${String(p95(peak, 'read'))} ms, sign-in ${String(p95(peak, 'signIn'))} ms`,
+    `OOM kills ${String(container.oomKills)}, restarts ${String(container.restarts)}`,
+    `CPU (% of a core) idle ${String(states.idle.cpuPercent)}, usual ${String(states.steady.cpuPercent)}, worst ${String(states.peak.cpuPercent)}`,
+    `statuses steady ${JSON.stringify(steady.byStatus)}, peak ${JSON.stringify(peak.byStatus)}`,
+    `refused steady: ${refusedText(steady)}, peak: ${refusedText(peak)}`,
+  ].join('; ');
+}
+
+/**
  * Why a judged class was no real load: a refusal is quick and light, so it would make the row look
  * better than live. A 503 has its own column and rule (D-525 rule 4). The open routes are not
  * judged: `/ping` and `/wake` may refuse a call of a healthy run, whose load is just their limit
@@ -424,13 +442,15 @@ export interface RowOptions {
   rate?: number;
   /** Live's boot in ms: the judged limit's rows need it, to check the limit still matches live. */
   liveBootMs?: number | undefined;
+  /** The runs that were to be measured: with fewer finished, every row says so (and fails, judged). */
+  runs?: number;
 }
 
 /** The rows of one CPU limit from its runs, judged at the judged limit only (RT-31, Q-505). */
 export function rowsOf(
   results: readonly RunResult[],
   cpus: string,
-  { rate = STEADY_RATE, liveBootMs }: RowOptions = {},
+  { rate = STEADY_RATE, liveBootMs, runs: planned = 0 }: RowOptions = {},
 ): Row[] {
   const runs = results.filter((result) => result.cpus === cpus);
   if (runs.length === 0) return [];
@@ -516,6 +536,9 @@ export function rowsOf(
   const steady = runs.map((run) => run.steady);
   const peak = runs.map((run) => run.peak);
   for (const row of rows) {
+    if (runs.length < planned) {
+      row.reasons.push(`only ${String(runs.length)} of ${String(planned)} runs finished`);
+    }
     if (row.state === '3') row.reasons.push(...unmeasured(steady, 'read', 'read'));
     if (row.state === '4') {
       row.reasons.push(
@@ -548,6 +571,13 @@ export function rowsOf(
   return rows;
 }
 
+/** How many rows failed. A judged limit with no finished run has no row, so it counts as one. */
+export function failCountOf(rows: readonly Row[], cpus: readonly string[]): number {
+  const failed = rows.filter((row) => row.outcome === 'Fail').length;
+  const unjudged = cpus.includes(JUDGED_CPUS) && !rows.some((row) => row.cpus === JUDGED_CPUS);
+  return failed + (unjudged ? 1 : 0);
+}
+
 /** The parts of the worst moment that come with their modules (D-525 rule 1). */
 export const LATER_STATES: readonly { title: string; module: string }[] = Object.freeze([
   { title: 'Sabse bura pal: place order ki baadh', module: '`13-commerce`' },
@@ -578,19 +608,24 @@ export const TABLE_HEADER = [
   '| ----- | --- | ------- | ------ | ------------ | ------------- | -------------- | ------------------- | ---------------------------- | ---------------------- | ------- |',
 ];
 
-/** §10's table: each row median (worst) of the runs, the date and the commit; later parts `Baaki`. */
-export function tableLines(
+/** The table's own rows: each median (worst) of the runs, the date and the commit. */
+export function rowLines(
   rows: readonly Row[],
   { date, commit }: { date: string; commit: string },
 ): string[] {
-  const lines = [...TABLE_HEADER];
-  for (const row of rows) {
+  return rows.map((row) => {
     const outcome =
       row.reasons.length === 0 ? row.outcome : `${row.outcome} (${row.reasons.join('; ')})`;
-    lines.push(
-      `| ${row.state}: ${row.title} | ${row.cpus} | ${date} | \`${commit}\` | ${cell(row.rssUsual)} | ${cell(row.rssPeak)} | ${cell(row.heapPeak)} | ${cell(row.loopP99)} | ${timesCell(row)} | ${String(row.oom)} / ${String(row.unavailable)} / ${String(row.noAnswer)} | ${outcome} |`,
-    );
-  }
+    return `| ${row.state}: ${row.title} | ${row.cpus} | ${date} | \`${commit}\` | ${cell(row.rssUsual)} | ${cell(row.rssPeak)} | ${cell(row.heapPeak)} | ${cell(row.loopP99)} | ${timesCell(row)} | ${String(row.oom)} / ${String(row.unavailable)} / ${String(row.noAnswer)} | ${outcome} |`;
+  });
+}
+
+/** §10's table: its header, the rows, and the later parts `Baaki`. */
+export function tableLines(
+  rows: readonly Row[],
+  source: { date: string; commit: string },
+): string[] {
+  const lines = [...TABLE_HEADER, ...rowLines(rows, source)];
   for (const later of LATER_STATES) {
     lines.push(
       `| 4: ${later.title} | — | — | — | — | — | — | — | — | — | Baaki (${later.module} ke saath) |`,

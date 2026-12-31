@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 
-import { useStaffAuth, type SignInHandoff, type SignInNotice } from './config.tsx';
+import { useDashboardAuth, type SignInHandoff, type SignInNotice } from './config.tsx';
 
 /** The note the last page left, taken once: read on the first render, forgotten after it. */
 export function useHandoff(): SignInHandoff {
-  const auth = useStaffAuth();
+  const auth = useDashboardAuth();
   const [handoff] = useState(() => auth.peekHandoff());
   useEffect(() => {
     auth.clearHandoff();

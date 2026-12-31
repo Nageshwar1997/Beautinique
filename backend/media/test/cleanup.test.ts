@@ -21,9 +21,7 @@ describe("the live check's clean-up (TASK 06 §4 rule 4)", () => {
       });
     }
     const left = async () =>
-      (
-        await storage.list({ bucket: 'private', prefix: 'live-check-files/', limit: 500 })
-      ).items.map(({ key }) => key);
+      (await storage.list({ bucket: 'private', prefix: 'live-check-files/', limit: 500 })).items;
     return { storage, left };
   };
   const [one, two] = ['live-check-files/one', 'live-check-files/two'];

@@ -1,14 +1,17 @@
 import { createShellEvents, type ErrorReporter } from '@beautinique/frontend-app-shell';
 import { AREA_ROUTES } from '@beautinique/frontend-areas';
 import {
-  STAFF_AUTH_PATHS,
-  STAFF_AUTH_ROUTES,
+  AUTH_PATHS,
+  DASHBOARD_AUTH_ROUTES,
   createSessionEvents,
+  DashboardAuthProvider,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import { STAFF_ROUTES } from '@beautinique/frontend-staff';
 import { INBOX_PERMISSION, INBOX_ROUTES } from '@beautinique/frontend-inbox';
 import { renderUi } from '@beautinique/frontend-test-utils';
+import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import {
   identityPermissions,
   logisticsPermissions,
@@ -20,14 +23,14 @@ import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-rout
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, HOST } from '../src/app.ts';
-import { SUPER_ADMIN_ROUTES, createSuperAdminClient } from '../src/client.ts';
+import { SUPER_ADMIN_ROUTES } from '../src/client.ts';
 import { DistrictPage } from '../src/district.tsx';
 import {
   ChooseDistrict,
   ChooseState,
   Inbox,
   NAV,
-  SessionLayout,
+  SuperAdminSession,
   SuperAdminHelp,
 } from '../src/pages.tsx';
 import { SUPER_ADMIN_PITCH } from '../src/pitch.tsx';
@@ -87,7 +90,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
       [
         // The places are of the areas and of the staff both.
         ...new Set(
-          [STAFF_AUTH_ROUTES, AREA_ROUTES, STAFF_ROUTES, INBOX_ROUTES].flatMap((part) =>
+          [DASHBOARD_AUTH_ROUTES, AREA_ROUTES, STAFF_ROUTES, INBOX_ROUTES].flatMap((part) =>
             Object.keys(part),
           ),
         ),
@@ -108,19 +111,6 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
     for (const route of Object.values(SUPER_ADMIN_ROUTES)) {
       expect(route.apps, route.id).toContain('super-admin');
     }
-    const client = createSuperAdminClient({
-      appVersion: '1.0.0',
-      sessionEvents: createSessionEvents(),
-      shellEvents: createShellEvents(),
-    });
-    expect(typeof client.clientErrors).toBe('function');
-    const elsewhere = createSuperAdminClient({
-      appVersion: '1.0.0',
-      sessionEvents: createSessionEvents(),
-      shellEvents: createShellEvents(),
-      baseUrl: 'http://127.0.0.1:3004',
-    });
-    expect(typeof elsewhere.signInPassword).toBe('function');
   });
 
   it('the nav has the district, the state for whoever answers for a whole one, the staff for whoever appoints, the Inbox and Security', () => {
@@ -129,12 +119,25 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
       ['State', '/states', logisticsPermissions.legalManage.name],
       ['Staff', '/staff', identityPermissions.staffRead.name],
       ['Inbox', '/inbox', INBOX_PERMISSION],
-      ['Security', STAFF_AUTH_PATHS.security, undefined],
+      ['Security', AUTH_PATHS.security, undefined],
     ]);
   });
 
   it('Help names each part, the way back in and the one address', async () => {
-    renderAt(<SuperAdminHelp />);
+    renderAt(
+      <DashboardAuthProvider
+        config={{
+          app: APP,
+          appName: APP_NAME,
+          host: HOST,
+          client: fakeApiClient(DASHBOARD_AUTH_ROUTES).client as DashboardAuthClient,
+          events: createSessionEvents(),
+          toasts: createToastQueue(),
+        }}
+      >
+        <SuperAdminHelp />
+      </DashboardAuthProvider>,
+    );
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'District' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Sub-district' })).toBeInTheDocument();
@@ -168,7 +171,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
     const paths = new Set(pages.map(pathOf));
     for (const item of NAV) expect(paths, item.label).toContain(item.href);
     expect([...paths]).toEqual(
-      expect.arrayContaining(['/', STAFF_AUTH_PATHS.security, '/help', '/credits', '/*']),
+      expect.arrayContaining(['/', AUTH_PATHS.security, '/help', '/credits', '/*']),
     );
   });
 
@@ -176,7 +179,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
     /** The routes below the root with code of their own and no `errorElement` on the way to them. */
     const bare = (route: RouteObject, above: boolean): string[] => {
       const covered = above || route.errorElement !== undefined;
-      const late = route.lazy !== undefined || route.path === STAFF_AUTH_PATHS.setup;
+      const late = route.lazy !== undefined || route.path === AUTH_PATHS.setup;
       return [
         ...(late && !covered ? [route.path ?? 'the session'] : []),
         ...(route.children ?? []).flatMap((child) => bare(child, covered)),
@@ -191,7 +194,7 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-5, D-505, D-537, D-541, D-5
     const { session, pages } = sessionOf(all);
     const lazyOf = async (route: RouteObject | undefined) =>
       typeof route?.lazy === 'function' ? (await route.lazy()).Component : undefined;
-    expect(await lazyOf(session)).toBe(SessionLayout);
+    expect(await lazyOf(session)).toBe(SuperAdminSession);
     const loaded = await Promise.all(
       // Security and Credits are the package's own pages.
       pages

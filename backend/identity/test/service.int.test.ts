@@ -41,7 +41,7 @@ import { fakeLeakCheck, type LeakCheck } from '../src/leak-check.ts';
 import { SIGN_IN_LOCKS, type Lock } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
-import { lockSettings } from '../src/settings.ts';
+import { DEFAULT_CODE_LIMITS, lockSettings } from '../src/settings.ts';
 import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 
@@ -899,7 +899,7 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       db: db(),
       clock,
       blind: createBlindIndex({ keys: KEYS, service: 'identity' }),
-      limits: () => ({ perEmail: 4, perEmailNetwork: 2, perMailbox: 5, all: 9 }),
+      limits: () => ({ ...DEFAULT_CODE_LIMITS, perEmail: 4, perEmailNetwork: 2, all: 9 }),
     });
     const NETWORK = '198.51.100.';
     // The hour's last second: the wait is that second, and the next hour counts from nothing.
@@ -967,7 +967,12 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       expect(measures?.outboxAgeSeconds).toBe(2 * 60 * 60);
       expect(measures?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
       expect(Number.isInteger(measures?.dbPoolWaitMs)).toBe(true);
-      expect(Object.keys(measures ?? {}).sort()).toEqual(['dbPoolWaitMs', 'outboxAgeSeconds']);
+      expect(measures?.deadLetters).toBe(0);
+      expect(Object.keys(measures ?? {}).sort()).toEqual([
+        'dbPoolWaitMs',
+        'deadLetters',
+        'outboxAgeSeconds',
+      ]);
     } finally {
       await outbox.deleteOne({ _id });
     }

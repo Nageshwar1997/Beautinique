@@ -1,8 +1,13 @@
 import { defineCollection, type IndexSpec } from '@beautinique/backend-mongo';
-import { AREA_LEVELS, AREA_ROLES, PERSON_NAME } from '@beautinique/shared-contracts';
+import {
+  AREA_LEVELS,
+  AREA_ROLES,
+  NATIONAL_ROLES,
+  PERSON_NAME,
+} from '@beautinique/shared-contracts';
 import type { Document, ObjectId } from 'mongodb';
 
-import { SUB_ROLE_PATTERN, type AreaScope, type PlaceRole } from './grant-records.ts';
+import { SUB_ROLE_PATTERN, type GivenRole, type GivenScope } from './grant-records.ts';
 
 // What the database keeps of an invite. Who may send and accept one is in ./invites.ts, a critical
 // place of the mutation runs (scripts/mutation's CRITICAL_PLACES): a schema decides nothing there,
@@ -11,6 +16,8 @@ import { SUB_ROLE_PATTERN, type AreaScope, type PlaceRole } from './grant-record
 export const INVITES = 'invites';
 /** The invites to a sub-role, apart from the others as their grants are (D-546). */
 export const SUB_ROLE_INVITES = 'sub_role_invites';
+/** The invites to a role for all of India, apart too (D-553 rule 1): they have no place. */
+export const NATIONAL_INVITES = 'national_invites';
 /** Wrong first codes of the authenticator that an invite takes before it is sent again. */
 export const INVITE_ATTEMPTS = 5;
 /** An invite whose code has ended stays this long, to be sent again, and then goes by itself. */
@@ -22,8 +29,8 @@ export interface InviteRecord {
   codeHash: string;
   emailNorm: string;
   name: string;
-  role: PlaceRole;
-  scope: AreaScope;
+  role: GivenRole;
+  scope: GivenScope;
   /** The role's last day once it is accepted, in IST. */
   lastDay: string;
   invitedBy: string;
@@ -37,7 +44,21 @@ export interface InviteRecord {
   createdAt: Date;
 }
 
-const invitesNamed = (name: string, role: Document, more: readonly IndexSpec[] = []) =>
+const IN_A_PLACE: Document = {
+  bsonType: 'object',
+  required: ['type', 'id'],
+  properties: {
+    type: { enum: [...AREA_LEVELS] },
+    id: { bsonType: 'string', pattern: '^[1-9][0-9]{0,5}$' },
+  },
+};
+
+const invitesNamed = (
+  name: string,
+  role: Document,
+  scope: Document,
+  more: readonly IndexSpec[] = [],
+) =>
   defineCollection({
     name,
     retention: 'tech',
@@ -62,14 +83,7 @@ const invitesNamed = (name: string, role: Document, more: readonly IndexSpec[] =
         emailNorm: { bsonType: 'string', minLength: 3, maxLength: 254 },
         name: { bsonType: 'string', minLength: PERSON_NAME.min, maxLength: PERSON_NAME.max },
         role,
-        scope: {
-          bsonType: 'object',
-          required: ['type', 'id'],
-          properties: {
-            type: { enum: [...AREA_LEVELS] },
-            id: { bsonType: 'string', pattern: '^[1-9][0-9]{0,5}$' },
-          },
-        },
+        scope,
         lastDay: { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
         invitedBy: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
         pendingSecret: { bsonType: ['string', 'null'] },
@@ -97,12 +111,20 @@ const invitesNamed = (name: string, role: Document, more: readonly IndexSpec[] =
   });
 
 /** The staff's invites (TASK 08 §3.17, D-545): a role in a place, waiting for its person. */
-export const invitesCollection = invitesNamed(INVITES, { enum: [...AREA_ROLES] });
+export const invitesCollection = invitesNamed(INVITES, { enum: [...AREA_ROLES] }, IN_A_PLACE);
 
 /** The invites to a sub-role (D-546), of the same shape. */
 export const subRoleInvitesCollection = invitesNamed(
   SUB_ROLE_INVITES,
   { bsonType: 'string', pattern: SUB_ROLE_PATTERN },
+  IN_A_PLACE,
   // Those of one sub-role: how many wait, and whether it can be deleted.
   [{ name: 'role', key: { role: 1 } }],
+);
+
+/** The invites to a role for all of India (D-553 rule 1), of the same shape with no place. */
+export const nationalInvitesCollection = invitesNamed(
+  NATIONAL_INVITES,
+  { enum: [...NATIONAL_ROLES] },
+  { bsonType: 'object', required: ['type'], properties: { type: { enum: ['national'] } } },
 );

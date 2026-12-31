@@ -77,6 +77,7 @@ describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => 
       ['identity', 8004],
       ['media', 8005],
       ['logistics', 8006],
+      ['catalog', 8007],
     ]);
     expect(SERVICES_JOINED.find((entry) => entry.service === 'audit')?.subscribers).toEqual([
       'audit',
@@ -85,14 +86,15 @@ describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => 
     expect(SERVICES_JOINED.find((entry) => entry.service === 'notify')?.subscribers).toEqual([
       'notify',
     ]);
-    expect(
-      SERVICES_JOINED.find((entry) => entry.service === 'identity')?.subscribers,
-    ).toBeUndefined();
+    // An approved seller comes to identity, for the role in the store (D-553 rule 7).
+    expect(SERVICES_JOINED.find((entry) => entry.service === 'identity')?.subscribers).toEqual([
+      'identity',
+    ]);
   });
 });
 
-describe('the registry joins media and logistics in the bundle too (D-495 rule 1, D-528)', () => {
-  test('the process that runs live joins every service, logistics last', () => {
+describe('the registry joins media, logistics and catalog in the bundle too (D-495, D-528, D-552)', () => {
+  test('the process that runs live joins every service, catalog last', () => {
     expect(SERVICES_JOINED.map((entry) => entry.service)).toEqual([
       'logs',
       'notify',
@@ -100,6 +102,7 @@ describe('the registry joins media and logistics in the bundle too (D-495 rule 1
       'identity',
       'media',
       'logistics',
+      'catalog',
     ]);
   });
 });
@@ -126,12 +129,12 @@ describe('bundle mode: an event is a call to the inbox in the process (D-486 rul
     expect(SERVICES_JOINED.map((entry) => entry.service).indexOf('notify')).toBeLessThan(
       SERVICES_JOINED.map((entry) => entry.service).indexOf('audit'),
     );
-    expect([...delivery.subscribers]).toEqual(['notify', 'audit']);
+    expect([...delivery.subscribers]).toEqual(['notify', 'audit', 'identity']);
     // Until audit is open, a try fails and the dispatcher tries again later.
     expect(await delivery.deliver(request)).toBe('failed');
     const { inbox } = fakeInbox('audit');
     modules.push(moduleOf('audit', [inbox]));
-    expect([...delivery.subscribers]).toEqual(['notify', 'audit']);
+    expect([...delivery.subscribers]).toEqual(['notify', 'audit', 'identity']);
     expect(await delivery.deliver(request)).toBe('delivered');
   });
 

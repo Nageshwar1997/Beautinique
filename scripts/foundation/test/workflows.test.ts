@@ -172,6 +172,7 @@ describe('ci.yml', () => {
       'admin',
       'super-admin',
       'support-desk',
+      'seller',
       'customer',
     ]);
     const steps = job.steps ?? [];

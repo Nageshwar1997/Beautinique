@@ -52,11 +52,13 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
     ({ service, owner, own } = bench.now());
   });
 
-  test('the release writes the roles of an area beside Master', async () => {
+  test('the release writes the roles of an area and of Seller Ops beside Master', async () => {
     const roles = await db().collection(ROLES).find({}).toArray();
     expect(roles.map((role) => String(role._id)).sort()).toEqual([
       'admin',
       MASTER_ROLE,
+      'sellerOpsExecutive',
+      'sellerOpsLead',
       'stateAdmin',
       'superAdmin',
     ]);

@@ -1,27 +1,22 @@
+import type { ApiClient } from '@beautinique/frontend-api-client';
 import { AREA_ROUTES, HUB_ROUTES } from '@beautinique/frontend-areas';
-import {
-  STAFF_APP_ROUTES,
-  createStaffClient,
-  type StaffClientParts,
-} from '@beautinique/frontend-auth-ui';
+import { DASHBOARD_APP_ROUTES } from '@beautinique/frontend-auth-ui';
 import { INBOX_ROUTES } from '@beautinique/frontend-inbox';
-
-import { APP } from './app.ts';
+import { SELLERS_ANSWER_ROUTES, SELLERS_READ_ROUTES } from '@beautinique/frontend-sellers';
 
 /**
  * Every route Admin calls: the staff sign-in and session, the app's own errors (SR-099), the
- * sub-districts' pages (D-534), the save of a hub, which is this app's alone (D-537 rule 3), and
- * the person's own inbox (D-549).
+ * sub-districts' pages (D-534), the save of a hub, which is this app's alone (D-537 rule 3), the
+ * person's own inbox (D-549), and the sellers' applications with their answers (D-553).
  */
 export const ADMIN_ROUTES = Object.freeze({
-  ...STAFF_APP_ROUTES,
+  ...DASHBOARD_APP_ROUTES,
   ...AREA_ROUTES,
   ...HUB_ROUTES,
   ...INBOX_ROUTES,
+  ...SELLERS_READ_ROUTES,
+  ...SELLERS_ANSWER_ROUTES,
 });
 
-/** Admin's API client. */
-export const createAdminClient = (parts: StaffClientParts) =>
-  createStaffClient({ app: APP, routes: ADMIN_ROUTES, ...parts });
-
-export type AdminClient = ReturnType<typeof createAdminClient>;
+/** The app's one client with the routes of its pages, which come with them (DS-10.9, D-506). */
+export type AdminClient = ApiClient<typeof ADMIN_ROUTES>;

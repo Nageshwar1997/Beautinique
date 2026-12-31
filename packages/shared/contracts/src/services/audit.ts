@@ -8,8 +8,9 @@ import { AUDIT_RESULTS, auditChangeSchema, type AuditActions } from '../audit.ts
 import { APPS } from '../constants/apps.ts';
 import { SCOPE_TYPES } from '../constants/scope-types.ts';
 import type { Service } from '../constants/services.ts';
-import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
+import { auditPermissions } from './audit-access.ts';
+import { catalogAuditActions } from './catalog-access.ts';
 import { identityAuditActions } from './identity.ts';
 import { logisticsAuditActions } from './logistics.ts';
 import {
@@ -21,33 +22,17 @@ import {
 import { mediaAuditActions } from './media.ts';
 import { notifyAuditActions } from './notify.ts';
 
-/** The services that write `<service>.audit.recorded`, one list each: identity, logistics (D-528), media (D-521) and notify (D-522). */
+/**
+ * The services that write `<service>.audit.recorded`, one list each: catalog (D-552), identity,
+ * logistics (D-528), media (D-521) and notify (D-522).
+ */
 export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([
+  catalogAuditActions,
   identityAuditActions,
   logisticsAuditActions,
   mediaAuditActions,
   notifyAuditActions,
 ]);
-
-/** Reading the audit entries (D-486 rule 9): the owner's, with the authenticator and a fresh step-up. */
-const entriesRead = definePermission({
-  name: 'audit.entries.read',
-  scope: 'global',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-/** Reading the security events (SR-100 rule 2), as the entries. */
-const securityEventsRead = definePermission({
-  name: 'audit.security_events.read',
-  scope: 'global',
-  authenticator: true,
-  stepUp: true,
-  subRoleAllowed: false,
-});
-
-export const auditPermissions = Object.freeze({ entriesRead, securityEventsRead });
 
 /** The most items of one page (D-487). */
 export const AUDIT_PAGE_SIZE = 50;
@@ -157,7 +142,7 @@ export const auditRoutes = Object.freeze({
     summary:
       'A page of audit entries, the newest first: in a window of time (31 days at most) or of one request, with why they are read.',
     apps: ['master'],
-    permission: entriesRead,
+    permission: auditPermissions.entriesRead,
     rateLimit: 'read',
     query: {
       ...readQuery,
@@ -175,7 +160,7 @@ export const auditRoutes = Object.freeze({
     summary:
       'A page of security events, the newest first: in a window of time (31 days at most), with why they are read.',
     apps: ['master'],
-    permission: securityEventsRead,
+    permission: auditPermissions.securityEventsRead,
     rateLimit: 'read',
     query: { ...readQuery, kind: text('kind', 128).optional() },
     response: securityEventsPageSchema,

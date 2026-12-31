@@ -3,7 +3,7 @@ date: 2026-12-30
 day: R1-D4
 work_date: '2026-11-21'
 status: draft # draft | ready | scheduled | posted (README §2)
-posted_at:
+posted_at: '2026-12-30 09:00 IST'
 link:
 covers: 'PR #101 (21 Nov)'
 ---

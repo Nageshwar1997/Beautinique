@@ -103,6 +103,7 @@ const jobs: JobQueues = {
     },
   }),
   startWorkers() {},
+  holdHeavy() {},
   depths: () => Promise.resolve({}),
   close: () => Promise.resolve(),
 };

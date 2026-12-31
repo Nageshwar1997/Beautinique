@@ -10,6 +10,9 @@ export function fakeJobs(events: string[] = []): { jobs: JobQueues; alert: Alert
       startWorkers: () => {
         events.push('workers started');
       },
+      holdHeavy: (held) => {
+        events.push(held ? 'heavy held' : 'heavy let go');
+      },
       close: () => {
         events.push('workers stopped');
         return Promise.resolve();

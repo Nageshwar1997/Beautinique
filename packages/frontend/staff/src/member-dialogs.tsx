@@ -1,6 +1,6 @@
 import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { ConfirmDialog, dayWords, useSubmitChange } from '@beautinique/frontend-areas';
-import { isStepUpCancelled, useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
+import { isStepUpCancelled, useDashboardAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { Button, Dialog } from '@beautinique/frontend-components';
 import {
   ComboBoxFormField,
@@ -10,10 +10,10 @@ import {
   SubmitButton,
   useZodForm,
 } from '@beautinique/frontend-forms';
-import { AREA_ROLE_LEVELS } from '@beautinique/shared-contracts';
+import { AREA_ROLE_LEVELS, isNationalRole } from '@beautinique/shared-contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useState, type ReactNode, type RefObject } from 'react';
-import { strictObject } from 'zod';
+import { strictObject, string } from 'zod';
 
 import {
   aRole,
@@ -22,23 +22,27 @@ import {
   nameOf,
   placeCodeField,
   placeWords,
-  type PlaceRole,
+  takenWords,
+  type GivenRole,
   type StaffGrant,
   type StaffMember,
 } from './parts.ts';
 import { PlaceFields } from './place-fields.tsx';
 import { useReadPageAgain, useStaffClient } from './provider.tsx';
 
-// The dialogs of one person on the Staff page (D-545): one more place, another last day, and a place
-// taken away.
+// The dialogs of one person on the Staff page (D-545): one more place, or the role for all of India
+// again (D-553), another last day, and a place taken away.
 
 /** What a dialog of the list is open for; one is open at a time. */
 export type Asked =
-  | { what: 'give'; member: StaffMember; role: PlaceRole }
+  | { what: 'give'; member: StaffMember; role: GivenRole }
   | { what: 'move' | 'remove'; member: StaffMember; grant: StaffGrant };
 
-const giveSchema = (today: string) =>
-  strictObject({ placeCode: placeCodeField, lastDay: lastDayField(today) });
+const giveSchema = (today: string, { base }: GivenRole) =>
+  strictObject({
+    placeCode: isNationalRole(base) ? string() : placeCodeField,
+    lastDay: lastDayField(today),
+  });
 const moveSchema = (today: string) => strictObject({ lastDay: lastDayField(today) });
 
 interface FormProps {
@@ -72,31 +76,37 @@ function GiveForm({
   today,
   onSending,
   onDone,
-}: FormProps & { member: StaffMember; role: PlaceRole }) {
+}: FormProps & { member: StaffMember; role: GivenRole }) {
   const client = useStaffClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   const submitChange = useSubmitChange();
-  const form = useZodForm(giveSchema(today), {
+  const { base } = role;
+  const isNational = isNationalRole(base);
+  const form = useZodForm(giveSchema(today, role), {
     defaultValues: { placeCode: '', lastDay: lastDayMax(today) },
   });
   return (
     <Form
       form={form}
-      aria-label={`Give ${nameOf(member)} a place`}
+      aria-label={isNational ? `Give ${nameOf(member)} the role` : `Give ${nameOf(member)} a place`}
       onSubmit={({ placeCode, lastDay }) =>
         submitChange(form, client.roleGive.route, onSending, async () => {
           const given = await stepUp.run(
             () =>
               client.roleGive({
                 params: { accountId: member.accountId },
-                body: { placeCode: Number(placeCode), lastDay },
+                body: { placeCode: isNational ? null : Number(placeCode), lastDay },
               }),
-            `Give ${nameOf(member)} one more place as ${aRole(role)}`,
+            isNational
+              ? `Make ${nameOf(member)} ${aRole(role)} again`
+              : `Give ${nameOf(member)} one more place as ${aRole(role)}`,
           );
           toasts.add({
-            title: `${nameOf(member)} is ${aRole(role)} of ${placeWords(given.place)}`,
+            title: isNational
+              ? `${nameOf(member)} is ${aRole(role)} again`
+              : `${nameOf(member)} is ${aRole(role)} of ${placeWords(given.place)}`,
             description: `Until the end of ${dayWords(given.lastDay)}.`,
             tone: 'success',
           });
@@ -106,14 +116,16 @@ function GiveForm({
       }
     >
       <FormError />
-      <PlaceFields
-        level={AREA_ROLE_LEVELS[role.base]}
-        onAbove={() => {
-          form.setValue('placeCode', '');
-        }}
-      >
-        {(field) => <ComboBoxFormField control={form.control} name="placeCode" {...field} />}
-      </PlaceFields>
+      {isNationalRole(base) ? null : (
+        <PlaceFields
+          level={AREA_ROLE_LEVELS[base]}
+          onAbove={() => {
+            form.setValue('placeCode', '');
+          }}
+        >
+          {(field) => <ComboBoxFormField control={form.control} name="placeCode" {...field} />}
+        </PlaceFields>
+      )}
       <DateFormField
         control={form.control}
         name="lastDay"
@@ -124,7 +136,9 @@ function GiveForm({
         isRequired
       />
       <FormButtons isBusy={form.formState.isSubmitting} onCancel={onDone}>
-        <SubmitButton variant="primary">Give the place</SubmitButton>
+        <SubmitButton variant="primary">
+          {isNational ? 'Give the role' : 'Give the place'}
+        </SubmitButton>
       </FormButtons>
     </Form>
   );
@@ -139,7 +153,7 @@ function MoveForm({
 }: FormProps & { member: StaffMember; grant: StaffGrant }) {
   const client = useStaffClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   const submitChange = useSubmitChange();
   const form = useZodForm(moveSchema(today), { defaultValues: { lastDay: grant.lastDay } });
@@ -184,6 +198,18 @@ function MoveForm({
   );
 }
 
+/** What the dialog that gives is about: one more place, or the role for all of India again. */
+const giveWords = ({ member, role }: Extract<Asked, { what: 'give' }>) =>
+  isNationalRole(role.base)
+    ? {
+        title: `Give the role to ${nameOf(member)} again`,
+        about: `As ${aRole(role)}, for all of India.`,
+      }
+    : {
+        title: `One more place for ${nameOf(member)}`,
+        about: `As ${aRole(role)}, the role they have.`,
+      };
+
 /** The dialog of a form: while its change is on its way it stays, since a failure must find it. */
 export function FormDialog({
   asked,
@@ -202,14 +228,12 @@ export function FormDialog({
   const props = { today, onSending: setSending, onDone: onClose };
   return (
     <Dialog
-      title={
-        last?.what === 'give' ? `One more place for ${nameOf(last.member)}` : 'Change the last day'
-      }
+      title={last?.what === 'give' ? giveWords(last).title : 'Change the last day'}
       description={
         last === null
           ? undefined
           : last.what === 'give'
-            ? `As ${aRole(last.role)}, the role they have.`
+            ? giveWords(last).about
             : `${nameOf(last.member)}, ${placeWords(last.grant.place)}.`
       }
       isOpen={open !== null}
@@ -244,12 +268,12 @@ export function RemoveDialog({
   if (open !== null && open !== last) setLast(open);
   const client = useStaffClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const readPageAgain = useReadPageAgain();
   type Taken = NonNullable<typeof open>;
   const taken = ({ member, grant }: Taken) => {
     toasts.add({
-      title: `${nameOf(member)} no longer has ${placeWords(grant.place)}`,
+      title: `${nameOf(member)} no longer has ${takenWords(grant.place)}`,
       tone: 'success',
     });
   };
@@ -257,7 +281,7 @@ export function RemoveDialog({
     mutationFn: ({ member, grant }: Taken) =>
       stepUp.run(
         () => client.roleRemove({ params: { accountId: member.accountId, grantId: grant.id } }),
-        `Take ${placeWords(grant.place)} away from ${nameOf(member)}`,
+        `Take ${takenWords(grant.place)} away from ${nameOf(member)}`,
       ),
     onSuccess: (_answer, what) => {
       taken(what);
@@ -290,7 +314,7 @@ export function RemoveDialog({
       title={
         last === null
           ? 'Take the place away?'
-          : `Take ${placeWords(last.grant.place)} away from ${nameOf(last.member)}?`
+          : `Take ${takenWords(last.grant.place)} away from ${nameOf(last.member)}?`
       }
       isOpen={open !== null}
       focusAfter={focusAfter}
@@ -304,7 +328,11 @@ export function RemoveDialog({
     >
       <p>It works at once.</p>
       {last?.member.grants.length === 1 && last.member.elsewhere !== true ? (
-        <p>This is their only place: they are signed out and cannot sign in until they have one.</p>
+        <p>
+          {last.grant.place === null
+            ? 'They are signed out and cannot sign in until they have the role again.'
+            : 'This is their only place: they are signed out and cannot sign in until they have one.'}
+        </p>
       ) : null}
     </ConfirmDialog>
   );

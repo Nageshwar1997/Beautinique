@@ -126,6 +126,7 @@ export function inlineJobs(): JobQueues & { readonly ran: string[]; down: boolea
       };
     },
     startWorkers() {},
+    holdHeavy() {},
     depths: () => Promise.resolve({}),
     close: () => Promise.resolve(),
   };

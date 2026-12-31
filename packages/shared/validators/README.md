@@ -65,6 +65,8 @@ All of them check the format only. None of them says that a PAN, a bank branch o
 
 - `gstinSchema`: 15 characters in capitals. The state code (01 to 38, 97 or 99), the holder's PAN, the registration number, `Z` and the check character. A wrong check character has its own message, since it is usually one typo.
 - `gstinCheckCharacter(body)`: the check character (Luhn mod 36) of the first 14 characters of a GSTIN, to make a valid GSTIN for seed data and tests.
+- `dummyGstinSchema`: only a GSTIN that no business can have, for a demo that must never hold a real one: a real state code, `DUMMY` where the holder's PAN begins, and a wrong check character. Anything in the format of a real GSTIN is refused, with a right check character or not.
+- `makeDummyGstin(stateCode)`: a new one of a state, by its two digits.
 - `panSchema`: `AAAPA1234A`. The 4th letter is the holder type (A, B, C, F, G, H, J, K, L, P or T).
 - `ifscSchema`: 4 letters, `0`, then 6 letters or digits, in capitals.
 - `pincodeSchema`: 6 digits that do not start with 0.

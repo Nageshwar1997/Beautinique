@@ -32,8 +32,8 @@ import { INBOX_ROUTES, InboxProvider, OwnInbox, OwnInboxBell } from '@beautiniqu
 const client = createApiClient({
   app: 'admin',
   appVersion: APP_VERSION,
-  routes: { ...STAFF_AUTH_ROUTES, ...INBOX_ROUTES },
-  refreshRoute: STAFF_REFRESH_ROUTE,
+  routes: { ...DASHBOARD_AUTH_ROUTES, ...INBOX_ROUTES },
+  refreshRoute: DASHBOARD_REFRESH_ROUTE,
 });
 
 const pages = [
@@ -44,7 +44,7 @@ const pages = [
 ];
 
 <InboxProvider client={client}>
-  <StaffSession nav={nav} actions={<OwnInboxBell />} />
+  <DashboardSession nav={nav} actions={<OwnInboxBell />} />
 </InboxProvider>;
 ```
 

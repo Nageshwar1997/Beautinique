@@ -1,5 +1,5 @@
 export { emailSchema } from './email.ts';
-export { gstinCheckCharacter, gstinSchema } from './gstin.ts';
+export { dummyGstinSchema, gstinCheckCharacter, gstinSchema, makeDummyGstin } from './gstin.ts';
 export { ifscSchema } from './ifsc.ts';
 export { panSchema } from './pan.ts';
 export { phoneSchema } from './phone.ts';

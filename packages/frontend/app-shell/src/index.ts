@@ -1,6 +1,7 @@
 // The shell of every app (D-503, D-505): the root with its wake screen, banners and page titles,
-// the staff layout with its permissions and idle warning, the Customer app's layout (D-542), the error
-// map, the error reporter, and the Credits and Help pages.
+// the dashboard layout of the staff and the partner apps with its permissions and idle warning
+// (D-551), the Customer app's layout (D-542), the error map, the error reporter, and the Credits and
+// Help pages.
 export {
   AppRoot,
   MAIN_ID,
@@ -10,15 +11,15 @@ export {
   type AppRootProps,
 } from './root.tsx';
 export { RouteError, type RouteErrorProps } from './route-error.tsx';
-export { StaffShell, type StaffShellProps } from './staff-shell.tsx';
+export { DashboardShell, type DashboardShellProps } from './dashboard-shell.tsx';
 export { StoreLayout, type StoreLayoutProps, type StoreNavItem } from './store-layout.tsx';
 export {
-  StaffLayout,
+  DashboardLayout,
   SIDEBAR_STORAGE_KEY,
   type ShellAccount,
   type ShellNavItem,
-  type StaffLayoutProps,
-} from './staff-layout.tsx';
+  type DashboardLayoutProps,
+} from './dashboard-layout.tsx';
 export {
   WAKE_PING,
   WAKE_TIMING,

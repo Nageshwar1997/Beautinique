@@ -35,7 +35,7 @@ describe('the lock of D-182 (SR-014, AC-IDENTITY-6)', () => {
     );
   });
 
-  it('the numbers are the settings of D-182 and D-187', () => {
+  it('the numbers are the settings of D-182, D-187 and D-551', () => {
     expect(DEFAULT_LOCK_RULES).toEqual({
       networkFailures: 10,
       networkLockMinutes: 60,
@@ -49,6 +49,8 @@ describe('the lock of D-182 (SR-014, AC-IDENTITY-6)', () => {
       perEmailNetwork: 3,
       perMailbox: 5,
       all: 30,
+      signUpPerMailboxDay: 3,
+      signUpAllDay: 20,
     });
   });
 });

@@ -1,9 +1,7 @@
+import type { ApiClient } from '@beautinique/frontend-api-client';
 import { DELIVERY_ROUTES } from '@beautinique/frontend-areas';
-import {
-  STAFF_APP_ROUTES,
-  createStaffClient,
-  type StaffClientParts,
-} from '@beautinique/frontend-auth-ui';
+import { DASHBOARD_APP_ROUTES } from '@beautinique/frontend-auth-ui';
+import { SELLERS_READ_ROUTES } from '@beautinique/frontend-sellers';
 import { STAFF_ROUTES } from '@beautinique/frontend-staff';
 import {
   auditRoutes,
@@ -12,8 +10,6 @@ import {
   logisticsRoutes,
   notifyRoutes,
 } from '@beautinique/shared-contracts';
-
-import { APP } from './app.ts';
 
 /**
  * Every route Master calls: the staff sign-in and session, the app's own errors (SR-099), the ops
@@ -24,10 +20,10 @@ import { APP } from './app.ts';
  * Settings page (D-522), the Locations page's location master and its import (D-528), and the
  * Areas page's states, their switches and the staff list (D-529) and its delivery settings (D-538),
  * and the Staff page's people, their roles in places and their invites (D-545), and the roles that
- * Master makes (D-546).
+ * Master makes (D-546), and the sellers' applications, to read only (D-553 rule 4).
  */
 export const MASTER_ROUTES = Object.freeze({
-  ...STAFF_APP_ROUTES,
+  ...DASHBOARD_APP_ROUTES,
   opsStatus: gatewayRoutes.opsStatus,
   retryDeadLetter: gatewayRoutes.retryDeadLetter,
   retryFailedTimer: gatewayRoutes.retryFailedTimer,
@@ -54,6 +50,8 @@ export const MASTER_ROUTES = Object.freeze({
   endAllSessions: identityRoutes.sessions.endAll,
   ...STAFF_ROUTES,
   authenticatorReset: identityRoutes.authenticator.reset,
+  sellers: identityRoutes.sellers.list,
+  ...SELLERS_READ_ROUTES,
   subRoles: identityRoutes.subRoles.list,
   subRoleCreate: identityRoutes.subRoles.create,
   subRoleChange: identityRoutes.subRoles.change,
@@ -77,8 +75,5 @@ export const MASTER_ROUTES = Object.freeze({
   waitlistDistrict: logisticsRoutes.waitlistDistrict,
 });
 
-/** Master's API client. */
-export const createMasterClient = (parts: StaffClientParts) =>
-  createStaffClient({ app: APP, routes: MASTER_ROUTES, ...parts });
-
-export type MasterClient = ReturnType<typeof createMasterClient>;
+/** The app's one client with the routes of its pages, which come with them (DS-10.9, D-506). */
+export type MasterClient = ApiClient<typeof MASTER_ROUTES>;

@@ -38,7 +38,7 @@ import {
   MAIN_ID,
   NotFoundState,
   RouteError,
-  StaffShell,
+  DashboardShell,
   StoreLayout,
   createShellEvents,
   type ShellNavItem,
@@ -138,7 +138,7 @@ function Root() {
 function Staff() {
   const { granted, idleAt, setIdleAt, setSignedOut } = useDemo();
   return (
-    <StaffShell
+    <DashboardShell
       appName="Master"
       nav={NAV}
       account={{ name: 'Asha Rao', email: 'asha@example.com' }}

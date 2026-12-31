@@ -1,6 +1,11 @@
 import { HelpPage, HelpTopic, type ShellNavItem } from '@beautinique/frontend-app-shell';
 import { Choose, ChooseState } from '@beautinique/frontend-areas';
-import { STAFF_AUTH_PATHS, StaffSession, StaffSignInHelp } from '@beautinique/frontend-auth-ui';
+import {
+  AUTH_PATHS,
+  DashboardSession,
+  DashboardSignInHelp,
+  usePagesClient,
+} from '@beautinique/frontend-auth-ui';
 import {
   MailIcon,
   MapIcon,
@@ -12,6 +17,8 @@ import { INBOX_PATH, INBOX_PERMISSION, OwnInbox, OwnInboxBell } from '@beautiniq
 import { identityPermissions, logisticsPermissions } from '@beautinique/shared-contracts';
 
 import { APP_NAME, HOST } from './app.ts';
+import { SUPER_ADMIN_ROUTES } from './client.ts';
+import { SuperAdminProvider } from './super-admin.tsx';
 
 // The pages inside the session: one chunk of their own, which a visit that starts at sign-in loads
 // only after it (DS-10.9, D-505).
@@ -55,7 +62,7 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
   {
     id: 'security',
     label: 'Security',
-    href: STAFF_AUTH_PATHS.security,
+    href: AUTH_PATHS.security,
     icon: <SecurityIcon size={20} />,
   },
 ]);
@@ -66,13 +73,22 @@ const ASK_WHO = 'the person who invited you';
 /** The session's layout: the staff shell, its nav, the Inbox's bell and the account menu. */
 export function SessionLayout() {
   return (
-    <StaffSession
+    <DashboardSession
       nav={NAV}
       helpHref="/help"
       creditsHref="/credits"
       askWho={ASK_WHO}
       actions={<OwnInboxBell />}
     />
+  );
+}
+
+/** The session: its layout, with the app's client for these pages, whose routes come with them. */
+export function SuperAdminSession() {
+  return (
+    <SuperAdminProvider client={usePagesClient(SUPER_ADMIN_ROUTES)}>
+      <SessionLayout />
+    </SuperAdminProvider>
   );
 }
 
@@ -94,7 +110,7 @@ export function Inbox() {
 /** Super Admin's Help page: what each part is for, and who helps with signing in. */
 export function SuperAdminHelp() {
   return (
-    <HelpPage appName={APP_NAME} host={HOST} signInHelp={<StaffSignInHelp />}>
+    <HelpPage appName={APP_NAME} host={HOST} signInHelp={<DashboardSignInHelp />}>
       <HelpTopic title="District">
         Its main warehouse, the warehouse&apos;s staff and its switch: it turns on once the
         warehouse and its staff are in and one of its sub-districts is on, and goes live when its

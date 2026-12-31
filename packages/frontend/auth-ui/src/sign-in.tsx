@@ -17,16 +17,17 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { AuthPage } from './auth-page.tsx';
-import { STAFF_AUTH_PATHS, useStaffAuth } from './config.tsx';
+import { AUTH_PATHS, useDashboardAuth } from './config.tsx';
 import { useLock } from './countdown.ts';
 import { failureOf, withFieldHint } from './failure.ts';
+import { FAMILY_WORDS } from './family.ts';
 import { useFewCodesWarning } from './few-codes.ts';
 import { SIGN_IN_NOTICES, useHandoff } from './handoff.ts';
 import { PROOF_HINTS, ProofSwitch, type ProofKind } from './proof.tsx';
 import { codeStepSchema, passwordStepSchema, recoveryStepSchema } from './schemas.ts';
 import { isSigningOut, markSignedOut, useUnfinishedSignOut } from './unfinished-sign-out.ts';
 
-// The staff sign-in (D-489, D-491, D-504): the email and the password give a ticket, and the
+// The sign-in (D-489, D-491, D-504): the email and the password give a ticket, and the
 // authenticator's code (or a recovery code) opens the session in cookies. Then the page the person
 // came from (SR-021), never another host.
 
@@ -36,7 +37,7 @@ interface Ticket {
 }
 
 function PasswordStep({ email, onTicket }: { email: string; onTicket: (ticket: Ticket) => void }) {
-  const auth = useStaffAuth();
+  const auth = useDashboardAuth();
   const form = useZodForm(passwordStepSchema, { defaultValues: { email, password: '' } });
   const [resetNeeded, setResetNeeded] = useState(false);
   const { locked, labelOr, lock } = useLock();
@@ -64,17 +65,17 @@ function PasswordStep({ email, onTicket }: { email: string; onTicket: (ticket: T
     >
       <FormError />
       {resetNeeded ? (
-        <Link href={STAFF_AUTH_PATHS.resetPassword} variant="standalone" onPress={handOffEmail}>
+        <Link href={AUTH_PATHS.resetPassword} variant="standalone" onPress={handOffEmail}>
           Reset your password
         </Link>
       ) : null}
       <TextFormField
         control={form.control}
         name="email"
-        label="Work email"
+        label={FAMILY_WORDS[auth.family].emailLabel}
         type="email"
         autoComplete="username"
-        placeholder="name@company.in"
+        placeholder={FAMILY_WORDS[auth.family].emailPlaceholder}
         startIcon={<MailIcon size={20} />}
       />
       <PasswordFormField
@@ -84,7 +85,7 @@ function PasswordStep({ email, onTicket }: { email: string; onTicket: (ticket: T
         startIcon={<LockIcon size={20} />}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href={STAFF_AUTH_PATHS.resetPassword} variant="standalone" onPress={handOffEmail}>
+        <Link href={AUTH_PATHS.resetPassword} variant="standalone" onPress={handOffEmail}>
           Forgot password?
         </Link>
         <SubmitButton
@@ -108,7 +109,7 @@ function ProofStep({
   onBack: () => void;
   onExpired: (message: string) => void;
 }) {
-  const auth = useStaffAuth();
+  const auth = useDashboardAuth();
   const navigate = useNavigate();
   const { search } = useLocation();
   const queryClient = useQueryClient();
@@ -130,7 +131,7 @@ function ProofStep({
       markSignedOut();
       auth.events.broadcastSignedOut();
       warnFewCodes(opened.recoveryCodesLeft);
-      void navigate(readReturnTo(search, STAFF_AUTH_PATHS.signIn), { replace: true });
+      void navigate(readReturnTo(search, AUTH_PATHS.signIn), { replace: true });
       return undefined;
     } catch (error) {
       const failure = failureOf(error, route);
@@ -239,7 +240,7 @@ const SUBTITLES = {
  * again, and a second sign-in here would end it: the page goes on with that one.
  */
 function useSignInElsewhere() {
-  const { client, events } = useStaffAuth();
+  const { client, events } = useDashboardAuth();
   const navigate = useNavigate();
   const { search } = useLocation();
   useEffect(() => {
@@ -249,7 +250,7 @@ function useSignInElsewhere() {
       client.currentSession().then(
         () => {
           if (!isHere) return;
-          void navigate(readReturnTo(search, STAFF_AUTH_PATHS.signIn), { replace: true });
+          void navigate(readReturnTo(search, AUTH_PATHS.signIn), { replace: true });
         },
         // Nobody is signed in: it was a sign-out, and the form stays as it is.
         () => undefined,
@@ -262,12 +263,34 @@ function useSignInElsewhere() {
   }, [client, events, navigate, search]);
 }
 
+/** Under the form: how a person who has no account yet gets one, each family in its own way. */
+function NoAccountYet() {
+  const { family } = useDashboardAuth();
+  if (family === 'staff') {
+    return (
+      <p className="text-sm text-foreground-muted">
+        First time here? <Link href={AUTH_PATHS.setup}>Set up your account</Link>
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center gap-2 text-center text-sm text-foreground-muted">
+      <p>
+        New here? <Link href={AUTH_PATHS.signUp}>Create your account</Link>
+      </p>
+      <p>
+        Were you given a setup token? <Link href={AUTH_PATHS.setup}>Set up your account again</Link>
+      </p>
+    </div>
+  );
+}
+
 /**
  * `/sign-in`: the two steps, and why the page opened when a page sent the person here. A sign-out
  * the server has not answered is finished first.
  */
 export function SignInPage() {
-  const auth = useStaffAuth();
+  const auth = useDashboardAuth();
   useSignInElsewhere();
   const { state: signingOut, tryAgain } = useUnfinishedSignOut();
   const handoff = useHandoff();
@@ -282,11 +305,7 @@ export function SignInPage() {
       title={`Sign in to ${auth.appName}`}
       subtitle={SUBTITLES[step]}
       stepKey={step}
-      footer={
-        <p className="text-sm text-foreground-muted">
-          First time here? <Link href={STAFF_AUTH_PATHS.setup}>Set up your account</Link>
-        </p>
-      }
+      footer={<NoAccountYet />}
     >
       {alert === null || signingOut !== undefined ? null : (
         <Alert tone={alert.tone} live>

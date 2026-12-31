@@ -845,3 +845,26 @@ test('the calendar fits a touch screen of 320 px (DS-5.1)', async ({ browser }) 
   expect(box.x + box.width).toBeLessThanOrEqual(320);
   await page.close();
 });
+
+test('a file is chosen and removed with the keyboard, and the focus stays in its field', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const field = page.getByRole('group', { name: 'PAN card' });
+  const choose = field.getByRole('button', { name: 'Choose a file: PAN card' });
+  // Asked for before the focus: right before the key, the browser may not hold its picker back yet.
+  const picker = page.waitForEvent('filechooser');
+  await choose.focus();
+  await page.keyboard.press('Enter');
+  await (
+    await picker
+  ).setFiles({ name: 'card.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+  await expect(field.getByText('card.pdf', { exact: true })).toBeVisible();
+  await expect(field.getByRole('status')).toHaveText('card.pdf: Added');
+  const remove = field.getByRole('button', { name: 'Remove card.pdf' });
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  // The row goes only after its way out, with the button that had the focus.
+  await expect(remove).toHaveCount(0);
+  await expect(choose).toBeFocused();
+});

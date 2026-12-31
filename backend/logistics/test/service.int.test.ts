@@ -32,6 +32,7 @@ const jobs: JobQueues = {
     requeuePending: () => Promise.resolve(0),
   }),
   startWorkers: () => undefined,
+  holdHeavy: () => undefined,
   depths: () => Promise.resolve({}),
   close: () => Promise.resolve(),
 };

@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.10 (2026-12-28). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.11 (2026-12-30). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -13,6 +13,7 @@ Is kaam ka ek hissa: Master aapko Admin ke neeche ka apna banaya role de sakta h
 - **App kahan khulta hai:** live `https://beautinique-admin.vercel.app`. Laptop pe `npm run dev -w @beautinique/app-admin` se `http://127.0.0.1:3003`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`).
 - **Kaun sign in karta hai:** Admin ka apna account, Master ke invite se ([COMMON.md](../COMMON.md#pehli-baar-account-staff)); ek account sirf apne sub-districts dekhta hai. Owner ka Master account bhi khulta hai (D-545). Kisi aur role ka account: "This account has no role in this app." Role khatam hone se 30 din pehle email aata hai; aage badhane ke liye Master se kahein.
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
+- **Seller Ops:** isi app me sellers ki jaanch bhi hoti hai, par doosre role se: [SELLER_OPS_EXECUTIVE.md](SELLER_OPS_EXECUTIVE.md) aur [SELLER_OPS_LEAD.md](SELLER_OPS_LEAD.md). Admin ko "Sellers" nahi dikhta, aur Seller Ops ko sub-districts nahi.
 
 ## Features
 
@@ -91,3 +92,4 @@ Inbox aur ghanti, Security page (sabse upar "My devices": account kahan-kahan kh
 | v1.0.8 | 2026-12-26 | Admin ka apna account, Master ke invite se (D-545).        |
 | v1.0.9 | 2026-12-27 | Admin ke neeche ka Master ka banaya role (D-546). |
 | v1.0.10 | 2026-12-28 | Hub archive karna (D-548); staff kam hone ki khabar aur Inbox (D-549). |
+| v1.0.11 | 2026-12-30 | Seller Ops ke do role isi app me, apne manual ke saath (D-553). |

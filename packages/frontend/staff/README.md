@@ -34,8 +34,8 @@ import { STAFF_ROUTES, StaffPage, StaffProvider } from '@beautinique/frontend-st
 const client = createApiClient({
   app: 'super-admin',
   appVersion: APP_VERSION,
-  routes: { ...STAFF_AUTH_ROUTES, ...STAFF_ROUTES },
-  refreshRoute: STAFF_REFRESH_ROUTE,
+  routes: { ...DASHBOARD_AUTH_ROUTES, ...STAFF_ROUTES },
+  refreshRoute: DASHBOARD_REFRESH_ROUTE,
 });
 
 const pages = [
@@ -59,6 +59,7 @@ const pages = [
 - `useGivenRoles` (`enabled?`): the roles that the person may give, with those that Master made under them.
 - `useReadPageAgain`: reads the people, the invites and the app's `alsoRead` again after a change of the app's own.
 - `inviteHref(role, codes)`: the address of the invite form with its role and place chosen, for a place's own page. `STAFF_PATH` is the page's.
+- `FindPeople` (`find`, `onFind`, `label?`): the "Name or email" search of a list, which never goes into the address. Master's list of the sellers has it too.
 - `nameOf`, `ROLE_NAMES`, `underRole`, and the type `StaffMember`: a person's name, or their email until they have one, and the roles in words.
 
 What a person may see, give and take away is the server's to decide: the page shows what it answers.

@@ -5,10 +5,29 @@
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, type APIResponse, type Page, type Request } from '@playwright/test';
 
+import { clearRateLimits } from './rate-limits.ts';
 import { GATEWAY_ORIGIN } from './setup.ts';
 
 /** The rest of the minute whose count an earlier test used up, and the app's next try after it. */
 const AWAKE_WITHIN_MS = 75_000;
+const WAKE_URL = `${GATEWAY_ORIGIN}/wake`;
+
+/**
+ * Room for all the page loads of a flow: the gateway answers one `/wake` of the app at `origin`,
+ * once the minute that earlier tests used up is over, and that answer is given to every load of the
+ * test, in each of its tabs. Without it the 31st load of a minute stays on "Starting up" for longer
+ * than a check waits, on whichever page that happens to be.
+ */
+export async function wakeOnce(page: Page, origin: string): Promise<void> {
+  const ask = () => page.request.get(WAKE_URL, { headers: { origin } });
+  let awake = await ask();
+  const status = async () => {
+    if (!awake.ok()) awake = await ask();
+    return awake.status();
+  };
+  await expect.poll(status, { timeout: AWAKE_WITHIN_MS }).toBe(204);
+  await page.context().route(WAKE_URL, (route) => route.fulfill({ response: awake }));
+}
 
 /** The page itself: its heading is there, and no part of it still loads. */
 async function showsPage(page: Page, heading: string): Promise<void> {
@@ -62,14 +81,16 @@ export async function expectNoFraming(page: Page, url: string): Promise<void> {
 /**
  * Every problem of the pages, each with its path; an empty list means they passed. `headings` has
  * each path with the `h1` it shows: a spinner, a sign-in or "Not found" in its place fails. The
- * gateway answers the first `/wake`, and that answer is given again to each later load.
+ * gateway answers the first `/wake`, and that answer is given again to each later load. Each page
+ * starts from no counts of the rate limits: Master's twelve pages, six loads of each, are more reads
+ * than an account has in a minute (SR-008), and past them an app has no page to check.
  */
 export async function checkPages(
   page: Page,
   headings: Readonly<Record<string, string>>,
 ): Promise<string[]> {
   let awake: APIResponse | undefined;
-  await page.route(`${GATEWAY_ORIGIN}/wake`, async (route) => {
+  await page.route(WAKE_URL, async (route) => {
     const answer = awake ?? (await route.fetch());
     if (answer.ok()) awake = answer;
     await route.fulfill({ response: answer });
@@ -77,6 +98,7 @@ export async function checkPages(
   const clientErrors = clientErrorsOf(page);
   const problems: string[] = [];
   for (const [path, heading] of Object.entries(headings)) {
+    await clearRateLimits();
     if (awake === undefined) {
       await page.goto(path);
       await expect.poll(() => awake?.status(), { timeout: AWAKE_WITHIN_MS }).toBe(204);

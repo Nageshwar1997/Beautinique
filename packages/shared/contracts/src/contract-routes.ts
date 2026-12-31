@@ -2,6 +2,7 @@ import type { App } from './constants/apps.ts';
 import type { PermissionDefinition } from './permission.ts';
 import type { AnyRoute } from './route.ts';
 import { AUDIT_ROUTES } from './services/audit.ts';
+import { CATALOG_ROUTES } from './services/catalog.ts';
 import { GATEWAY_ROUTES } from './services/gateway.ts';
 import { IDENTITY_ROUTES } from './services/identity.ts';
 import { LOGISTICS_ROUTES } from './services/logistics.ts';
@@ -14,6 +15,7 @@ import { NOTIFY_ROUTES } from './services/notify.ts';
  */
 export const CONTRACT_ROUTES: readonly AnyRoute[] = Object.freeze([
   ...AUDIT_ROUTES,
+  ...CATALOG_ROUTES,
   ...GATEWAY_ROUTES,
   ...IDENTITY_ROUTES,
   ...LOGISTICS_ROUTES,

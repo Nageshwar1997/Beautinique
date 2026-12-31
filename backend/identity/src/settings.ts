@@ -91,7 +91,10 @@ export const DEFAULT_LOCK_RULES: Readonly<LockRules> = Object.freeze({
   sprayAccounts: lockSettings.sprayAccounts.defaultValue,
 });
 
-/** The limits of the emailed codes (D-187, SR-020, SR-092), per hour. */
+/**
+ * The limits of the emailed codes (D-187, SR-020, SR-092): per hour, and a sign-up's per IST day in
+ * counts of their own, so a reset's codes go on when the day's sign-ups are used up (D-551 rule 2).
+ */
 export const codeSettings = Object.freeze({
   perEmail: defineSetting({
     key: 'identity.codes.perEmailHour',
@@ -125,6 +128,24 @@ export const codeSettings = Object.freeze({
     defaultValue: 30,
     description: 'Codes of every email together in an hour.',
   }),
+  signUpPerMailboxDay: defineSetting({
+    key: 'identity.codes.signUpPerMailboxDay',
+    title: 'Sign-up codes to one mailbox in a day',
+    group: CODES,
+    ...number('signUpPerMailboxDay', 'count', 100),
+    defaultValue: 3,
+    description:
+      'Sign-up codes one mailbox (the email without its + part) may be sent in a day, from midnight to midnight in India.',
+  }),
+  signUpAllDay: defineSetting({
+    key: 'identity.codes.signUpAllDay',
+    title: 'Sign-up codes to every email in a day',
+    group: CODES,
+    ...number('signUpAllDay', 'count', 10_000),
+    defaultValue: 20,
+    description:
+      'Sign-up codes of every email together in a day. The codes of password resets do not count here.',
+  }),
 });
 
 export interface CodeLimits {
@@ -132,6 +153,8 @@ export interface CodeLimits {
   perEmailNetwork: number;
   perMailbox: number;
   all: number;
+  signUpPerMailboxDay: number;
+  signUpAllDay: number;
 }
 
 export const DEFAULT_CODE_LIMITS: Readonly<CodeLimits> = Object.freeze({
@@ -139,6 +162,8 @@ export const DEFAULT_CODE_LIMITS: Readonly<CodeLimits> = Object.freeze({
   perEmailNetwork: codeSettings.perEmailNetwork.defaultValue,
   perMailbox: codeSettings.perMailbox.defaultValue,
   all: codeSettings.all.defaultValue,
+  signUpPerMailboxDay: codeSettings.signUpPerMailboxDay.defaultValue,
+  signUpAllDay: codeSettings.signUpAllDay.defaultValue,
 });
 
 /** Every setting of identity, in the order of Master's page: the lock, then the codes. */
@@ -163,4 +188,6 @@ export const codeLimitsOf = (settings: Settings): CodeLimits => ({
   perEmailNetwork: settings.get(codeSettings.perEmailNetwork),
   perMailbox: settings.get(codeSettings.perMailbox),
   all: settings.get(codeSettings.all),
+  signUpPerMailboxDay: settings.get(codeSettings.signUpPerMailboxDay),
+  signUpAllDay: settings.get(codeSettings.signUpAllDay),
 });

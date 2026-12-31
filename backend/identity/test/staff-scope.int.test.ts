@@ -193,7 +193,7 @@ describe.skipIf(!runs)('the staff of a State Admin and of a Super Admin (`19` ST
         auditor: { id: auditor, name: 'Area auditor', base: 'stateAdmin' },
       };
       expect(await rolesOf(await asOwner())).toEqual({
-        roles: ['stateAdmin', 'superAdmin', 'admin'],
+        roles: ['stateAdmin', 'superAdmin', 'admin', 'sellerOpsLead', 'sellerOpsExecutive'],
         subRoles: [named.auditor, named.pincodes, named.keeper],
       });
       expect(await rolesOf(await inApp(await stateAdmin()))).toEqual({

@@ -2,6 +2,18 @@ import type { ZodType } from 'zod';
 
 import { ALERT_KINDS, type AlertKind } from '../alerts/kinds.ts';
 import { AREA_OPENED_WHY, areaOpenedParamsSchema } from '../templates/area-opened.ts';
+import {
+  sellerAppealKeptNews,
+  sellerAppealKeptParamsSchema,
+  sellerApprovedNews,
+  sellerApprovedParamsSchema,
+  sellerSentBackNews,
+  sellerSentBackParamsSchema,
+  storeStateAnsweredNews,
+  storeStateAnsweredParamsSchema,
+  storeStateOpenedNews,
+  storeStateOpenedParamsSchema,
+} from '../templates/seller.ts';
 import { shortLine, STAFF_SHORT_NEXT, staffShortItemSchema } from '../templates/staff-short.ts';
 import type { AlertState } from './records.ts';
 
@@ -81,9 +93,33 @@ export const staffShortInboxTemplate: InboxTemplate = Object.freeze({
   }),
 });
 
-/** The inbox's templates: the alerts', the areas' and the staff's; the orders' with their subtask. */
+const newsOf = (
+  id: string,
+  params: NonNullable<InboxTemplate['params']>,
+  news: (params: Readonly<Record<string, string | number>>) => InboxText,
+): InboxTemplate =>
+  Object.freeze({
+    id,
+    params,
+    render: (item: { params: Readonly<Record<string, string | number>> }) => news(item.params),
+  });
+
+/** A seller's own news (D-553 rules 8 and 10): the four answers, and a state that can be added. */
+export const sellerInboxTemplates: readonly InboxTemplate[] = Object.freeze([
+  newsOf('sellerApproved@1', sellerApprovedParamsSchema, sellerApprovedNews),
+  newsOf('sellerSentBack@1', sellerSentBackParamsSchema, sellerSentBackNews),
+  newsOf('sellerAppealKept@1', sellerAppealKeptParamsSchema, sellerAppealKeptNews),
+  newsOf('storeStateAnswered@1', storeStateAnsweredParamsSchema, storeStateAnsweredNews),
+  newsOf('storeStateOpened@1', storeStateOpenedParamsSchema, storeStateOpenedNews),
+]);
+
+/**
+ * The inbox's templates: the alerts', the areas', the staff's and the sellers'; the orders' with
+ * their subtask.
+ */
 export const INBOX_TEMPLATES: ReadonlyMap<string, InboxTemplate> = new Map([
   [alertInboxTemplate.id, alertInboxTemplate],
   [areaOpenedInboxTemplate.id, areaOpenedInboxTemplate],
   [staffShortInboxTemplate.id, staffShortInboxTemplate],
+  ...sellerInboxTemplates.map((template) => [template.id, template] as const),
 ]);

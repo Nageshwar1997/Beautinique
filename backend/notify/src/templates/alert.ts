@@ -6,6 +6,16 @@ import { areaOpenedEmailTemplate, areaOpenedParamsSchema } from './area-opened.t
 import { istTimeOf } from './code.ts';
 import { html } from './html.ts';
 import { securityEmailTemplate, securityParamsSchema } from './security.ts';
+import {
+  sellerAppealKeptEmailTemplate,
+  sellerAppealKeptParamsSchema,
+  sellerApprovedEmailTemplate,
+  sellerApprovedParamsSchema,
+  sellerSentBackEmailTemplate,
+  sellerSentBackParamsSchema,
+  storeStateAnsweredEmailTemplate,
+  storeStateAnsweredParamsSchema,
+} from './seller.ts';
 import { staffShortEmailTemplate, staffShortParamsSchema } from './staff-short.ts';
 import { APP_NAMES, defineTemplate, layout } from './template.ts';
 
@@ -80,5 +90,29 @@ export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map<
   [
     staffShortEmailTemplate.id,
     { template: staffShortEmailTemplate, params: staffShortParamsSchema, maxAgeDays: 7 },
+  ],
+  [
+    sellerApprovedEmailTemplate.id,
+    { template: sellerApprovedEmailTemplate, params: sellerApprovedParamsSchema, maxAgeDays: 14 },
+  ],
+  [
+    sellerSentBackEmailTemplate.id,
+    { template: sellerSentBackEmailTemplate, params: sellerSentBackParamsSchema, maxAgeDays: 14 },
+  ],
+  [
+    sellerAppealKeptEmailTemplate.id,
+    {
+      template: sellerAppealKeptEmailTemplate,
+      params: sellerAppealKeptParamsSchema,
+      maxAgeDays: 14,
+    },
+  ],
+  [
+    storeStateAnsweredEmailTemplate.id,
+    {
+      template: storeStateAnsweredEmailTemplate,
+      params: storeStateAnsweredParamsSchema,
+      maxAgeDays: 14,
+    },
   ],
 ]);

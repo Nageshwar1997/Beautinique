@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { gstinCheckCharacter, gstinSchema } from '../src/gstin.ts';
+import {
+  dummyGstinSchema,
+  gstinCheckCharacter,
+  gstinSchema,
+  makeDummyGstin,
+} from '../src/gstin.ts';
 import { refusals } from './utils/refusals.ts';
 import { itAnswersRequired } from './utils/text-field-cases.ts';
 
@@ -108,6 +113,76 @@ describe('gstinCheckCharacter', () => {
       '27ABCPE1234F1-',
     ]) {
       expect(() => gstinCheckCharacter(body), body).toThrow(RangeError);
+    }
+  });
+});
+
+describe('a dummy GSTIN (CL-024)', () => {
+  const REAL_MESSAGE = 'gstin: This looks like a real GSTIN. Use a dummy one.';
+  const DUMMY_MESSAGE = 'gstin: GSTIN must be a dummy one, like 27DUMMY1234Z1ZA.';
+  const LAST_MESSAGE = 'gstin: The last character of a dummy GSTIN is wrong on purpose. Change it.';
+
+  it('takes a number that no business can have, trimmed and in capitals', () => {
+    expect(dummyGstinSchema.parse(' 27dummy1234z1za ')).toBe('27DUMMY1234Z1ZA');
+    // What it takes is never a right GSTIN.
+    expect(refusals(gstinSchema, 'gstin', '27DUMMY1234Z1ZA')).toEqual([FORMAT_MESSAGE]);
+  });
+
+  it('refuses a real one, and one that a typo made of a real one', () => {
+    for (const gstin of [...VALID, '27ABCPE1234F1ZA', '07ABCPE1234F2ZZ']) {
+      expect(refusals(dummyGstinSchema, 'gstin', gstin), gstin).toEqual([REAL_MESSAGE]);
+    }
+  });
+
+  it('refuses every other shape', () => {
+    for (const gstin of [
+      '27DUMMY1234Z1Z',
+      '27DUMMY1234Z1ZAA',
+      '39DUMMY1234Z1ZA',
+      '00DUMMY1234Z1ZA',
+      'ABDUMMY1234Z1ZA',
+      '27DUMMX1234Z1ZA',
+      '27DUMMY123XZ1ZA',
+      '27DUMMY12341Z1A',
+      '27DUMMY1234Z0ZA',
+      '27DUMMY1234Z1XA',
+      '27DUMMY1234Z1Z-',
+    ]) {
+      expect(refusals(dummyGstinSchema, 'gstin', gstin), gstin).toEqual([DUMMY_MESSAGE]);
+    }
+  });
+
+  it('its check character is a wrong one: the right one is refused, every other is taken', () => {
+    const body = '27DUMMY1234Z1Z';
+    const right = gstinCheckCharacter(body);
+    for (const character of ALPHABET) {
+      expect(refusals(dummyGstinSchema, 'gstin', `${body}${character}`), character).toEqual(
+        character === right ? [LAST_MESSAGE] : [],
+      );
+    }
+  });
+
+  itAnswersRequired(dummyGstinSchema, 'gstin', 'GSTIN');
+
+  it('one is made for a state, and the schema takes each', () => {
+    const made = Array.from({ length: 500 }, () => makeDummyGstin('27'));
+    for (const gstin of made) {
+      expect(gstin).toMatch(/^27DUMMY\d{4}[A-Z][1-9]Z[0-9A-Z]$/);
+      expect(refusals(dummyGstinSchema, 'gstin', gstin), gstin).toEqual([]);
+    }
+    expect(new Set(made).size).toBeGreaterThan(490);
+    // Short of four digits too, its number has its zeros.
+    vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation((array) => array);
+    expect(makeDummyGstin('07')).toMatch(/^07DUMMY0000A1Z[0-9A-Z]$/);
+    vi.restoreAllMocks();
+    expect(makeDummyGstin('97').slice(0, 2)).toBe('97');
+  });
+
+  it('none is made for what is no state', () => {
+    for (const state of ['', '2', '270', '00', '39', '98', 'AB', '2A']) {
+      expect(() => makeDummyGstin(state), state).toThrow(
+        'The state of a GSTIN is two digits: 01 to 38, 97 or 99.',
+      );
     }
   });
 });

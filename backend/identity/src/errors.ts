@@ -50,6 +50,17 @@ export const signedOutElsewhere = (): AppError =>
     message: SIGNED_OUT_ELSEWHERE_MESSAGE,
   });
 
+export const POLICY_CHANGED_MESSAGE =
+  'This text has a new version. Read it again and agree to that one.';
+
+/** The text was agreed to in a version that is not the one of now (D-552). */
+export const policyChanged = (): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_POLICY_CHANGED,
+    code: 'IDENTITY_POLICY_CHANGED',
+    message: POLICY_CHANGED_MESSAGE,
+  });
+
 export const setupInvalid = (): AppError =>
   new AppError({
     status: identityErrors.IDENTITY_SETUP_INVALID,
@@ -71,7 +82,10 @@ export const STAFF_EXISTS_MESSAGE =
 export const INVITE_EXISTS_MESSAGE =
   'This email has an invite already. Send it again, or cancel it first.';
 export const PLACE_NOT_FOUND_MESSAGE = 'There is no such place now. Choose it again.';
+export const PLACE_ASKED_MESSAGE = 'Choose the place.';
+export const PLACE_NOT_ASKED_MESSAGE = 'This role is for all of India, so it has no place.';
 export const GRANT_EXISTS_MESSAGE = 'This account has its role in this place already.';
+export const NATIONAL_GRANT_EXISTS_MESSAGE = 'This account has its role already.';
 export const SUB_ROLE_EXISTS_MESSAGE = 'There is a role with this name already. Choose another.';
 export const SUB_ROLE_NOT_ALLOWED_MESSAGE = 'A sub-role of this kind may not do one of these.';
 export const SUB_ROLE_NOT_FOUND_MESSAGE = 'There is no such role now. Choose it again.';
@@ -113,8 +127,15 @@ export const inviteExists = (): AppError =>
   ofField('IDENTITY_INVITE_EXISTS', 'email', INVITE_EXISTS_MESSAGE);
 export const placeNotFound = (): AppError =>
   ofField('IDENTITY_PLACE_NOT_FOUND', 'placeCode', PLACE_NOT_FOUND_MESSAGE);
-export const grantExists = (): AppError =>
-  ofField('IDENTITY_GRANT_EXISTS', 'placeCode', GRANT_EXISTS_MESSAGE);
+/** The account has its role there; one for all of India has no place to say it at (D-553 rule 1). */
+export const grantExists = (inPlace: boolean): AppError =>
+  inPlace
+    ? ofField('IDENTITY_GRANT_EXISTS', 'placeCode', GRANT_EXISTS_MESSAGE)
+    : new AppError({
+        status: identityErrors.IDENTITY_GRANT_EXISTS,
+        code: 'IDENTITY_GRANT_EXISTS',
+        message: NATIONAL_GRANT_EXISTS_MESSAGE,
+      });
 /** The name of a role of the system, or of another sub-role (D-546). */
 export const subRoleExists = (): AppError =>
   ofField('IDENTITY_SUB_ROLE_EXISTS', 'name', SUB_ROLE_EXISTS_MESSAGE);

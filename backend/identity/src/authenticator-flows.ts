@@ -6,7 +6,7 @@ import type { Clock } from '@beautinique/shared-clock';
 import type { App } from '@beautinique/shared-contracts';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 
-import type { Accounts } from './accounts.ts';
+import type { AccountFamily, Accounts } from './accounts.ts';
 import { appendAudit, type ChangeContext } from './audit-trail.ts';
 import { removeAuthenticator, type Authenticators, type Proof } from './authenticators.ts';
 import { codeWrong } from './errors.ts';
@@ -14,6 +14,9 @@ import { appOfGrants, type Grants } from './grants.ts';
 import type { Lockout } from './lockout.ts';
 import { endSessionsOf, type Sessions } from './sessions.ts';
 import { issueSetupToken, type IssuedToken } from './setup.ts';
+
+/** Whose authenticator Master may take away: the staff's and the sellers' (D-200, D-551 rule 5). */
+const WITH_AUTHENTICATOR: ReadonlySet<AccountFamily> = new Set(['staff', 'seller']);
 
 /** The account's own step with its authenticator: the session, the app and where it came from. */
 export interface OwnStep {
@@ -170,7 +173,12 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
       await sessions.forgetAccounts([step.accountId]);
       await tell(step.accountId, step.app, 'recoveryCodesRenewed', step.context);
       await notify?.raiseAlert(
-        { kind: 'identity.recoveryCodes.renewed', service: 'identity', key: step.accountId },
+        {
+          kind: 'identity.recoveryCodes.renewed',
+          service: 'identity',
+          key: step.accountId,
+          details: { app: step.app },
+        },
         { actor: undefined, requestId: step.context.requestId },
       );
       return codes;
@@ -179,10 +187,13 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
     async reset(accountId: string, context: ChangeContext) {
       if (context.actor?.accountId === accountId) throw forbidden();
       const account = await deps.accounts.byId(accountId);
-      if (account?.status !== 'active' || account.family !== 'staff') throw notFound();
+      if (account?.status !== 'active' || !WITH_AUTHENTICATOR.has(account.family)) throw notFound();
       // Before the change: once it is made, nothing may stand between it and its answer, the only
       // place of the setup token.
-      const app = appOfGrants(await deps.grants.ofAccounts([accountId]));
+      const app =
+        account.family === 'seller'
+          ? 'seller'
+          : appOfGrants(await deps.grants.ofAccounts([accountId]));
       const issued = await withTransaction(
         deps.client,
         (session) =>
@@ -193,7 +204,13 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
       await sessions.forgetAccounts([accountId]);
       await tell(accountId, app, 'authenticatorReset', context);
       await notify?.raiseAlert(
-        { kind: 'identity.authenticator.reset', service: 'identity', key: accountId },
+        {
+          kind: 'identity.authenticator.reset',
+          service: 'identity',
+          key: accountId,
+          // Whose it is: the title is the same for the staff and for a seller.
+          details: { app },
+        },
         { actor: undefined, requestId: context.requestId },
       );
       return issued;

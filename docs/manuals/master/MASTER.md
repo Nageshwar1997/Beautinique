@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.53 (2026-12-29). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.57 (2026-12-30). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -86,7 +86,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   2. **Pause:** "Pause uploads" jaisa button, dialog me kya rukega aur users kya dekhenge, phir code. Us flow ki har nayi koshish turant ruk jaati hai (har process pe, bina deploy), aur user ko switch ka sandesh dikhta hai. Aapko gambhirta 1 ka alert (push aur email) bhi milta hai, taaki switch bhool se on na rahe.
   3. **Resume:** "Resume uploads", dialog, code; flow sab ke liye turant chalu, aur pause ka alert Inbox me apne aap "Resolved".
   4. Kisi service ne 5 second me jawab na diya to uske switch pe "Not answering" aur koi button nahi; thodi der baad Refresh.
-  5. Abhi ek switch hai, "Uploads": kisi app me nayi photo, document ya video upload shuru nahi hoti; jo files upload ho chuki wo rehti hain. (Upload ki screens apne flows ke saath aayengi; switch unhe pehle din se rokta hai.) Sign-up, customer sign-in, checkout aur payouts ke switch apne flow ke saath judenge.
+  5. Abhi do switch hain. "Uploads": kisi app me nayi photo, document ya video upload shuru nahi hoti; jo files upload ho chuki wo rehti hain. (Abhi upload Seller app ke dastavez me hai: button band ho jaata hai aur wajah dikhti hai. Baaki screens apne flows ke saath.) "Sign-ups": koi naya account nahi banta (abhi Seller app ka sign-up), beech ka adhoora sign-up bhi rukta hai; sign-in, password reset aur staff ke invites chalte rehte hain. Customer sign-in, checkout aur payouts ke switch apne flow ke saath judenge.
 - **End all sessions:** Kill switches tab ke neeche alag card. "End all sessions", dialog me "Every other session ends now, in every app. You stay signed in here.", phir code. Staff aur customers sab ke sessions band (sirf aapka ye session bachta hai), sab ko dobara sign in karna padta hai (jo abhi sign-in ke code wale kadam pe ho, use bhi shuru se); toast me kitne band hue. Gambhirta 1 ka alert bhi aata hai. Tab kaam ka jab koi account ya device galat haathon me ho sakta hai.
 - **Dhyaan rahe:**
   - Allowlist, switch aur "End all sessions" ka har badlav aapke naam ke saath audit me jaata hai (Audit page pe dikhta hai).
@@ -99,12 +99,31 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 - **Kab kaam aata hai:** kisi ko State Admin, Super Admin ya Admin banana, uski jagah ya aakhri din badalna, ya kaam chhodne pe hatana. Kadam: [COMMON.md](../COMMON.md#staff-log-jagah-aur-invites).
 - **Aapka farak:**
-  - Teen tabs: "People", "Invites" aur "Roles". Aapko har staff dikhta hai, aur aap teeno role de sakte hain: State Admin ka state, Super Admin ka district, Admin ka sub-district.
+  - Chaar tabs: "People", "Invites", "Roles" aur "Sellers". Aapko har staff dikhta hai, aur aap paanch role de sakte hain: State Admin ka state, Super Admin ka district, Admin ka sub-district, aur poore desh ke "Seller Ops Executive" aur "Seller Ops Lead" (jagah nahi maangi jaati).
+  - Seller Ops me kam se kam do log rakhein, ek Executive aur ek Lead: jo application wapas bhejta hai wo uski appeal nahi dekh sakta. Akela Lead khud wapas bheje to appeal doosre Lead ka intezaar karti hai.
+  - Jisne khud bechne ki application bheji ho, use Seller Ops ka role dene se fayda nahi: wo kisi seller ka jawab nahi de sakta.
   - Naye email ko pehle "Access" ke "Allowlist" pe jodein. State Admin ya Super Admin invite karein aur email list me na ho to unhe "Ask the Master to add it." dikhta hai: wo aapse kahenge.
   - "Reset the authenticator" sirf aapke paas: phone kho gaya aur recovery code bhi nahi. Setup token ek hi baar dikhta hai: khud us insaan ko dein, phir "I gave it to them". Token dikhte hue page chhodenge to app pehle poochhti hai. Token nahi aaya to dobara reset karein.
   - State Admin aur Super Admin ke bheje invites bhi yahan dikhte hain. Kisi ki jagah hatayi aur uska bheja invite "Stopped" ho gaya: "Send again" se aap bhejein, ya "Cancel".
 - **Dhyaan rahe:** aapka apna role laptop ke command se hi badhta hai. Har naye role pe aur role khatam hone se 30 din pehle Inbox me alert. Audit me `identity.grant.*` aur `identity.invite.*`.
 - **Niyam:** D-545, D-547, SR-025, SR-037, D-200.
+
+### Sellers: kaun bechna chahta hai (sirf padhna)
+
+- **Kab kaam aata hai:** Seller Ops ka kaam dekhne ke liye: kaun intezaar me hai, kise kya jawab mila (`/sellers`, nav me "Sellers").
+- **Kadam:** 1. Tabs "To check", "Appeals", "Sent back", "Approved" aur "New states"; "Late" ka matlab 3 din se zyada intezaar. 2. Naam dabayein: form ke paanchon hisse, aur jawab ho to uski wajah.
+- **Dhyaan rahe:**
+  - Yahan koi jawab nahi diya jaata, aur dastavez ke sirf naam dikhte hain ("Only to read"). Jawab Seller Ops Admin app me deta hai ([SELLER_OPS_EXECUTIVE.md](../admin/SELLER_OPS_EXECUTIVE.md)).
+  - Seller Ops ne kaunsa dastavez kab khola aur kya jawab diya, sab Audit me: `catalog.document.opened`, `catalog.application.approved`, `catalog.application.rejected`, `catalog.appeal.answered`, `catalog.storeState.approved` aur `.rejected`.
+  - "Late" ke din Settings ke "Catalog" tab me: "Days before an application is late" (1 se 30).
+- **Niyam:** D-552, D-553 niyam 4, D-047.
+
+### Staff: sellers ka khoya authenticator
+
+- **Kab kaam aata hai:** kisi seller ka phone kho gaya aur recovery codes bhi nahi ("Staff" me "Sellers", `/staff?view=sellers`).
+- **Kadam:** 1. "Find a seller" me naam ya email ka hissa; list me naye account pehle, har card pe naam, email aur kab juda. 2. Pehle pakka karein ki wahi insaan hai: jiske paas token, account uska. 3. "Reset the authenticator", dialog padhein, phir authenticator ka code. 4. Setup token ek hi baar dikhta hai: khud us seller ko dein, phir "I gave it to them". Wo Seller app ke `/setup` pe naya password aur authenticator banata hai.
+- **Dhyaan rahe:** reset hote hi seller sab jagah se sign out, use email jaata hai aur aapko alert. Token 72 ghante chalta hai; kho jaaye to dobara reset. Sellers apna account khud banate hain, isliye yahan invite ya "Take away" nahi: kisi ko rokna ho to "Access" ke "Allowlist" se uska email hatayein.
+- **Niyam:** D-551 niyam 5, D-200.
 
 ### Staff: apne banaye roles
 
@@ -210,7 +229,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 ### Settings: services ke number
 
-- **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
+- **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media), seller ki bina chhui application aur reject hui application ki files kitne din rahein, aur kitne din ke intezaar pe "Late" (Catalog). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
 - **Kadam:**
   1. Har tab me settings apne group me (jaise "Sign-in lock", "Emailed codes"). Har setting: naam, kya karti hai, abhi ki value unit ke saath (size MB ya GB me), default se alag ho to "Default ...", aur aakhri badlav kab aur kisne ("Never changed" agar kabhi nahi badli). Laptop pe rows, phone pe har setting ek card. Upar "As of" ka samay aur Refresh.
   2. **Change:** setting ka "Change", dialog me "New value" (sirf ank: akshar, chinh ya bindu type ya paste karne pe field me aate hi nahi; seema field ke neeche, jaise "A whole number of minutes, from 1 to 1,440."; seema se bahar ka number pe galti usi field pe) aur "Reason" (10 se 500 akshar, ginti ke saath), phir "Change" aur code. Naya number turant lagta hai; toast me naya number.
@@ -253,4 +272,5 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.47 se v1.1.48 | 2026-12-26 | Naya hissa "Staff": invite, jagah, aakhri din, hatana aur authenticator reset (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | v1.1.49 se v1.1.50 | 2026-12-27 | Staff: invite se account ban jaane pe kya dikhta hai, aur "Refresh" dono tabs ka. Naya hissa "Staff: apne banaye roles" (D-546). |
 | v1.1.51 se v1.1.52 | 2026-12-28 | Staff ke saajhe kadam [COMMON.md](../COMMON.md) me, yahan sirf Master ka farak; State Admin aur Super Admin ke bheje invites (D-547). Inbox: jis kam staff wali jagah ka koi zimmedar nahi uska alert; Staff list badalne ki khabar (D-549). |
-| v1.1.53 | 2026-12-29 | Support Desk app me bhi Master ka account (D-550). |
+| v1.1.53 se v1.1.54 | 2026-12-29 | Support Desk app me bhi Master ka account (D-550). Kill switch "Sign-ups" aur Staff ka "Sellers" tab (D-551). |
+| v1.1.55 se v1.1.57 | 2026-12-30 | Settings me naya tab "Catalog" (D-552). "Uploads" ka switch ab Seller app ke dastavez rokta hai. Naya "Sellers" page, sirf padhna; Staff me Seller Ops ke do role, bina jagah; Catalog ki setting "Late" (D-553). |

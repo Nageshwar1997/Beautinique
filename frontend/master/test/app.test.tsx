@@ -1,15 +1,21 @@
 import { serverClockOf } from '@beautinique/frontend-api-client';
 import { createShellEvents, type ErrorReporter } from '@beautinique/frontend-app-shell';
 import {
-  STAFF_AUTH_PATHS,
-  STAFF_AUTH_ROUTES,
+  AUTH_PATHS,
+  createDashboardClient,
+  DASHBOARD_APP_ROUTES,
+  DASHBOARD_AUTH_ROUTES,
   createSessionEvents,
+  DashboardAuthProvider,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
+import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import { systemClock } from '@beautinique/shared-clock';
 import {
   auditRoutes,
+  catalogRoutes,
   gatewayRoutes,
   identityRoutes,
   logisticsRoutes,
@@ -22,12 +28,13 @@ import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-rout
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { Access } from '../src/access.tsx';
+import { Application, Applications } from '../src/applications.tsx';
 import { Areas } from '../src/areas.tsx';
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { Audit } from '../src/audit.tsx';
-import { MASTER_ROUTES, createMasterClient } from '../src/client.ts';
+import { MASTER_ROUTES } from '../src/client.ts';
 import { Locations } from '../src/locations.tsx';
-import { Inbox, MasterHelp, NAV, Ops, SessionLayout } from '../src/pages.tsx';
+import { Inbox, MasterHelp, MasterSession, NAV, Ops } from '../src/pages.tsx';
 import { masterRoutes } from '../src/routes.tsx';
 import { Settings } from '../src/settings.tsx';
 import { Staff } from '../src/staff.tsx';
@@ -74,7 +81,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['master', 'Master', 'beautinique-master.vercel.app']);
   });
 
-  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts, audit's reads, the Access page's, the Staff page's, the Settings page's, the Locations page's and the Areas page's", () => {
+  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts, audit's reads, the Access page's, the Staff page's with its sellers, the Settings page's, the Locations page's and the Areas page's", () => {
     const own = {
       clientErrors: logsRoutes.clientErrors,
       opsStatus: gatewayRoutes.opsStatus,
@@ -107,6 +114,12 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       roleChange: identityRoutes.staff.changeRole,
       roleRemove: identityRoutes.staff.removeRole,
       authenticatorReset: identityRoutes.authenticator.reset,
+      sellers: identityRoutes.sellers.list,
+      // To read only: no route here opens a document or answers (D-553 rule 4).
+      sellerQueue: catalogRoutes.sellerQueue,
+      sellerCounts: catalogRoutes.sellerCounts,
+      sellerReview: catalogRoutes.sellerReview,
+      storeStateQueue: catalogRoutes.storeStateQueue,
       invites: identityRoutes.invites.list,
       inviteCreate: identityRoutes.invites.create,
       inviteSendAgain: identityRoutes.invites.sendAgain,
@@ -144,20 +157,16 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       deliverySubDistrict: logisticsRoutes.deliverySubDistrict,
       deliverySubDistrictChange: logisticsRoutes.deliverySubDistrictChange,
     };
-    expect(MASTER_ROUTES).toEqual({ ...STAFF_AUTH_ROUTES, ...own });
+    expect(MASTER_ROUTES).toEqual({ ...DASHBOARD_AUTH_ROUTES, ...own });
     for (const route of Object.values(MASTER_ROUTES)) {
       expect(route.apps, route.id).toContain('master');
     }
-    const client = createMasterClient({
-      appVersion: '1.0.0',
-      sessionEvents: createSessionEvents(),
-      shellEvents: createShellEvents(),
-    });
-    expect(typeof client.clientErrors).toBe('function');
   });
 
   it("the shell runs on the API client's server clock (D-507)", () => {
-    const client = createMasterClient({
+    const client = createDashboardClient({
+      app: APP,
+      routes: DASHBOARD_APP_ROUTES,
       appVersion: '1.0.0',
       sessionEvents: createSessionEvents(),
       shellEvents: createShellEvents(),
@@ -176,12 +185,26 @@ describe('Master (20-app-master ST-1, D-505)', () => {
   });
 
   it('Help names each part, the way back in and the one address', async () => {
-    renderAt(<MasterHelp />);
+    renderAt(
+      <DashboardAuthProvider
+        config={{
+          app: APP,
+          appName: APP_NAME,
+          host: HOST,
+          client: fakeApiClient(DASHBOARD_AUTH_ROUTES).client as DashboardAuthClient,
+          events: createSessionEvents(),
+          toasts: createToastQueue(),
+        }}
+      >
+        <MasterHelp />
+      </DashboardAuthProvider>,
+    );
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Ops' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Inbox' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Audit' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Staff' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Sellers' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/break-glass command/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -197,7 +220,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     const paths = new Set(pages.map(pathOf));
     for (const item of NAV) expect(paths, item.label).toContain(item.href);
     expect([...paths]).toEqual(
-      expect.arrayContaining(['/', '/inbox', STAFF_AUTH_PATHS.security, '/help', '/credits', '/*']),
+      expect.arrayContaining(['/', '/inbox', AUTH_PATHS.security, '/help', '/credits', '/*']),
     );
   });
 
@@ -205,7 +228,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     /** The routes below the root with code of their own and no `errorElement` on the way to them. */
     const bare = (route: RouteObject, above: boolean): string[] => {
       const covered = above || route.errorElement !== undefined;
-      const late = route.lazy !== undefined || route.path === STAFF_AUTH_PATHS.setup;
+      const late = route.lazy !== undefined || route.path === AUTH_PATHS.setup;
       return [
         ...(late && !covered ? [route.path ?? 'the session'] : []),
         ...(route.children ?? []).flatMap((child) => bare(child, covered)),
@@ -215,12 +238,12 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect((routes()[0]?.children ?? []).flatMap((route) => bare(route, false))).toEqual([]);
   });
 
-  it('the session pages load as their own chunk, Audit, Access, Staff, Locations, Areas and Settings as one more each, with a spinner on the first load', async () => {
+  it('the session pages load as their own chunk, Audit, Access, Staff, Sellers, Locations, Areas and Settings as one more each, with a spinner on the first load', async () => {
     const all = routes();
     const { session, pages } = sessionOf(all);
     const lazyOf = async (route: RouteObject | undefined) =>
       typeof route?.lazy === 'function' ? (await route.lazy()).Component : undefined;
-    expect(await lazyOf(session)).toBe(SessionLayout);
+    expect(await lazyOf(session)).toBe(MasterSession);
     const loaded = await Promise.all(
       // Security and Credits are the package's own pages.
       pages
@@ -233,6 +256,8 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       Audit,
       Access,
       Staff,
+      Applications,
+      Application,
       Locations,
       Areas,
       Settings,

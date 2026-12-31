@@ -22,7 +22,10 @@ export interface AccountRecord {
   /** The email's one form (SR-092): what the account is found by, and where its emails go. */
   emailNorm: string;
   personId: ObjectId;
-  /** A staff member's name, for the lists of the staff (D-545 rule 6); none on an older account. */
+  /**
+   * The person's name, for the lists of the staff (D-545 rule 6) and of the sellers (D-551 rule 5);
+   * none on an older account.
+   */
   name?: string;
   status: AccountStatus;
   createdAt: Date;
@@ -56,10 +59,10 @@ export const accountsCollection = defineCollection({
   indexes: [
     { name: 'emailNorm_family_unique', key: { emailNorm: 1, family: 1 }, unique: true },
     { name: 'personId', key: { personId: 1 } },
-    // The staff list, the newest first (D-545).
+    // The lists of the staff and of the sellers, the newest first (D-545, D-551).
     { name: 'family__id', key: { family: 1, _id: -1 } },
   ],
-  expiry: { job: 'The account delete (TASK 08 ST-9) removes the account; it never expires.' },
+  expiry: { job: 'The account delete (TASK 08 ST-10) removes the account; it never expires.' },
   accountDelete: {
     run: async ({ db, session, accountId }) => {
       await db.collection(ACCOUNTS).deleteOne({ _id: accountId }, { session });
@@ -74,8 +77,9 @@ export interface NewAccount {
   name?: string;
 }
 
-/** Which staff accounts a page of the list has. */
-export interface StaffQuery {
+/** Which accounts of a family a page of a list has. */
+export interface AccountsQuery {
+  family: AccountFamily;
   /** A part of a name or of an email, in any case. */
   find?: string | undefined;
   /** Only these accounts: those of a role. */
@@ -99,8 +103,8 @@ export interface Accounts {
     rule: AllowlistRule,
     session?: ClientSession,
   ): Promise<{ accountId: string; emailNorm: string }[]>;
-  /** The staff accounts of a page, the newest first. */
-  staff(query: StaffQuery): Promise<AccountRecord[]>;
+  /** The accounts of a page, the newest first. */
+  page(query: AccountsQuery): Promise<AccountRecord[]>;
   /** The person of an email's inbox (SR-092): that of an account it has already, or a new one. */
   personOf(emailNorm: string, session: ClientSession): Promise<ObjectId>;
 }
@@ -166,12 +170,12 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
         .filter((account) => entryAllows(rule, account.emailNorm))
         .map((account) => ({ accountId: account._id.toHexString(), emailNorm: account.emailNorm }));
     },
-    async staff({ find, among, before, limit }: StaffQuery) {
+    async page({ family, find, among, before, limit }: AccountsQuery) {
       const like = find === undefined ? undefined : { $regex: literal(find), $options: 'i' };
       return accounts
         .find(
           {
-            family: 'staff',
+            family,
             ...(before === undefined ? {} : { _id: { $lt: new ObjectId(before) } }),
             ...(among === undefined
               ? {}

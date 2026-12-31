@@ -142,6 +142,7 @@ What a service measures for the ops snapshot; the logs service raises an alert w
 
 - `outboxAgeSeconds(db, now)`: the age, in whole seconds, of the oldest outbox event that still has a pending delivery (one that waits for its next try too), found by the partial index `occurredAt_pending`. 0 when there is none, or when `now` is behind the event (another instance's clock).
 - `openDeadLetters(db)`: how many dead letters are not dealt with yet (`resolvedAt: null`).
+- `holdHeavy(held)` of `createJobQueues`: while it is held, this process's `heavy` queue starts no new job (its running one ends) and the light queues go on; the gateway holds it while memory is tight (docs/ARCHITECTURE.md §9 rule 4).
 - `depths()` of `createJobQueues`: each queue's jobs not done yet (`DEPTH_STATES`: waiting, prioritized, delayed and active), the services' queues and `heavy`, by name.
 
 ### Collections

@@ -1,6 +1,12 @@
 import { HelpPage, HelpTopic, type ShellNavItem } from '@beautinique/frontend-app-shell';
-import { STAFF_AUTH_PATHS, StaffSession, StaffSignInHelp } from '@beautinique/frontend-auth-ui';
 import {
+  AUTH_PATHS,
+  DashboardSession,
+  DashboardSignInHelp,
+  usePagesClient,
+} from '@beautinique/frontend-auth-ui';
+import {
+  BusinessIcon,
   HomeIcon,
   KeyIcon,
   MailIcon,
@@ -12,6 +18,7 @@ import {
   UserIcon,
 } from '@beautinique/frontend-icons';
 import {
+  catalogPermissions,
   gatewayPermissions,
   identityPermissions,
   logisticsPermissions,
@@ -21,6 +28,8 @@ import { APP_NAME, HOST } from './app.ts';
 import { AUDIT_PERMISSION } from './audit-views.ts';
 import { BoxesBell } from './bell.tsx';
 import { INBOX_PERMISSION } from './boxes.ts';
+import { MASTER_ROUTES } from './client.ts';
+import { MasterProvider } from './master.tsx';
 
 export { Inbox } from './inbox.tsx';
 export { Ops } from './ops.tsx';
@@ -67,6 +76,13 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
     permission: identityPermissions.staffRead.name,
   },
   {
+    id: 'applications',
+    label: 'Sellers',
+    href: '/sellers',
+    icon: <BusinessIcon size={20} />,
+    permission: catalogPermissions.sellerRead.name,
+  },
+  {
     id: 'locations',
     label: 'Locations',
     href: '/locations',
@@ -90,7 +106,7 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
   {
     id: 'security',
     label: 'Security',
-    href: STAFF_AUTH_PATHS.security,
+    href: AUTH_PATHS.security,
     icon: <SecurityIcon size={20} />,
   },
 ]);
@@ -98,13 +114,22 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
 /** The session's layout: the staff shell, its nav, the Inbox's bell and the account menu. */
 export function SessionLayout() {
   return (
-    <StaffSession
+    <DashboardSession
       nav={NAV}
       helpHref="/help"
       creditsHref="/credits"
       askWho="the owner"
       actions={<BoxesBell />}
     />
+  );
+}
+
+/** The session: its layout, with the app's client for these pages, whose routes come with them. */
+export function MasterSession() {
+  return (
+    <MasterProvider client={usePagesClient(MASTER_ROUTES)}>
+      <SessionLayout />
+    </MasterProvider>
   );
 }
 
@@ -115,10 +140,10 @@ export function MasterHelp() {
       appName={APP_NAME}
       host={HOST}
       signInHelp={
-        <StaffSignInHelp>
+        <DashboardSignInHelp>
           Only the owner&apos;s break-glass command on the laptop gives a new setup code; the manual
           of {APP_NAME} says how.
-        </StaffSignInHelp>
+        </DashboardSignInHelp>
       }
     >
       <HelpTopic title="Ops">
@@ -146,15 +171,26 @@ export function MasterHelp() {
       <HelpTopic title="Staff">
         Who works here, with their role and places. A State Admin has a state, a Super Admin a
         district and an Admin a sub-district; one person can have more than one place of their role.
-        To add someone, put their email on the allowlist on the Access page, then send an invite
-        from the Invites tab: its code goes to their email, works for 72 hours and only in the app
-        of the role. Each place has a last day, a year away at most; 30 days before it they get an
-        email and you an alert. &quot;Take away&quot; works at once, and with the last place they
-        are signed out. &quot;Reset the authenticator&quot; is for a lost phone: it gives a setup
-        token to hand to them. On the Roles tab you make a role of your own: a part of what an
-        Admin, a Super Admin or a State Admin does, given by an invite to someone new. A change of
-        it is at once everyone&apos;s who has it, and it can be deleted once nobody has it and no
-        invite to it waits. Every change needs a fresh code and is kept in the audit trail.
+        A Seller Ops Executive and a Seller Ops Lead work for all of India, so they have no place:
+        they check who wants to sell, and the Lead answers the appeals too. To add someone, put
+        their email on the allowlist on the Access page, then send an invite from the Invites tab:
+        its code goes to their email, works for 72 hours and only in the app of the role. Each place
+        has a last day, a year away at most; 30 days before it they get an email and you an alert.
+        &quot;Take away&quot; works at once, and with the last place they are signed out.
+        &quot;Reset the authenticator&quot; is for a lost phone: it gives a setup token to hand to
+        them. On the Roles tab you make a role of your own: a part of what an Admin, a Super Admin
+        or a State Admin does, given by an invite to someone new. A change of it is at once
+        everyone&apos;s who has it, and it can be deleted once nobody has it and no invite to it
+        waits. The Sellers tab has the sellers&apos; own accounts, found by name or email, with the
+        same reset for one who lost both the authenticator and the recovery codes. Every change
+        needs a fresh code and is kept in the audit trail.
+      </HelpTopic>
+      <HelpTopic title="Sellers">
+        Who wants to sell here, to read only: the applications that wait, the appeals, the ones sent
+        back and approved, and the new states of approved sellers. Seller Ops answers them in the
+        Admin app and opens their documents; here you see the names of the documents. One that waits
+        for more than 3 days is &quot;Late&quot;; the number of days is on the Settings page. The
+        sellers&apos; accounts, with the reset of an authenticator, are on the Staff page.
       </HelpTopic>
       <HelpTopic title="Locations">
         India&apos;s states, districts, sub-districts and pincodes, from the Local Government

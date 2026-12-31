@@ -296,7 +296,7 @@ describe('the step-up', () => {
       useStepUp();
       return null;
     }
-    expect(() => render(<Outside />)).toThrow('useStepUp works only inside StaffSession.');
+    expect(() => render(<Outside />)).toThrow('useStepUp works only inside DashboardSession.');
   });
 });
 

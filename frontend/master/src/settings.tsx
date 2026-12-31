@@ -1,6 +1,6 @@
 import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import { useSubmitChange } from '@beautinique/frontend-areas';
-import { useStaffAuth, useStaffSession, useStepUp } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth, useDashboardSession, useStepUp } from '@beautinique/frontend-auth-ui';
 import { usePermissions } from '@beautinique/frontend-authz';
 import {
   Badge,
@@ -152,7 +152,7 @@ function ChangeForm({
 }) {
   const client = useMasterClient();
   const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const queryClient = useQueryClient();
   const submitChange = useSubmitChange();
   const form = useZodForm(changeSchema(setting), {
@@ -254,7 +254,7 @@ function SettingItem({
   canChange: boolean;
   onChange: (setting: SettingRow) => void;
 }) {
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   return (
     // On a phone each setting is a card of its own; wider, a row of its group (D-522 rule 4).
     <li className="flex flex-col gap-3 rounded-lg border border-border p-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(9rem,auto)_auto] md:items-center md:gap-6 md:rounded-none md:border-0 md:border-t md:px-0 md:py-4 md:first:border-t-0 md:first:pt-0">

@@ -4,18 +4,20 @@
 // every other session), Master's Settings (a change with its reason and a fresh code, then the
 // default again), "My devices" (another device signed out, which says so there, with nothing blocked by the CSP), and the idle warning, also on a device clock that is ahead; then what Vercel adds
 // to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project (Master, and Admin,
-// Super Admin and Support Desk with Master's account, D-527, D-550); its build runs against the
-// gateway; Master's own pages skip in the others. A test starts in the setup's session (D-530), and after the new
+// Super Admin and Support Desk with Master's account, D-527, D-550; Seller with its own, D-551); its
+// build runs against the gateway; Master's own pages skip in the others. A test starts in the setup's session (D-530), and after the new
 // recovery codes, which end it, in the next one; one that signs in by itself clears it.
 import { devices, expect, test, type TestInfo } from '@playwright/test';
 
 import { checkPages, clientErrorsOf, expectNoFraming } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
-import { GATEWAY_ORIGIN } from '../harness/setup.ts';
+import { haveLongNamedSeller } from '../harness/seed-seller.ts';
+import { GATEWAY_ORIGIN, STORAGE_URL } from '../harness/setup.ts';
 import {
   accountOf,
   APP_NAMES,
   authenticatorOf,
+  emailLabelOf,
   firstPageOf,
   openWithStepUp,
   sessionFileOf,
@@ -36,11 +38,15 @@ let recoveryCodes: string[] = [];
 /** The authenticator of the project's account, one for the whole run. */
 const codes = (info: TestInfo) => authenticatorOf(info.project.name);
 
-/** 28:30 without an act: the idle warning is open 2 minutes before the 30 (D-181). */
-const IDLE_FOR_MS = (28 * 60 + 30) * 1000;
+/** How long a session lives without an act (D-181): 30 minutes for the staff, 7 days for a seller. */
+const idleMsOf = (info: TestInfo) =>
+  info.project.name === 'seller' ? 7 * 24 * 60 * 60_000 : 30 * 60_000;
+
+/** So long without an act that 1:30 is left: the idle warning is open for the last 2 minutes. */
+const idleForMsOf = (info: TestInfo) => idleMsOf(info) - 90_000;
 
 /** A device clock this far ahead of the server is past the idle end of a new session (D-507). */
-const DEVICE_AHEAD_MS = 40 * 60 * 1000;
+const deviceAheadMsOf = (info: TestInfo) => idleMsOf(info) + 10 * 60_000;
 
 test('one sign-in opens both tabs, new recovery codes ask for a fresh code (step-up), then sign-out of both', async ({
   page,
@@ -80,7 +86,9 @@ test('Fail: a wrong password and a wrong code say so; a recovery code signs in i
   await expect(
     page.getByRole('heading', { level: 1, name: `Sign in to ${appName}` }),
   ).toBeVisible();
-  await page.getByLabel('Work email').fill(accountOf(info.project.name).email);
+  await page
+    .getByLabel(emailLabelOf(info.project.name), { exact: true })
+    .fill(accountOf(info.project.name).email);
   await page.getByLabel('Password', { exact: true }).fill('not the password at all');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('The email or the password is not right.')).toBeVisible();
@@ -217,7 +225,8 @@ test("Master's Settings (D-522): a change with its reason and a fresh code, then
   await page.getByRole('link', { name: 'Settings' }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   const tabs = page.getByRole('navigation', { name: 'Settings' });
-  await expect(tabs.getByRole('link')).toHaveText(['Identity', 'Notify', 'Media', 'Gateway']);
+  const names = ['Identity', 'Notify', 'Media', 'Catalog', 'Gateway'];
+  await expect(tabs.getByRole('link')).toHaveText(names);
   await expect(page.getByRole('region', { name: 'Sign-in lock' })).toBeVisible();
 
   await tabs.getByRole('link', { name: 'Media' }).click();
@@ -312,7 +321,7 @@ test('My devices (AC-IDENTITY-14, D-535): another device is signed out from here
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
   page,
 }, info) => {
-  // As if 28:30 went by without an act: the session route's answers say the end is 1:30 away, until
+  // As if all but 1:30 went by without an act: the session route's answers say the end is 1:30 away, until
   // "Stay signed in", whose own call gets the server's answer. (A faked browser clock would move
   // `performance` but not the animations' timeline, so the dialog's way out would never end.)
   let idle = true;
@@ -320,7 +329,7 @@ test('the idle warning comes 2 minutes before the end, and "Stay signed in" keep
     if (!idle) return route.fallback();
     const response = await route.fetch();
     const session = (await response.json()) as { idleExpiresAt: string };
-    const end = new Date(Date.parse(session.idleExpiresAt) - IDLE_FOR_MS).toISOString();
+    const end = new Date(Date.parse(session.idleExpiresAt) - idleForMsOf(info)).toISOString();
     return route.fulfill({ response, json: { ...session, idleExpiresAt: end } });
   });
   await page.goto('/');
@@ -334,11 +343,11 @@ test('the idle warning comes 2 minutes before the end, and "Stay signed in" keep
   ).toBeVisible();
 });
 
-test("a device clock 40 minutes ahead: the session runs on the server's time (D-507)", async ({
+test("a device clock past the idle end: the session runs on the server's time (D-507)", async ({
   page,
 }, info) => {
   await page.context().clearCookies();
-  // Only the page's `Date` is ahead, past the 30 minutes of the idle end: its timers, `performance`
+  // Only the page's `Date` is ahead, past the idle end: its timers, `performance`
   // and the animations run as they are.
   await page.addInitScript((aheadMs) => {
     const RealDate = Date;
@@ -350,10 +359,10 @@ test("a device clock 40 minutes ahead: the session runs on the server's time (D-
       get: (target, key, receiver) =>
         key === 'now' ? now : (Reflect.get(target, key, receiver) as unknown),
     });
-  }, DEVICE_AHEAD_MS);
+  }, deviceAheadMsOf(info));
   await signIn(page, info.project.name, codes(info));
   expect(await page.evaluate(() => Date.now())).toBeGreaterThan(
-    Date.now() + DEVICE_AHEAD_MS - 60_000,
+    Date.now() + deviceAheadMsOf(info) - 60_000,
   );
   // On the device's own clock the session had ended: the shell signed out at once. On the server's,
   // Home stays, once the sign-in's calls are done and after a fresh load too.
@@ -378,7 +387,8 @@ test("Vercel's headers on every answer, security.txt, no frame, and no /api with
   expect(answer.status()).toBe(200);
   const headers = answer.headers();
   expect(headers['content-security-policy']).toContain(
-    `connect-src 'self' ${GATEWAY_ORIGIN}/wake;`,
+    // Seller's pages upload documents too, to that one bucket (SR-005).
+    `connect-src 'self' ${GATEWAY_ORIGIN}/wake${info.project.name === 'seller' ? ` ${STORAGE_URL}` : ''};`,
   );
   expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(headers['x-frame-options']).toBe('DENY');
@@ -442,12 +452,21 @@ const SIGNED_IN_PAGES: Readonly<Record<string, Readonly<Record<string, string>>>
     '/staff': 'Staff',
     '/staff?view=invites': 'Staff',
     '/staff?view=roles': 'Staff',
+    '/staff?view=sellers': 'Staff',
+    '/sellers': 'Sellers',
+    '/sellers?view=states': 'Sellers',
     '/settings': 'Settings',
     '/account/security': 'Security',
   },
   admin: { '/': 'Choose a sub-district', '/help': 'Help', '/account/security': 'Security' },
   'super-admin': { '/': 'Choose a district', '/help': 'Help', '/account/security': 'Security' },
   'support-desk': { '/': 'Welcome', '/help': 'Help', '/account/security': 'Security' },
+  seller: {
+    '/': 'Welcome',
+    '/inbox': 'Inbox',
+    '/help': 'Help',
+    '/account/security': 'Security',
+  },
 };
 
 test("signed in, the first page, Help and the app's own pages pass axe, reflow, focus and reduced motion", async ({
@@ -455,5 +474,6 @@ test("signed in, the first page, Help and the app's own pages pass axe, reflow, 
 }, info) => {
   const pages = SIGNED_IN_PAGES[info.project.name];
   expect(pages, info.project.name).toBeDefined();
+  if (info.project.name === 'master') await haveLongNamedSeller();
   expect(await checkPages(page, pages ?? {})).toEqual([]);
 });

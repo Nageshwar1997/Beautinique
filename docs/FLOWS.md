@@ -1,6 +1,6 @@
 # FLOWS: Beautinique
 
-> **Status:** v1.1.14 (2026-12-29). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.16 (2026-12-30). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -35,7 +35,7 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 
 **FL-3. Staff ka sign-in aur bada kaam.** Shuru: staff (7 staff apps).
 
-1. Invite se account: Master (Staff page) allowlist ke email pe naam, role, jagah aur aakhri din ke saath bhejta hai; code sirf us email pe, ek baar ka, misaal 72 ghante, role ki app me; accept pe password, authenticator aur 10 recovery codes (identity, notify; SR-022, SR-025, D-545). Role Master ka banaya sub-role bhi ho sakta hai: wahi raasta, uske mool role ki app me (D-546). State Admin apne state ke Super Admin ko aur Super Admin apne district ke Admin ko isi tarah invite karta hai, Super Admin app ke Staff page se; allowlist phir bhi Master ki. Accept pe bhejne wale ka haq dobara dekha jaata hai (D-547).
+1. Invite se account: Master (Staff page) allowlist ke email pe naam, role, jagah (Seller Ops ke dono role poore desh ke, bina jagah; D-553) aur aakhri din ke saath bhejta hai; code sirf us email pe, ek baar ka, misaal 72 ghante, role ki app me; accept pe password, authenticator aur 10 recovery codes (identity, notify; SR-022, SR-025, D-545). Role Master ka banaya sub-role bhi ho sakta hai: wahi raasta, uske mool role ki app me (D-546). State Admin apne state ke Super Admin ko aur Super Admin apne district ke Admin ko isi tarah invite karta hai, Super Admin app ke Staff page se; allowlist phir bhi Master ki. Accept pe bhejne wale ka haq dobara dekha jaata hai (D-547).
 2. Har sign-in pe password + authenticator (identity; SR-011), sirf apne role ki app me: doosri me "This account has no role in this app." (D-545). Owner ka Master account Master, Super Admin, Admin aur Support Desk me (D-550). Session 12 ghante, 30 minute bina kaam pe band, 2 minute pehle chetavni (identity; D-181, DS-6.10).
 3. D-185 ki list ke kaam pe StepUpDialog, misaal 5 minute ki khidki (identity; SR-026).
 
@@ -156,12 +156,14 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 
 **FL-15. Seller onboarding.** Shuru: seller (Seller app).
 
-1. Sign-up allowlist se (identity; SR-018); Account Owner pe authenticator (identity; D-184).
+1. Sign-up allowlist se (identity; SR-018), ek hi baar me: 18+ aur data notice, email ka code, password, authenticator aur recovery codes (identity; D-184, D-551). Manzoori tak account ke paas sirf apne account aur apni application ke haq.
 2. Brand owner ya authorised distributor ka saboot, ek brand ek seller (catalog; D-032, D-075); dastavez (dummy KYC), warehouse state ka GSTIN (D-036); seller ka block (naam, pata, customer care, grievance officer) zaroori (D-238); seller agreement (version) aur undertaking accept (D-150, D-240).
 3. Bank details dobara code ke saath, screen pe aakhri 4 ank (finance; SR-052).
-4. Seller Ops ki ek team manzoor kare (Admin app; D-084 niyam 1) (jaanch §7).
+4. Seller Ops ki ek team manzoor kare (Admin app; D-084 niyam 1) (jaanch §7): har hissa apne dastavez ke saath dekhe, phir "Approve" ya "Send it back"; dastavez ka har khulna audit me (catalog; D-553). Master sirf form padhta hai.
+5. Manzoori ke event se Account Owner ka role (identity) aur khabar (notify: in-app turant, email din me). Home pe dukaan khulti hai (catalog).
+6. Naya state khule to seller chahe to uska GSTIN aur certificate bheje; Seller Ops ka approve hi use dukaan me jodta hai (catalog; D-553 niyam 10).
 
-**Fail ho to:** reject wajah ke saath, seller sudhaare; appeal us insaan se alag (D-084 niyam 3); seller ka block adhoora: seller live nahi (D-238); doosre state ka GSTIN: chetavni (D-239).
+**Fail ho to:** reject wajah ke saath, seller sudhaare aur dobara bheje, ya bina badle ek baar appeal kare: Lead tay kare, aur wo insaan nahi jisne reject kiya (D-084 niyam 3, D-553 niyam 6); jis insaan ne khud bechne ki application bheji wo kisi seller ka faisla nahi kar sakta (D-553 niyam 11); seller ka block adhoora: seller live nahi (D-238); doosre state ka GSTIN: chetavni (D-239).
 
 **FL-16. Listing se live.** Shuru: seller (Seller app).
 
@@ -219,4 +221,5 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 | v1.1.10 | 2026-12-26 | FL-3: invite ka poora raasta aur role ki app (D-545). |
 | v1.1.11 | 2026-12-27 | FL-3: invite sub-role ka bhi (D-546). |
 | v1.1.12 se v1.1.13 | 2026-12-28 | FL-3: State Admin aur Super Admin ke invite, aur bhejne wale ka haq dobara (D-547). FL-6: staff kam hone ki khabar (D-549). |
-| v1.1.14 | 2026-12-29 | FL-3: Master ka account Support Desk me bhi (D-550). |
+| v1.1.14 se v1.1.15 | 2026-12-29 | FL-3: Master ka account Support Desk me bhi (D-550). FL-15: seller ka sign-up ek hi baar me (D-551). |
+| v1.1.16 | 2026-12-30 | FL-15: Seller Ops ki jaanch, appeal, manzoori ke baad ka role aur khabar, aur naya state (D-553). FL-3: poore desh ke role ka invite. |

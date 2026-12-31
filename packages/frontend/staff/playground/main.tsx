@@ -1,12 +1,12 @@
 import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
 import { AppRoot, NotFoundState, RouteError } from '@beautinique/frontend-app-shell';
 import {
-  STAFF_AUTH_ROUTES,
-  StaffAuthProvider,
-  StaffSession,
+  DASHBOARD_AUTH_ROUTES,
+  DashboardAuthProvider,
+  DashboardSession,
   createSessionEvents,
-  staffAuthRoutes,
-  type StaffAuthClient,
+  dashboardAuthRoutes,
+  type DashboardAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
 import { UserIcon } from '@beautinique/frontend-icons';
@@ -74,7 +74,7 @@ const now = {
   next: 40,
 };
 
-const ROUTES = { ...STAFF_AUTH_ROUTES, ...STAFF_ROUTES };
+const ROUTES = { ...DASHBOARD_AUTH_ROUTES, ...STAFF_ROUTES };
 const fake = fakeApiClient(ROUTES, {
   currentSession: () => ({
     accountId: OWNER_ID,
@@ -136,7 +136,7 @@ const fake = fakeApiClient(ROUTES, {
     now.invites = now.invites.filter((one) => one.id !== params.inviteId);
   },
 });
-const client = fake.client as StaffClient & StaffAuthClient;
+const client = fake.client as StaffClient & DashboardAuthClient;
 const toasts = createToastQueue();
 const events = createSessionEvents();
 const queryClient = createQueryClient();
@@ -156,11 +156,11 @@ const router = createBrowserRouter([
       </AppRoot>
     ),
     children: [
-      ...staffAuthRoutes(),
+      ...dashboardAuthRoutes(),
       { index: true, element: <Navigate to="/staff" replace /> },
       {
         element: (
-          <StaffSession
+          <DashboardSession
             nav={[{ id: 'staff', label: 'Staff', href: '/staff', icon: <UserIcon size={20} /> }]}
             helpHref="/help"
             creditsHref="/credits"
@@ -189,7 +189,7 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <StaffAuthProvider
+        <DashboardAuthProvider
           config={{
             app: 'super-admin',
             appName: 'Staff',
@@ -202,7 +202,7 @@ if (root) {
           <StaffProvider client={client}>
             <RouterProvider router={router} />
           </StaffProvider>
-        </StaffAuthProvider>
+        </DashboardAuthProvider>
       </QueryClientProvider>
     </StrictMode>,
   );

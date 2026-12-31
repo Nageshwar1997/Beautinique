@@ -37,7 +37,12 @@ export {
   SubDistrictPage,
   type SubDistrictPageProps,
 } from './sub-district.tsx';
-export { LoadNewValues, useOpened, type Opened, type OpenedOptions } from './opened.tsx';
+export {
+  LoadNewValues,
+  useOpened,
+  type Opened,
+  type OpenedOptions,
+} from '@beautinique/frontend-forms';
 export {
   LiveBadge,
   Readiness,

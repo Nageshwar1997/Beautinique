@@ -4,23 +4,20 @@ import {
   identityRoutes,
   logsRoutes,
   type AnyRoute,
+  type PasswordApp,
   type RouteOutput,
-  type STAFF_APPS,
 } from '@beautinique/shared-contracts';
 
 import { MY_DEVICES_ROUTES } from './my-devices.tsx';
 import type { SessionEvents } from './session-events.ts';
 
-/** A staff app: its session's token is for that app only (SR-031). */
-export type StaffApp = (typeof STAFF_APPS)[number];
-
 /**
- * The identity routes of the staff sign-in and session (D-498, D-504), and of "My devices" on the
+ * The identity routes of the sign-in and the session (D-498, D-504), and of "My devices" on the
  * security page (D-535). The app puts them in its one
- * client (docs/RULES.md CR-27) next to its own routes, and `STAFF_REFRESH_ROUTE` as its
+ * client (docs/RULES.md CR-27) next to its own routes, and `DASHBOARD_REFRESH_ROUTE` as its
  * `refreshRoute`, so a 401 refreshes once and a refused refresh ends the session (D-477).
  */
-export const STAFF_AUTH_ROUTES = Object.freeze({
+export const DASHBOARD_AUTH_ROUTES = Object.freeze({
   signInPassword: identityRoutes.signIn.password,
   signInAuthenticator: identityRoutes.signIn.authenticator,
   setupAuthenticator: identityRoutes.setup.authenticator,
@@ -35,27 +32,38 @@ export const STAFF_AUTH_ROUTES = Object.freeze({
 });
 
 /** The client's `refreshRoute`: a new access token for the refresh cookie. */
-export const STAFF_REFRESH_ROUTE = identityRoutes.session.refresh;
+export const DASHBOARD_REFRESH_ROUTE = identityRoutes.session.refresh;
 
-export type StaffAuthRoutes = typeof STAFF_AUTH_ROUTES;
+export type DashboardAuthRoutes = typeof DASHBOARD_AUTH_ROUTES;
+
+/** The routes of the sign-up (D-551), for the client of an app whose people make their own account. */
+export const SIGN_UP_ROUTES = Object.freeze({
+  signUpState: identityRoutes.signUp.state,
+  signUpCode: identityRoutes.signUp.code,
+  signUpEmail: identityRoutes.signUp.email,
+  signUpFinish: identityRoutes.signUp.finish,
+});
+
+/** The app's client, or any client that has `SIGN_UP_ROUTES` among its own. */
+export type SignUpClient = ApiClient<typeof SIGN_UP_ROUTES>;
 
 /** The app's client, or any client that has these routes among its own. */
-export type StaffAuthClient = ApiClient<StaffAuthRoutes>;
+export type DashboardAuthClient = ApiClient<DashboardAuthRoutes>;
 
 /** The session route's answer: kept only in memory, in the query cache (D-498). */
-export type CurrentSession = RouteOutput<StaffAuthRoutes['currentSession']>;
+export type CurrentSession = RouteOutput<DashboardAuthRoutes['currentSession']>;
 
-/** What every staff app calls: the sign-in and the session, and the app's own errors (SR-099). */
-export const STAFF_APP_ROUTES = Object.freeze({
-  ...STAFF_AUTH_ROUTES,
+/** What every dashboard app calls: the sign-in and the session, and the app's own errors (SR-099). */
+export const DASHBOARD_APP_ROUTES = Object.freeze({
+  ...DASHBOARD_AUTH_ROUTES,
   clientErrors: logsRoutes.clientErrors,
 });
 
-/** The app's client, or any client that has `STAFF_APP_ROUTES` among its own. */
-export type StaffAppClient = ApiClient<typeof STAFF_APP_ROUTES>;
+/** The app's client, or any client that has `DASHBOARD_APP_ROUTES` among its own. */
+export type DashboardAppClient = ApiClient<typeof DASHBOARD_APP_ROUTES>;
 
-/** What `startStaffApp` gives the app's client. */
-export interface StaffClientParts {
+/** What `startDashboardApp` gives the app's client. */
+export interface DashboardClientParts {
   appVersion: string;
   /** The session's store: a refresh that fails ends the session in every tab. */
   sessionEvents: SessionEvents;
@@ -65,28 +73,28 @@ export interface StaffClientParts {
   baseUrl?: string;
 }
 
-export interface StaffClientOptions<
+export interface DashboardClientOptions<
   Routes extends Readonly<Record<string, AnyRoute>>,
-> extends StaffClientParts {
-  app: StaffApp;
-  /** Every route the app calls, `STAFF_APP_ROUTES` among them. */
+> extends DashboardClientParts {
+  app: PasswordApp;
+  /** Every route the app calls, `DASHBOARD_APP_ROUTES` among them. */
   routes: Routes;
 }
 
-/** A staff app's one API client: on the app's own origin, whose `/api` goes to the gateway (D-480). */
-export function createStaffClient<const Routes extends Readonly<Record<string, AnyRoute>>>({
+/** An app's one API client: on the app's own origin, whose `/api` goes to the gateway (D-480). */
+export function createDashboardClient<const Routes extends Readonly<Record<string, AnyRoute>>>({
   app,
   routes,
   appVersion,
   sessionEvents,
   shellEvents,
   baseUrl,
-}: StaffClientOptions<Routes>): ApiClient<Routes> {
+}: DashboardClientOptions<Routes>): ApiClient<Routes> {
   return createApiClient({
     app,
     appVersion,
     routes,
-    refreshRoute: STAFF_REFRESH_ROUTE,
+    refreshRoute: DASHBOARD_REFRESH_ROUTE,
     onSessionEnd: sessionEvents.sessionEnded,
     onAppOutdated: shellEvents.appOutdated,
     onServerAsleep: shellEvents.serverAsleep,

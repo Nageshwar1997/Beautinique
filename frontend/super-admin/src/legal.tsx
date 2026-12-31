@@ -1,6 +1,6 @@
 import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
 import { LoadNewValues, lastChange, useOpened, useSubmitChange } from '@beautinique/frontend-areas';
-import { useStaffAuth, useStaffSession } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth, useDashboardSession } from '@beautinique/frontend-auth-ui';
 import {
   Badge,
   Button,
@@ -71,7 +71,7 @@ interface FormProps {
 function useSaved(code: string) {
   const client = useSuperAdminClient();
   const queryClient = useQueryClient();
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   return (after: LegalChecklist, title: string, description: string) => {
     queryClient.setQueryData(client.legal.query({ params: { stateCode: code } }).queryKey, after);
     toasts.add({ title, description, tone: 'success' });
@@ -349,7 +349,7 @@ const ABOUT: Readonly<Record<Open['kind'], string>> = {
 /** A state's legal checklist: the state's own items, then those of its districts with a warehouse. */
 export function LegalTab({ code }: { code: string }) {
   const client = useSuperAdminClient();
-  const self = useStaffSession().session.accountId;
+  const self = useDashboardSession().session.accountId;
   const page = useQuery(client.legal.query({ params: { stateCode: code } }));
   // The last one stays on the dialog while it leaves.
   const [shown, setShown] = useState<Open>({ kind: 'add' });

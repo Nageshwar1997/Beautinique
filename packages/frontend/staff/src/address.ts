@@ -1,5 +1,5 @@
-import { AREA_ROLES, isSubRoleId, LGD_CODE } from '@beautinique/shared-contracts';
-import type { AreaLevel, AreaRole, SubRoleId } from '@beautinique/shared-contracts';
+import { APPOINTED_ROLES, isSubRoleId, LGD_CODE } from '@beautinique/shared-contracts';
+import type { AppointedRole, AreaLevel, SubRoleId } from '@beautinique/shared-contracts';
 
 // The addresses of the Staff page (DS-5.6): the tab, the role to look at, and what a new invite
 // starts with. A name or an email is never in one, since it is personal.
@@ -9,11 +9,12 @@ export const STAFF_PATH = '/staff';
 /** The codes of a place and of those above it, as the address keeps them. */
 export type PlaceCodes = Partial<Record<AreaLevel, string>>;
 
-/** A role of an area, or one that Master made under it (D-546). */
-export type InviteRole = AreaRole | SubRoleId;
+/** A role of an area or for all of India (D-553), or one that Master made under one of an area (D-546). */
+export type InviteRole = AppointedRole | SubRoleId;
 
 export const isInviteRole = (value: unknown): value is InviteRole =>
-  typeof value === 'string' && (AREA_ROLES.some((role) => role === value) || isSubRoleId(value));
+  typeof value === 'string' &&
+  (APPOINTED_ROLES.some((role) => role === value) || isSubRoleId(value));
 
 // The same names as the address of the delivery settings.
 const KEYS = Object.freeze({ state: 'state', district: 'district', subDistrict: 'sub' });

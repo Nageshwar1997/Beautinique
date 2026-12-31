@@ -1,6 +1,6 @@
 # MANUAL: Support Agent (Support Desk app)
 
-> **Status:** v1.0.0 (2026-12-29). Is role ke bane features ko kaise use karein. Abhi app ka sirf dhaancha bana hai (D-550).
+> **Status:** v1.0.1 (2026-12-29). Is role ke bane features ko kaise use karein. Abhi app ka sirf dhaancha bana hai (D-550).
 
 ## Role
 
@@ -8,7 +8,7 @@ Return, "parcel nahi mila" ke daawe aur refund ke faisle, apni seema ke andar ([
 
 ## Shuru kaise karein
 
-- **App kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-support-desk` se `http://127.0.0.1:3006`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`). Live address `https://beautinique-support-desk.vercel.app`, pehli release ke baad.
+- **App kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-support-desk` se `http://127.0.0.1:3006`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`). Live `https://beautinique-support-desk.vercel.app`, 2026-12-29 se.
 - **Kaun sign in karta hai:** abhi sirf owner ka Master account, usi password aur authenticator se. Kisi aur role ke account pe "This account has no role in this app."
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
 
@@ -30,4 +30,4 @@ Return, "parcel nahi mila" ke daawe aur refund ke faisle, apni seema ke andar ([
 
 | Version | Date       | Badlav                                                    |
 | ------- | ---------- | --------------------------------------------------------- |
-| v1.0.0  | 2026-12-29 | Nayi file, `21` ST-1 ke PR me: sign-in aur Home (D-550). |
+| v1.0.0 se v1.0.1 | 2026-12-29 | Nayi file, `21` ST-1 ke PR me: sign-in aur Home (D-550). App live (release #259). |

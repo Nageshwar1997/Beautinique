@@ -11,6 +11,7 @@ import {
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
+  APPOINTED_ROLES,
   AREA_ROLES,
   CONTRACT_ROUTES,
   identityRoutes,
@@ -31,13 +32,17 @@ import { DEVICE_COOKIE_SECONDS, type Devices } from './devices.ts';
 import type { EndAll } from './end-all.ts';
 import { signedOutElsewhere } from './errors.ts';
 import { rolesGivenBy, type AreaOf } from './grants.ts';
+import type { Consents } from './consents.ts';
 import type { Invites } from './invites.ts';
 import type { DeviceOwner, MyDevices } from './my-devices.ts';
+import type { Policies } from './policies.ts';
 import type { PasswordReset } from './reset.ts';
 import { emailOrRefuse, proofOf } from './reset.ts';
 import type { SessionRecord, Sessions, SessionTokens } from './sessions.ts';
 import type { Setup } from './setup.ts';
+import type { Sellers } from './sellers.ts';
 import type { SignIn } from './sign-in.ts';
+import type { SignUp } from './sign-up.ts';
 import type { StaffWatch } from './staff-watch.ts';
 import type { Appointer, Staff, StaffReader } from './staff.ts';
 import type { SubRoles } from './sub-roles.ts';
@@ -51,6 +56,15 @@ export interface IdentityRoutesOptions {
   allowlist: Allowlist;
   reset: PasswordReset;
   signIn: SignIn;
+  /** The sign-up of the apps whose people make their own account (D-551). */
+  signUp: SignUp;
+  /** The words of the kill switch while sign-ups are paused; `null` while they are not. */
+  signUpsPaused: () => Promise<string | null>;
+  /** The sellers' accounts, for Master (D-551 rule 5). */
+  sellers: Sellers;
+  /** The texts in their versions, and what a seller agrees to (D-552). */
+  policies: Policies;
+  consents: Consents;
   sessions: Sessions;
   devices: Devices;
   setup: Setup;
@@ -218,18 +232,18 @@ export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] 
 
 /**
  * The routes of identity (TASK 08 §3.9 to §3.11): the owner's allowlist in Master, where a route
- * adds only an `exact` entry; a staff password reset by the email's code and the authenticator;
- * the staff sign-in's two steps; a setup token's two steps; the step-up, new recovery codes and
- * Master's reset of another staff account's authenticator; a session's refresh and sign-out, by
+ * adds only an `exact` entry; a password reset by the email's code and the authenticator; the
+ * sign-in's two steps; the sign-up's three, with whether it is paused (D-551); a setup token's two
+ * steps; the step-up, new recovery codes and Master's reset of another account's authenticator; a session's refresh and sign-out, by
  * their cookies; the account's own live sessions, "My devices" (D-535); and Master's end of every
  * other session (D-477, D-489, D-491, D-521); and the staff with their roles in places and their
- * invites (D-545), and the sub-roles that Master makes (D-546). An entry that alone lets the signed-in account in
+ * invites (D-545), the sub-roles that Master makes (D-546), the sellers' accounts (D-551), and the policies with what a seller agrees to (D-552). An entry that alone lets the signed-in account in
  * says so, and is never removed (D-521).
  */
 export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
   const { kit, clock, accounts, allowlist, reset, signIn, sessions, devices, setup, flows } =
     options;
-  const { myDevices, staff, staffWatch, invites, subRoles } = options;
+  const { myDevices, staff, staffWatch, invites, subRoles, signUp, sellers } = options;
   const routes = identityRoutes;
   // The signed-in account's email: what an entry must not lock out (D-521).
   const ownEmail = async (actor: Actor | undefined): Promise<string> => {
@@ -334,6 +348,49 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       setSession(setCookie, signedIn.tokens);
       return { recoveryCodesLeft: signedIn.recoveryCodesLeft };
     }),
+    kit.route(routes.signUp.state, async () => ({ paused: await options.signUpsPaused() })),
+    kit.route(routes.signUp.code, async (ctx) => {
+      const { body, cookies, setCookie, ip, userAgent, requestId } = ctx;
+      return signUp.requestCode({
+        name: body.name,
+        email: body.email,
+        app: body.app,
+        noticeVersion: body.noticeVersion,
+        ip,
+        userAgent,
+        requestId,
+        // Only an email of the allowlist within the limits makes a device, as a right password does.
+        device: async () => {
+          const at = await devices.ensure(cookies[SESSION_COOKIES.device], body.app);
+          setCookie(deviceCookie(at.cookie));
+          return at.deviceId;
+        },
+      });
+    }),
+    kit.route(routes.signUp.email, async ({ body, cookies }) =>
+      signUp.confirmEmail({
+        ...body,
+        deviceId: await devices.find(cookies[SESSION_COOKIES.device]),
+      }),
+    ),
+    kit.route(routes.signUp.finish, async ({ body, cookies, ip, userAgent, requestId }) => {
+      const place = { ip, userAgent, requestId };
+      const done = await signUp.finish({
+        ...body,
+        ...place,
+        deviceId: await devices.find(cookies[SESSION_COOKIES.device]),
+      });
+      await options.onEnrolled(done.accountId, body.app, place);
+      return { recoveryCodes: done.recoveryCodes };
+    }),
+    kit.route(routes.sellers.list, ({ query }) => sellers.list(query)),
+    kit.route(routes.policies.get, ({ params }) => options.policies.current(params.policy)),
+    kit.route(routes.policies.agree, async ({ actor, params, body }) => {
+      await options.consents.agree((actor as Actor).accountId, params.policy, body.version);
+    }),
+    kit.route(routes.policies.sellerNotice, async ({ actor, body }) => {
+      await options.consents.agreeToSellerNotice((actor as Actor).accountId, body.version);
+    }),
     kit.route(routes.setup.authenticator, async (ctx) =>
       setup.start(ctx.body.token, ctx.body.app, callOf(ctx)),
     ),
@@ -406,8 +463,10 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
     kit.route(routes.staff.list, (ctx) => staff.list(ctx.query, readerOf(ctx))),
     kit.route(routes.staff.roles, async ({ grants }) => {
       const given = new Set(grants.flatMap((grant) => rolesGivenBy(grant.role)));
-      const roles = AREA_ROLES.filter((role) => given.has(role));
-      return { roles, subRoles: await subRoles.under(roles) };
+      return {
+        roles: APPOINTED_ROLES.filter((role) => given.has(role)),
+        subRoles: await subRoles.under(AREA_ROLES.filter((role) => given.has(role))),
+      };
     }),
     kit.route(routes.staff.ofState, (ctx) =>
       staffWatch.ofState(ctx.params.stateCode, {

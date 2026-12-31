@@ -10,7 +10,6 @@ import {
 } from '@beautinique/backend-server-kit';
 import { addIstDays, istDay, type Clock } from '@beautinique/shared-clock';
 import {
-  baseRoleOf,
   GRANT_DAYS_MAX,
   GRANT_ENDING_DAYS,
   isSubRoleId,
@@ -23,7 +22,7 @@ import type { AccountRecord, Accounts } from './accounts.ts';
 import { appendAudit, type AuditRecord, type ChangeContext } from './audit-trail.ts';
 import type { NotifyClient } from './authenticator-flows.ts';
 import { grantExists, subRoleDeleted } from './errors.ts';
-import type { AreaGrantRecord, AreaScope, GrantRecord, PlaceRole } from './grant-records.ts';
+import type { GivenGrantRecord, GivenRole, GivenScope, GrantRecord } from './grant-records.ts';
 import { appointingGrant, endOf, lastDayOf, type AreaOf, type Grants } from './grants.ts';
 import { endSessionsOf, type Sessions } from './sessions.ts';
 import type { PlaceView, StaffPlaces } from './staff-places.ts';
@@ -87,7 +86,8 @@ export interface StaffDeps {
 
 export interface GiveRole {
   accountId: string;
-  placeCode: number;
+  /** `null` for a role for all of India. */
+  placeCode: number | null;
   lastDay: string;
 }
 /** A role that an account has in a place. */
@@ -112,7 +112,10 @@ export interface Staff {
     query: StaffListQuery,
     reader: StaffReader,
   ): Promise<{ staff: StaffMemberView[]; next: string | null }>;
-  /** Gives an account its own role in one more place, until the end of a day. */
+  /**
+   * Gives an account its own role in one more place, until the end of a day; one for all of India is
+   * given again once it has ended.
+   */
   give(input: GiveRole, by: Appointer): Promise<StaffGrantView>;
   /** Moves a role's last day. */
   change(input: HeldRole & { lastDay: string }, by: Appointer): Promise<StaffGrantView>;
@@ -120,8 +123,9 @@ export interface Staff {
   remove(input: HeldRole, by: Appointer): Promise<void>;
 }
 
-/** A place in an audit entry: its level and its LGD code, `subDistrict:4185`. */
-export const placeText = (scope: AreaScope): string => `${scope.type}:${scope.id}`;
+/** A place in an audit entry: its level and its LGD code, `subDistrict:4185`; or `national`. */
+export const placeText = (scope: GivenScope): string =>
+  scope.type === 'national' ? scope.type : `${scope.type}:${scope.id}`;
 
 /** A role's last day: today at the soonest, and a year from today at the latest (D-545 rule 4). */
 export function checkLastDay(lastDay: string, now: Date): void {
@@ -140,11 +144,11 @@ export const endsSoon = (end: Date, now: Date): boolean =>
   lastDayOf(end) <= addIstDays(istDay(now), GRANT_ENDING_DAYS);
 
 /** A role as an audit entry and an alert name it: a sub-role by its name then, not its id. */
-export const roleTextOf = (role: PlaceRole, subRole: SubRoleOf | null): string =>
+export const roleTextOf = (role: GivenRole, subRole: SubRoleOf | null): string =>
   subRole?.name ?? role;
 
 /** A role that was given, for the owner (SR-078): the ids only, and one alert for each grant. */
-export const grantGivenAlert = (grant: AreaGrantRecord, roleText: string) => ({
+export const grantGivenAlert = (grant: GivenGrantRecord, roleText: string) => ({
   kind: 'identity.grant.given' as const,
   service: 'identity' as const,
   key: grant._id.toHexString(),
@@ -158,7 +162,7 @@ export const grantGivenAlert = (grant: AreaGrantRecord, roleText: string) => ({
 
 /** A place and an end of a role: a grant's, or an invite's. */
 export interface InPlace {
-  scope: AreaScope;
+  scope: GivenScope;
   validUntil: Date;
 }
 
@@ -169,7 +173,7 @@ export const grantFields = (roleText: string, grant: InPlace) => ({
   lastDay: lastDayOf(grant.validUntil),
 });
 
-const isArea = (grant: GrantRecord): grant is AreaGrantRecord => grant.scope.type !== 'global';
+const isGiven = (grant: GrantRecord): grant is GivenGrantRecord => grant.scope.type !== 'global';
 
 /**
  * The staff and their roles in places (TASK 08 §3.17, D-545). A change asks three things in turn: is
@@ -194,14 +198,14 @@ export function createStaff(deps: StaffDeps): Staff {
   const roleOf = (held: readonly GrantRecord[] | undefined): StaffAccountRole | SubRoleId | null =>
     (held?.[0]?.role as StaffAccountRole | SubRoleId | undefined) ?? null;
 
-  function mayAppoint(by: Appointer, accountId: string, role: PlaceRole, area: AreaOf): Grant {
+  function mayAppoint(by: Appointer, accountId: string, role: GivenRole, area: AreaOf): Grant {
     const grant = appointingGrant(by.reach(area), role);
     if (accountId === by.accountId) throw forbidden();
     return grant;
   }
 
   // The name of a role for the audit and the alert.
-  const textOf = async (role: PlaceRole) => roleTextOf(role, (await subRoles.among([role]))(role));
+  const textOf = async (role: GivenRole) => roleTextOf(role, (await subRoles.among([role]))(role));
 
   const audit = (
     session: ClientSession,
@@ -220,7 +224,7 @@ export function createStaff(deps: StaffDeps): Staff {
 
   // The grant that a change is of, with its place and the caller's own right to it.
   async function held(accountId: string, grantId: string, by: Appointer) {
-    const grant = await grants.areaGrant(accountId, grantId);
+    const grant = await grants.givenGrant(accountId, grantId);
     if (grant === undefined) throw notFound();
     const place = (await places.known([grant.scope], by.call))(grant.scope);
     const context = by.contextWith(mayAppoint(by, accountId, grant.role, place.area));
@@ -238,7 +242,8 @@ export function createStaff(deps: StaffDeps): Staff {
             .map((grant) => grant.accountId),
         ),
       ];
-      const found: AccountRecord[] = await accounts.staff({
+      const found: AccountRecord[] = await accounts.page({
+        family: 'staff',
         find,
         among:
           own !== undefined
@@ -258,7 +263,7 @@ export function createStaff(deps: StaffDeps): Staff {
       const seenOf = Map.groupBy(seen, (grant) => grant.accountId);
       const [placeOf, subRoleOf] = await Promise.all([
         places.known(
-          seen.filter(isArea).map((grant) => grant.scope),
+          seen.filter(isGiven).map((grant) => grant.scope),
           call,
         ),
         subRoles.among(all.map((grant) => grant.role)),
@@ -279,7 +284,7 @@ export function createStaff(deps: StaffDeps): Staff {
             you: accountId === reader.accountId,
             joinedAt: account.createdAt.toISOString(),
             grants: shown.map((grant) =>
-              viewOf(grant, isArea(grant) ? placeOf(grant.scope).view : null),
+              viewOf(grant, isGiven(grant) ? placeOf(grant.scope).view : null),
             ),
             elsewhere: (nowOf.get(accountId)?.length ?? 0) > shown.length,
           };
@@ -298,7 +303,7 @@ export function createStaff(deps: StaffDeps): Staff {
       }
       // Master's own role is the laptop's alone to give (D-488).
       if (role === 'master') throw forbidden();
-      const place = await places.forRole(baseRoleOf(role), placeCode, by.call);
+      const place = await places.forRole(role, placeCode, by.call);
       const context = by.contextWith(mayAppoint(by, accountId, role, place.area));
       const own = await places.ownStaff(by.grants, by.call);
       if (own !== undefined && !its.some(own.sees)) throw notFound();
@@ -319,7 +324,7 @@ export function createStaff(deps: StaffDeps): Staff {
             },
             session,
           );
-          if (grant === undefined) throw grantExists();
+          if (grant === undefined) throw grantExists(place.view !== null);
           await audit(
             session,
             { name: 'grant.given', before: null, after: grantFields(roleText, grant) },

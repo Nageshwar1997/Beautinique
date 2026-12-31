@@ -111,6 +111,7 @@ describe("the clusters and the owner's file", () => {
   test("are render.yaml's databases: audit first, logs, which holds its anchors, last", () => {
     expect(names.map(({ service }) => service)).toEqual([
       'audit',
+      'catalog',
       'identity',
       'logistics',
       'media',

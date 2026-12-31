@@ -60,10 +60,17 @@ export const ALERT_KINDS = Object.freeze({
     severity: 1,
     title: 'A kill switch was turned on: a flow is paused for every user',
   },
+  // Past the limit the heavy jobs and the uploads wait, before Render ends the process at 512 MB
+  // (docs/ARCHITECTURE.md §9 rule 4, D-544).
+  'gateway.memory.high': {
+    box: 'ops',
+    severity: 1,
+    title: 'The memory of the server is almost used up: heavy jobs and uploads wait',
+  },
   'identity.authenticator.reset': {
     box: 'security',
     severity: 1,
-    title: 'The authenticator of a staff account was reset',
+    title: 'The authenticator of an account was reset',
   },
   // A role of the staff in a place: a new account's by its invite, or one more place (SR-078, D-545).
   'identity.grant.given': {
@@ -84,12 +91,12 @@ export const ALERT_KINDS = Object.freeze({
   'identity.password.reset': {
     box: 'security',
     severity: 2,
-    title: 'The password of a staff account was reset',
+    title: 'The password of an account was reset',
   },
   'identity.recoveryCodes.renewed': {
     box: 'security',
     severity: 2,
-    title: 'New recovery codes were made for a staff account',
+    title: 'New recovery codes were made for an account',
   },
   // A refresh token that is no longer in turn came back (SR-028).
   'identity.session.reused': {

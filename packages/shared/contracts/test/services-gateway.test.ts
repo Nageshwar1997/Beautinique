@@ -10,12 +10,15 @@ import {
   GATEWAY_ROUTES,
   gatewayPermissions,
   gatewayRoutes,
+  identityErrors,
+  identityKillSwitches,
   identityPermissions,
   KILL_SWITCHES,
   killSwitchesSchema,
   killSwitchStateSchema,
   mediaErrors,
   mediaKillSwitches,
+  catalogPermissions,
   mediaPermissions,
   notifyPermissions,
   OPS_ITEMS_MAX,
@@ -353,9 +356,12 @@ describe('the ops page (D-508)', () => {
 });
 
 describe('the kill switches (SR-009, D-521)', () => {
-  it('are media’s uploads for now, each with its own 503 of its service', () => {
-    expect(KILL_SWITCHES.map((killSwitch) => killSwitch.key)).toEqual(['media.uploads']);
-    expect(KILL_SWITCHES[0]).toBe(mediaKillSwitches.uploads);
+  it('are the sign-ups and media’s uploads for now, each with its own 503 of its service', () => {
+    expect(KILL_SWITCHES.map((killSwitch) => killSwitch.key)).toEqual([
+      'identity.signUps',
+      'media.uploads',
+    ]);
+    expect(KILL_SWITCHES).toEqual([identityKillSwitches.signUps, mediaKillSwitches.uploads]);
     expect(mediaKillSwitches.uploads).toEqual({
       key: 'media.uploads',
       service: 'media',
@@ -365,7 +371,7 @@ describe('the kill switches (SR-009, D-521)', () => {
         'No new upload starts in any app: photos, documents and videos. Files already up stay.',
       code: 'MEDIA_UPLOADS_PAUSED',
     });
-    const errors: Readonly<Record<string, number>> = mediaErrors;
+    const errors: Readonly<Record<string, number>> = { ...identityErrors, ...mediaErrors };
     for (const killSwitch of KILL_SWITCHES) {
       expect(errors[killSwitch.code], killSwitch.key).toBe(503);
     }
@@ -467,8 +473,8 @@ describe('the settings (SR-043, D-522)', () => {
     changedBy: 'b'.repeat(24),
   };
 
-  it('are identity’s, notify’s and media’s, in the order of the page', () => {
-    expect(SETTINGS_SERVICES).toEqual(['identity', 'notify', 'media']);
+  it('are identity’s, notify’s, media’s and catalog’s, in the order of the page', () => {
+    expect(SETTINGS_SERVICES).toEqual(['identity', 'notify', 'media', 'catalog']);
     expect(Object.isFrozen(SETTINGS_SERVICES)).toBe(true);
     // Each with the permission that changes its settings, checked by the service itself (SR-071).
     expect(Object.keys(SETTINGS_CHANGE_PERMISSIONS)).toEqual([...SETTINGS_SERVICES]);
@@ -477,6 +483,7 @@ describe('the settings (SR-043, D-522)', () => {
       identity: identityPermissions.settingsChange,
       notify: notifyPermissions.settingsChange,
       media: mediaPermissions.settingsChange,
+      catalog: catalogPermissions.settingsChange,
     });
     // Master's session carries them, so its page shows "Change" only to who may (D-522).
     expect(gatewayRoutes.setSetting.ownerChecks).toEqual(

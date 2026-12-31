@@ -1,11 +1,13 @@
-import { useStaffAuth } from '@beautinique/frontend-auth-ui';
+import { useDashboardAuth } from '@beautinique/frontend-auth-ui';
 import { Alert, Button, IconButton } from '@beautinique/frontend-components';
 import {
   ErrorSummary,
   Form,
   FormError,
+  LoadNewValues,
   SubmitButton,
   TextFormField,
+  useOpened,
   useZodForm,
 } from '@beautinique/frontend-forms';
 import { CloseIcon, PlusIcon } from '@beautinique/frontend-icons';
@@ -23,7 +25,6 @@ import { useEffect, useRef } from 'react';
 import { useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form';
 import { array, record, strictObject, string, type output } from 'zod';
 
-import { LoadNewValues, useOpened } from './opened.tsx';
 import { useSubmitChange, type FailedRoute, type StaffShort } from './parts.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 
@@ -282,7 +283,7 @@ export function SiteForm<R extends StaffRole>({
   onDone,
   onSending,
 }: SiteFormProps<R>) {
-  const { toasts } = useStaffAuth();
+  const { toasts } = useDashboardAuth();
   const client = useAreasClient();
   const refresh = useAreaRefresh();
   const submitChange = useSubmitChange();

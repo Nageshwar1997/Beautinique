@@ -1,4 +1,4 @@
-import { staffAppRoutes, type StaffAppParts } from '@beautinique/frontend-auth-ui';
+import { dashboardAppRoutes, type DashboardAppParts } from '@beautinique/frontend-auth-ui';
 import { INBOX_PERMISSION } from '@beautinique/frontend-inbox';
 import { identityPermissions, logisticsPermissions } from '@beautinique/shared-contracts';
 import type { RouteObject } from 'react-router';
@@ -15,14 +15,14 @@ const state = () => import('./state.tsx');
 const staff = () => import('./staff.tsx');
 
 /** Every page of Super Admin: sign-in, setup and reset outside the session, the rest inside it. */
-export function superAdminRoutes(parts: StaffAppParts): RouteObject[] {
+export function superAdminRoutes(parts: DashboardAppParts): RouteObject[] {
   const permission = logisticsPermissions.areaRead.name;
   // Whoever answers for a whole state (D-541 rule 7).
   const ofState = logisticsPermissions.legalManage.name;
-  return staffAppRoutes({
+  return dashboardAppRoutes({
     ...parts,
     appName: APP_NAME,
-    layout: async () => (await pages()).SessionLayout,
+    layout: async () => (await pages()).SuperAdminSession,
     help: async () => (await pages()).SuperAdminHelp,
     pages: [
       {

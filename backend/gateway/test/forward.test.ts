@@ -189,6 +189,7 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
     expect(splitPortOf('logs')).toBe(8001);
     expect(splitPortOf('notify')).toBe(8002);
     expect(splitPortOf('identity')).toBe(8004);
-    expect(splitPortOf('catalog')).toBeUndefined();
+    expect(splitPortOf('catalog')).toBe(8007);
+    expect(splitPortOf('commerce')).toBeUndefined();
   });
 });

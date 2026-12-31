@@ -124,6 +124,12 @@ services:
         sync: false
       - key: LOGISTICS_MONGO_DB
         value: bq_logistics
+      - key: CATALOG_MONGO_URI
+        sync: false
+      - key: CATALOG_RELEASE_MONGO_URI
+        sync: false
+      - key: CATALOG_MONGO_DB
+        value: bq_catalog
 
   - type: keyvalue
     name: bq-live-kv
