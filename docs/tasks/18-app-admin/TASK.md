@@ -1,6 +1,6 @@
 # TASK 18: Admin app (marketplace ki teams aur sub-district)
 
-> **Status:** v1.0.22 (2026-12-30). Halat: implementation; ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, owner ka live smoke 30 / 30 Pass (D-532); ST-2 ho gaya (D-534), `10` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; sub-district ke pages ab saajhe package me (D-537), PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). ST-3 ho gaya (D-548, D-549), `19` ST-6 ke saath: PR #256 merge, release PR #257 (`6ca49a83`) live aur jaancha. Progress: 8 / 22 points.
+> **Status:** v1.0.23 (2026-12-30). Halat: implementation; ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, owner ka live smoke 30 / 30 Pass (D-532); ST-2 ho gaya (D-534), `10` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; sub-district ke pages ab saajhe package me (D-537), PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). ST-3 ho gaya (D-548, D-549), `19` ST-6 ke saath: PR #256 merge, release PR #257 (`6ca49a83`) live aur jaancha. ST-4 ho gaya (D-553), `11` ST-2 ke saath: PR #264 merge (`590fdcb8`), live nahi (ab release). Progress: 12 / 22 points.
 
 ## 1. Lakshya
 
@@ -82,7 +82,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 | ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 2      | L (4)  | Ho gaya |
 | ST-2 | Hub ka switch aur live, pincode ka primary sub-district aur bina mapping ki list  | 2      | M (2)  | Ho gaya |
 | ST-3 | Staff kam hone ki khabar aur Inbox, chhupi jaankari ka pehra, aur hub ka archive button | 3      | M (2)  | Ho gaya |
-| ST-4 | Seller Ops: manzoori, GSTIN, dastavez aur appeal                                  | 4      | L (4)  | Baaki   |
+| ST-4 | Seller Ops: manzoori, GSTIN, dastavez aur appeal                                  | 4      | L (4)  | Ho gaya |
 | ST-5 | Category Manager: category tree, attributes, HSN aur synonyms                     | 5      | M (2)  | Baaki   |
 | ST-6 | Listing ki jaanch, ingredients ki list, blocklist aur appeal                      | 5      | L (4)  | Baaki   |
 | ST-7 | Brand Protection aur licence ke niyam                                             | 5      | S (1)  | Baaki   |
@@ -102,4 +102,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 | v1.0.17            | 2026-12-26 | Admin ka apna account Master ke invite se (D-545); app me koi badlav nahi: ek jagah wala seedha apne page pe.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | v1.0.18 se v1.0.19 | 2026-12-28 | ST-3 me hub ka archive button bhi (D-548). ST-3 ka roop aur code (D-549): Inbox aur ghanti saajhe package `frontend-inbox` me, archive, pehra-test; §3 niyam 3 aur 1. Branch `feat/staff-short-notices` pe. |
 | v1.0.20 se v1.0.21 | 2026-12-29 | ST-3 ho gaya: PR #256 merge, release PR #257 (`6ca49a83`) live, live jaanch Pass; 8 / 22. §3 niyam 4: poore desh wala grant aur invite ST-4 me; app ki shuruaat ab saajhe hisson se ([03-frontend-kit](../03-frontend-kit/TASK.md) §3.9; D-550). |
-| v1.0.22 | 2026-12-30 | §3 niyam 4 aur ST-4 ke code ka roop (D-553): saajha package `frontend-sellers`, `/` ab role ke hisaab se; branch `feat/seller-approval` pe. |
+| v1.0.22 se v1.0.23 | 2026-12-30 | §3 niyam 4 aur ST-4 ke code ka roop (D-553): saajha package `frontend-sellers`, `/` ab role ke hisaab se. ST-4 ho gaya: PR #264 merge (`590fdcb8`), live nahi; 12 / 22. |
