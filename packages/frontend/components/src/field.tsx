@@ -3,6 +3,8 @@ import { m } from 'motion/react';
 import {
   Fragment,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
   type FocusEvent,
   type ReactNode,
@@ -572,6 +574,21 @@ export function CodeInput({
     const { selectionStart, selectionEnd, value: text } = event.currentTarget;
     setSelection([selectionStart ?? text.length, selectionEnd ?? text.length]);
   };
+  // What was typed still has its letters and spaces here: the caret goes after the digits that stay
+  // before it, the drawn one and, once the input has only the digits, the real one.
+  const typedCaret = useRef<{ input: HTMLInputElement; at: number }>(undefined);
+  const readTyped = (event: SyntheticEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const at = digitsOf(input.value.slice(0, input.selectionStart ?? undefined), length).length;
+    typedCaret.current = { input, at };
+    setSelection([at, at]);
+  };
+  useLayoutEffect(() => {
+    const typed = typedCaret.current;
+    typedCaret.current = undefined;
+    if (typed === undefined || typed.input.selectionStart === typed.at) return;
+    typed.input.setSelectionRange(typed.at, typed.at);
+  }, [selection]);
   // A tap or a click lands on a box, but the code is typed at its end.
   const caretToEnd = (element: HTMLInputElement) => {
     const end = element.value.length;
@@ -656,7 +673,7 @@ export function CodeInput({
           pattern="[0-9]*"
           // A code filled in by the browser or pasted comes without keys: read the caret then too.
           onSelect={readSelection}
-          onInput={readSelection}
+          onInput={readTyped}
           onClick={(event) => {
             caretToEnd(event.currentTarget);
           }}

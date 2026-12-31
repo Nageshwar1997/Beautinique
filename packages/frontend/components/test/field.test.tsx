@@ -196,6 +196,33 @@ describe('CodeInput', () => {
     expect(container.querySelector('[data-active]')).toBeNull();
   });
 
+  it('keeps the caret with the digits when a letter is typed', async () => {
+    const { getByRole, container, user } = renderUi(<CodeInput label="Code" />);
+    const input = getByRole('textbox', { name: 'Code' }) as HTMLInputElement;
+    const boxes = [...container.querySelectorAll('[data-code-box]')];
+    const active = () => boxes.findIndex((item) => item.hasAttribute('data-active'));
+    await user.click(input);
+    for (const letter of 'abc') {
+      await user.keyboard(letter);
+      expect(active()).toBe(0);
+    }
+    await user.keyboard('1');
+    expect(boxes[0]).toHaveTextContent('1');
+    expect(active()).toBe(1);
+
+    // Between two digits too: a dropped letter moves neither the drawn caret nor the real one.
+    await user.keyboard('23');
+    input.setSelectionRange(1, 1);
+    fireEvent.select(input);
+    await user.keyboard('x');
+    expect(input).toHaveValue('123');
+    expect(input.selectionStart).toBe(1);
+    expect(active()).toBe(1);
+    await user.keyboard('9');
+    expect(input).toHaveValue('1923');
+    expect(active()).toBe(2);
+  });
+
   it('keeps four digits in one row, and marks every box of a wrong code', () => {
     const { container } = renderUi(<CodeInput label="Code" length={4} errorMessage="Wrong code" />);
     expect(container.querySelectorAll('[data-code-box]')).toHaveLength(4);
