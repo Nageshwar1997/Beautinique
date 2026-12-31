@@ -2,7 +2,16 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { LEAD, READER, appealedOf, documentId, id, queued, reviewOf } from './fixtures.ts';
+import {
+  EXECUTIVE,
+  LEAD,
+  READER,
+  appealedOf,
+  documentId,
+  id,
+  queued,
+  reviewOf,
+} from './fixtures.ts';
 import {
   apiError,
   because,
@@ -360,6 +369,12 @@ describe('an appeal (D-553 rule 6)', () => {
     openApplication(1, { sellerReview: () => appealedOf(1) });
     expect(await screen.findByText('The Seller Ops Lead answers this')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Keep the answer' })).not.toBeInTheDocument();
+  });
+
+  it('an Executive who sent it back is told of the Lead alone, not as if they were one', async () => {
+    openAppeal({ sellerReview: () => appealedOf(1, { stop: 'ownRejection' }) }, EXECUTIVE);
+    expect(await screen.findByText('The Seller Ops Lead answers this')).toBeInTheDocument();
+    expect(screen.queryByText('Someone else answers this appeal')).not.toBeInTheDocument();
   });
 });
 
