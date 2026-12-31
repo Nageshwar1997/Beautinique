@@ -266,6 +266,8 @@ export function createSetup(deps: SetupDeps): Setup {
           context,
         });
         if (joined !== undefined) return { ...joined, purpose: 'invite' as const };
+        // Only a store's invite has no code to ask for: in its app this one is spent, or was none.
+        if (typed === undefined && app === 'seller') throw setupInvalid();
         const code = codeOrRefuse(typed);
         const accepted = await deps.invites.accept({
           codeHash: hash,

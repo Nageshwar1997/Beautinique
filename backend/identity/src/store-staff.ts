@@ -37,6 +37,7 @@ import {
   inviteExists,
   inviteOtherApp,
   notInvitable,
+  roleEnded,
   setupInvalid,
   storeFull,
   storeInvitesUsedUp,
@@ -205,10 +206,10 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
       email: account.emailNorm,
       role: grant.role,
       since: grant.validFrom.toISOString(),
-      lastDay: ended ? istDay(grant.validUntil) : lastDay,
+      lastDay,
       endsSoon: !ended && endsSoon(grant.validUntil, clock.now()),
       authenticator,
-      keptUntil: ended ? addIstDays(istDay(grant.validUntil), STORE_STAFF_KEPT_DAYS) : null,
+      keptUntil: ended ? addIstDays(lastDay, STORE_STAFF_KEPT_DAYS) : null,
       updatedAt: grant.updatedAt.toISOString(),
     };
   };
@@ -460,7 +461,7 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
       checkLastDay(lastDay, clock.now());
       const before = await personOf(accountId, by.sellerId);
       // One that has ended is given again, never moved: its account is on its way out.
-      if (!isNow(before)) throw notFound();
+      if (!isNow(before)) throw roleEnded();
       if (before.updatedAt.toISOString() !== seen) throw conflict();
       const was = lastDayOf(before.validUntil);
       const another = role !== before.role;
@@ -493,7 +494,7 @@ export function createStoreStaff(deps: StoreStaffDeps): StoreStaff {
 
     async remove(accountId, by) {
       const before = await personOf(accountId, by.sellerId);
-      if (!isNow(before)) throw notFound();
+      if (!isNow(before)) throw roleEnded();
       await inTransaction(async (session) => {
         await write(
           before,

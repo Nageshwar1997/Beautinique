@@ -302,6 +302,24 @@ const OF_STORE_STAFF_OWN = namesOf([
   notifyPermissions.inboxRead,
 ]);
 
+/** What the owner of a store does in it, beside what every seller's account does with its own. */
+export const accountOwnerGrants = (sellerId: string): Grant[] =>
+  ACCOUNT_OWNER_PERMISSIONS.map((permission) => ({
+    role: ACCOUNT_OWNER_ROLE,
+    permission,
+    scope: { type: 'seller', id: sellerId },
+  }));
+
+/** What one of a store's people does: with what is their own, and in that one store. */
+export const storeStaffGrants = (role: StoreRole, sellerId: string): Grant[] => [
+  ...OF_STORE_STAFF_OWN.map((permission): Grant => ({ role, permission, scope: { type: 'self' } })),
+  ...STORE_ROLE_PERMISSIONS[role].map((permission): Grant => ({
+    role,
+    permission,
+    scope: { type: 'seller', id: sellerId },
+  })),
+];
+
 /**
  * Whether one of the account's roles in force opens the app (D-545 rule 5): a staff role its own
  * apps, and a seller's, or one in a store, the Seller app.
@@ -625,24 +643,13 @@ export function createGrants(db: Db, clock: Clock): Grants {
         // Taken away or past its last day, it leaves nothing: neither the store nor the account's own.
         if (validFrom > now || validUntil <= now) return [];
         const time = { validFrom: validFrom.getTime(), validUntil: validUntil.getTime() };
-        const grant = (scope: Grant['scope']) => (permission: string) => ({
-          role,
-          permission,
-          scope,
-          ...time,
-        });
-        return [
-          ...OF_STORE_STAFF_OWN.map(grant({ type: 'self' })),
-          ...STORE_ROLE_PERMISSIONS[role].map(grant({ type: 'seller', id: sellerId })),
-        ];
+        return storeStaffGrants(role, sellerId).map((grant) => ({ ...grant, ...time }));
       }
       return [
         ...ownGrantsOf('seller'),
-        ...owned.flatMap(({ role, sellerId, validFrom }) =>
-          ACCOUNT_OWNER_PERMISSIONS.map((permission) => ({
-            role,
-            permission,
-            scope: { type: 'seller' as const, id: sellerId },
+        ...owned.flatMap(({ sellerId, validFrom }) =>
+          accountOwnerGrants(sellerId).map((grant) => ({
+            ...grant,
             validFrom: validFrom.getTime(),
           })),
         ),

@@ -177,8 +177,7 @@ export const NOT_INVITABLE_MESSAGE = 'This email cannot be invited. Use another 
 /** The allowlist is the platform's: a seller asks for a tester to be let in (D-133). */
 export const STORE_ALLOWLIST_MESSAGE =
   'This is a demo store, and this email is not on its list of testers. Ask Beautinique to add it.';
-export const ROLE_ENDED_MESSAGE =
-  'This role has ended. Give a role again from the list, or invite the person.';
+export const ROLE_ENDED_MESSAGE = 'This role has ended. Give a role again from the list.';
 export const PROOF_NEEDED_MESSAGE =
   'This account signs in with an authenticator app. Enter its code, or one recovery code.';
 export const AUTHENTICATOR_EXISTS_MESSAGE = 'Your account has an authenticator already.';
@@ -188,6 +187,9 @@ export const ADULT_ASKED_MESSAGE = 'An account is only for a person of 18 or old
 /** An email that has a Seller account, or another store's invite: never which (D-554 rule 3). */
 export const notInvitable = (): AppError =>
   ofField('IDENTITY_EMAIL_NOT_INVITABLE', 'email', NOT_INVITABLE_MESSAGE);
+/** A person of the store whose role is over: there is nothing to change until one is given again. */
+export const roleEnded = (): AppError =>
+  new AppError({ status: 404, code: 'NOT_FOUND', message: ROLE_ENDED_MESSAGE });
 export const storeNotAllowlisted = (): AppError =>
   ofField('IDENTITY_INVITE_NOT_ALLOWLISTED', 'email', STORE_ALLOWLIST_MESSAGE);
 

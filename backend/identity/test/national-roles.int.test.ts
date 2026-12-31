@@ -301,15 +301,26 @@ describe.skipIf(!runs)('the roles for all of India, and the Account Owner’s (D
         expect.objectContaining({ accountId: id, role: 'accountOwner', sellerId: SELLER }),
       ]);
       expect(await service.grants.ofSeller(id)).toEqual(
-        ['catalog.store.read', 'catalog.store_state.add'].map((permission) => ({
-          role: 'accountOwner',
-          permission,
-          scope: { type: 'seller', id: SELLER },
-          validFrom: START.getTime(),
-        })),
+        expect.arrayContaining(
+          [
+            'catalog.store.read',
+            'catalog.store_state.add',
+            'catalog.store_contacts.change',
+            'identity.store_staff.read',
+            'identity.store_staff.manage',
+          ].map((permission) => ({
+            role: 'accountOwner',
+            permission,
+            scope: { type: 'seller', id: SELLER },
+            validFrom: START.getTime(),
+          })),
+        ),
       );
+      const inStore = async (accountId: string) =>
+        (await service.grants.ofSeller(accountId)).filter(({ scope }) => scope.type === 'seller');
+      expect(await inStore(id)).toHaveLength(5);
       // The store is its owner's alone.
-      expect(await service.grants.ofSeller(owner._id.toHexString())).toEqual([]);
+      expect(await inStore(owner._id.toHexString())).toEqual([]);
       const [entry, ...rest] = await audited();
       expect(rest).toEqual([]);
       expect(entry).toMatchObject({

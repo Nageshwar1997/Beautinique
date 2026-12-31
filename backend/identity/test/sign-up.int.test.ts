@@ -772,6 +772,8 @@ describe.skipIf(!runs)('the sign-up of a seller (TASK 08 §3.7, D-551)', () => {
           name: 'Asha Rao',
           email: seller.email,
           joinedAt: account?.createdAt.toISOString(),
+          storeRole: null,
+          authenticator: true,
         },
       ],
       next: null,

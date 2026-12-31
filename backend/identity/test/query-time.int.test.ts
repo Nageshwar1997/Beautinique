@@ -25,6 +25,7 @@ import { ObjectId, type CommandStartedEvent, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { identityFacade } from '../src/facade.ts';
+import { ACCOUNT_OWNER_ROLE, SELLER_GRANTS, type SellerGrantRecord } from '../src/grant-records.ts';
 import { runMasterOn } from '../src/master.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
@@ -465,6 +466,99 @@ describe.skipIf(!runs)(
           consents.sellerConsents({ accountId: String(account?._id) }, asked),
         ),
       ).toMatchObject({ agreement: { agreed: { version } }, noticeAgreed: true });
+
+      // The store's owner and one of its people (D-554): an invite sent, sent again and cancelled, then
+      // one accepted; the sign-in with the email's code, and the authenticator that the role asks for.
+      const sellerId = new ObjectId().toHexString();
+      const ownerId = String(account?._id);
+      await admin.db(dbName).collection<SellerGrantRecord>(SELLER_GRANTS).insertOne({
+        _id: new ObjectId(),
+        accountId: ownerId,
+        role: ACCOUNT_OWNER_ROLE,
+        sellerId,
+        validFrom: clock.now(),
+        createdAt: clock.now(),
+      });
+      await service.sessions.forgetAccounts([ownerId]);
+      const ownersCode = () => {
+        clock.advance(30_000);
+        return totpCode(String(newOne['secret']), totpStep(clock.now().getTime()));
+      };
+      await call('identity.authenticator.step_up', { body: { code: ownersCode() } });
+      const inviteToStore = (email: string) =>
+        call('identity.store_staff.invite', {
+          body: { name: 'Mohan Rao', email, role: 'catalogManager', lastDay: '2027-06-30' },
+          status: 201,
+        });
+      for (const emailNorm of ['mohan@example.com', 'lata@example.com']) {
+        await service.allowlist.add(
+          { emailNorm, kind: 'exact', note: null },
+          { actor: null, requestId: 'test-store', ip: null, browser: null },
+        );
+      }
+      const waits = {
+        params: { inviteId: String((await inviteToStore('lata@example.com'))['id']) },
+      };
+      await call('identity.store_staff.send_again', waits);
+      await call('identity.store_staff.cancel', { ...waits, status: 204 });
+      await inviteToStore('mohan@example.com');
+      const joins = { ...seller, token: emailCode };
+      await call('identity.setup.authenticator', { body: joins });
+      await call('identity.setup.finish', {
+        body: {
+          ...joins,
+          password: PHRASE,
+          adult: true,
+          noticeVersion: DATA_NOTICE_VERSIONS.seller,
+        },
+      });
+      const people = await call('identity.store_staff.list');
+      const [mohan] = people['people'] as { accountId: string; updatedAt: string }[];
+      const his = { params: { accountId: String(mohan?.accountId) } };
+      const lastDay = '2027-06-30';
+      await call('identity.store_staff.remove', { ...his, status: 204 });
+      const again = await call('identity.store_staff.give_again', {
+        ...his,
+        body: { role: 'catalogManager', lastDay },
+        status: 201,
+      });
+      await timed('storeRolesEnding', () => service.storeStaff.endingSoon());
+      await timed('isStoreStaff', () => service.storeStaff.isStaff(new ObjectId().toHexString()));
+
+      // In a browser of his own; the owner's is kept for the change of his role.
+      const ownersJar = new Map(jar);
+      jar.clear();
+      const enterStore = () =>
+        call('identity.sign_in.password', {
+          body: { ...seller, email: 'mohan@example.com', password: PHRASE },
+        });
+      const asksCode = { ...seller, challengeId: (await enterStore())['challengeId'] };
+      await call('identity.sign_in.send_code', { body: asksCode, status: 204 });
+      await call('identity.sign_in.email', { body: { ...asksCode, emailCode } });
+      expect((await enterStore())['next']).toBe('done');
+      const chosen = await call('identity.authenticator.start', { body: { password: PHRASE } });
+      const hisJar = new Map(jar);
+
+      jar.clear();
+      for (const [name, value] of ownersJar) jar.set(name, value);
+      await call('identity.store_staff.change', {
+        ...his,
+        body: { role: 'sellerFinance', lastDay, seen: String(again['updatedAt']) },
+      });
+      jar.clear();
+      for (const [name, value] of hisJar) jar.set(name, value);
+      const asksNew = { ...seller, challengeId: (await enterStore())['challengeId'] };
+      const step = await call('identity.sign_in.email', { body: { ...asksNew, emailCode } });
+      const { secret: hisSecret } = step['authenticator'] as { secret: string };
+      await call('identity.sign_in.enroll', {
+        body: { ...asksNew, code: totpCode(hisSecret, totpStep(clock.now().getTime())) },
+      });
+      // His own choice came too late: there is one already.
+      const late = await call('identity.authenticator.add', {
+        body: { challengeId: chosen['challengeId'], code: '000000' },
+        status: 400,
+      });
+      expect(late).toMatchObject({ error: { code: 'IDENTITY_CHALLENGE_EXPIRED' } });
 
       // A route that is added is called here too.
       expect([...called].sort()).toEqual([...ROUTES.keys()].sort());

@@ -30,7 +30,14 @@ import { identityCollections } from '../src/collections.ts';
 import { CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
 import { DEVICES } from '../src/devices.ts';
 import { identityFacade } from '../src/facade.ts';
-import { GRANTS, NATIONAL_GRANTS, SELLER_GRANTS, SUB_ROLE_GRANTS } from '../src/grant-records.ts';
+import {
+  GRANTS,
+  NATIONAL_GRANTS,
+  SELLER_GRANTS,
+  STORE_GRANTS,
+  SUB_ROLE_GRANTS,
+} from '../src/grant-records.ts';
+import { KNOWN_BROWSERS } from '../src/known-browsers.ts';
 import type { LeakCheck, LeakResult } from '../src/leak-check.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
@@ -1265,6 +1272,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       CODES,
       CREDENTIALS,
       GRANTS,
+      KNOWN_BROWSERS,
       NATIONAL_GRANTS,
       SELLER_GRANTS,
       SESSIONS,
@@ -1272,6 +1280,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       SIGN_IN_FAILURES,
       SIGN_IN_LOCKS,
       SIGN_IN_TICKETS,
+      STORE_GRANTS,
       SUB_ROLE_GRANTS,
     ]);
     const transaction = admin.startSession();

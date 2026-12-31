@@ -11,9 +11,9 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import {
   APPS,
   AREA_ROLES,
-  catalogPermissions,
   CONTRACT_ROUTES,
   NATIONAL_ROLES,
+  STORE_ROLES,
   type AnyRoute,
   type App,
   type AreaRole,
@@ -23,9 +23,11 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  accountOwnerGrants,
   opensApp,
   ownGrantsOf,
   permissionsOfSubRole,
+  storeStaffGrants,
   SUB_ROLE_CHOICES,
   SYSTEM_ROLES,
 } from '../src/grants.ts';
@@ -64,20 +66,24 @@ function subRoleUnder(base: AreaRole, chosen: readonly string[]): Grant[] {
   return grantsIn(id, permissionsOfSubRole(id, chosen), PLACES[base]);
 }
 
-/** The Account Owner's grants in their store (D-553 rule 7), as `Grants.ofSeller` gives them. */
-const IN_STORE: Grant[] = [catalogPermissions.storeRead, catalogPermissions.storeStateAdd].map(
-  ({ name }) => ({
-    role: 'accountOwner',
-    permission: name,
-    scope: { type: 'seller', id: 'e'.repeat(24) },
-  }),
-);
+/** The store that an Account Owner has, and that its people have their role in (D-554). */
+const STORE = 'e'.repeat(24);
+/** An account that signed in with a code by email, because it has no authenticator (D-554 rule 7). */
+const BARE = '/noAuthenticator';
 
-/** Each kind of account. A sub-role is there twice: with all that Master may choose, and with nothing. */
+/**
+ * Each kind of account. A sub-role is there twice: with all that Master may choose, and with nothing.
+ * So is each role in a store: with an authenticator and without one, though a session of a role that
+ * asks for one never opens without it.
+ */
 const KINDS: ReadonlyMap<string, Grant[]> = new Map([
   ['customer', ownGrantsOf('customer')],
   ['seller', ownGrantsOf('seller')],
-  ['accountOwner', [...ownGrantsOf('seller'), ...IN_STORE]],
+  ['accountOwner', [...ownGrantsOf('seller'), ...accountOwnerGrants(STORE)]],
+  ...STORE_ROLES.flatMap((role): [string, Grant[]][] => [
+    [role, storeStaffGrants(role, STORE)],
+    [`${role}${BARE}`, storeStaffGrants(role, STORE)],
+  ]),
   ['master', grantsIn('master', SYSTEM_ROLES.master, { type: 'global' })],
   ...AREA_ROLES.flatMap((role): [string, Grant[]][] => [
     [role, grantsIn(role, SYSTEM_ROLES[role], PLACES[role])],
@@ -102,7 +108,7 @@ const CALLERS: ReadonlyMap<string, Actor> = new Map(
           app,
           sessionId: 'c'.repeat(24),
           deviceId: 'd'.repeat(24),
-          authenticator: true,
+          authenticator: !kind.endsWith(BARE),
           stepUpUntil: clock.now().getTime() + 60_000,
           grants,
         },
@@ -122,7 +128,11 @@ const IN_ADMIN = [ADMIN, 'admin/sub@admin', 'admin/bare@admin'];
 const LEAD = 'sellerOpsLead@admin';
 const SELLER_OPS = [LEAD, 'sellerOpsExecutive@admin'];
 /** A seller before the approval and after it: what is the account's own is the same. */
-const SELLERS = ['seller@seller', 'accountOwner@seller'];
+const OWNER = 'accountOwner@seller';
+const SELLERS = ['seller@seller', OWNER];
+/** The people of a store (D-554): with an authenticator, whether their role asks for it or not. */
+const WITH_AUTHENTICATOR = STORE_ROLES.map((role) => `${role}@seller`);
+const STORE_STAFF = [...WITH_AUTHENTICATOR, ...STORE_ROLES.map((role) => `${role}${BARE}@seller`)];
 const EVERY_STAFF = [
   'master@master',
   'master@super-admin',
@@ -182,6 +192,9 @@ const MATRIX: readonly Row[] = [
     apps: ['seller'],
     routes: [
       'identity.policy.get',
+      'identity.sign_in.email',
+      'identity.sign_in.enroll',
+      'identity.sign_in.send_code',
       'identity.sign_up.code',
       'identity.sign_up.email',
       'identity.sign_up.finish',
@@ -193,7 +206,7 @@ const MATRIX: readonly Row[] = [
   // What is the account's own.
   {
     scope: 'self',
-    who: ['customer@customer', ...SELLERS, ...EVERY_STAFF],
+    who: ['customer@customer', ...SELLERS, ...STORE_STAFF, ...EVERY_STAFF],
     routes: [
       'identity.session.current',
       'identity.sessions.end',
@@ -207,8 +220,14 @@ const MATRIX: readonly Row[] = [
   },
   {
     scope: 'self',
-    who: [...SELLERS, ...EVERY_STAFF],
+    who: [...SELLERS, ...WITH_AUTHENTICATOR, ...EVERY_STAFF],
     routes: ['identity.authenticator.recovery_codes', 'identity.authenticator.step_up'],
+  },
+  // By choice, where the role asks for none (D-554 rule 7).
+  {
+    scope: 'self',
+    who: STORE_STAFF,
+    routes: ['identity.authenticator.add', 'identity.authenticator.start'],
   },
   {
     scope: 'self',
@@ -246,16 +265,26 @@ const MATRIX: readonly Row[] = [
     ],
   },
 
-  // A seller's store, once it is approved (D-553 rule 7).
+  // A seller's store, once it is approved (D-553 rule 7): its record is for all its people, and the
+  // rest for its owner (D-554 rules 1 and 4).
+  { scope: 'seller', who: [OWNER, ...STORE_STAFF], routes: ['catalog.store.mine'] },
   {
     scope: 'seller',
-    who: ['accountOwner@seller'],
+    who: [OWNER],
     routes: [
-      'catalog.store.mine',
+      'catalog.store_contacts.change',
+      'catalog.store_contacts.mine',
       'catalog.store_state.document',
       'catalog.store_state.send',
       'catalog.store_state.take_back',
       'catalog.store_state.upload',
+      'identity.store_staff.cancel',
+      'identity.store_staff.change',
+      'identity.store_staff.give_again',
+      'identity.store_staff.invite',
+      'identity.store_staff.list',
+      'identity.store_staff.remove',
+      'identity.store_staff.send_again',
     ],
   },
 
@@ -522,7 +551,7 @@ describe('RT-35, SR-032: every route with every role', () => {
       for (const who of row.who) expect([...CALLERS.keys()], who).toContain(who);
     }
     expect(sorted([...CALLERS.keys()])).toEqual(
-      sorted(['customer@customer', ...SELLERS, ...EVERY_STAFF]),
+      sorted(['customer@customer', ...SELLERS, ...STORE_STAFF, ...EVERY_STAFF]),
     );
   });
 

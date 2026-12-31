@@ -23,11 +23,14 @@ import { ObjectId, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 
 import type { AccountRecord } from '../../src/accounts.ts';
+import { CODE_COUNTS } from '../../src/codes.ts';
 import {
   GRANTS,
   NATIONAL_GRANTS,
   ROLES,
   SELLER_GRANTS,
+  STORE_GRANTS,
+  STORE_LIMITS,
   SUB_ROLE_GRANTS,
   type GivenRole,
   type GrantRecord,
@@ -36,6 +39,7 @@ import { MASTER_ROLE } from '../../src/grants.ts';
 import {
   INVITES,
   NATIONAL_INVITES,
+  STORE_INVITES,
   SUB_ROLE_INVITES,
   type InviteRecord,
 } from '../../src/invite-records.ts';
@@ -451,6 +455,10 @@ export function staffBench(name: string) {
       INVITES,
       SUB_ROLE_INVITES,
       NATIONAL_INVITES,
+      STORE_GRANTS,
+      STORE_LIMITS,
+      STORE_INVITES,
+      CODE_COUNTS,
       SESSIONS,
       OUTBOX_COLLECTION,
     ]) {

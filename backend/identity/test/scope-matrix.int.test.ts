@@ -5,6 +5,7 @@ import type { Actor, Scope } from '@beautinique/backend-server-kit';
 import {
   IDENTITY_ROUTES,
   SELLER_NOTICE_VERSION,
+  SESSION_COOKIES,
   type AnyRoute,
   type App,
 } from '@beautinique/shared-contracts';
@@ -26,11 +27,13 @@ import {
   MULSHI,
   NASHIK,
   NIPHAD,
+  PHRASE,
   PUNE,
   staffBench,
   SURAT,
   type Answer,
 } from './utils/staff-bench.ts';
+import { storeBench, type Store } from './utils/store-bench.ts';
 
 // Whose things each route of identity reaches (RT-35, SR-032, SR-033, SR-035): the staff of a place
 // is asked for by those of every place around it, and an account's own by another account. Which
@@ -118,7 +121,24 @@ interface Own {
   /** The same, with the id of what is another account's: a 404. */
   theirs?: (other: SignedIn) => Ask;
 }
-type Entry = OfPlace | List | MasterApp | Own;
+/** A new authenticator of one's own, in two steps: another account's step is not theirs to go on with. */
+interface Adds {
+  adds: 'start' | 'add';
+}
+/** A route of a store's owner: it takes no store's name, and reaches the store of the owner's grant. */
+interface OfStore {
+  /** What is asked, of the store `of`; with an id of another store it is a 404. */
+  store: (of: StoreThere) => Ask;
+}
+/** What is in a store before each call: one who works there, one whose role is over, and an invite. */
+interface StoreThere {
+  owner: Store;
+  person: string;
+  seen: string;
+  over: string;
+  inviteId: string;
+}
+type Entry = OfPlace | List | MasterApp | Own | Adds | OfStore;
 
 /** An account with an authenticator, and a session in each of two browsers. */
 interface SignedIn {
@@ -241,7 +261,37 @@ const MATRIX: Readonly<Record<string, Entry>> = {
   },
   'identity.sub_roles.list': { masterApp: 'The sub-roles are Master’s to make (D-546).' },
 
+  // A store's own, for its owner (SR-034, D-554).
+  'identity.store_staff.list': { store: () => ({}) },
+  'identity.store_staff.change': {
+    store: ({ person, seen }) => ({
+      params: { accountId: person },
+      body: { role: 'complianceQuality', lastDay: LAST_DAY, seen },
+    }),
+  },
+  'identity.store_staff.remove': { store: ({ person }) => ({ params: { accountId: person } }) },
+  'identity.store_staff.give_again': {
+    store: ({ over }) => ({
+      params: { accountId: over },
+      body: { role: 'complianceQuality', lastDay: LAST_DAY },
+    }),
+  },
+  'identity.store_staff.invite': {
+    store: () => ({
+      body: {
+        name: 'Uma Rao',
+        email: 'uma@example.com',
+        role: 'catalogManager',
+        lastDay: LAST_DAY,
+      },
+    }),
+  },
+  'identity.store_staff.send_again': { store: ({ inviteId }) => ({ params: { inviteId } }) },
+  'identity.store_staff.cancel': { store: ({ inviteId }) => ({ params: { inviteId } }) },
+
   // An account's own.
+  'identity.authenticator.start': { adds: 'start' },
+  'identity.authenticator.add': { adds: 'add' },
   'identity.session.current': { own: () => ({}), changes: false },
   'identity.sessions.list': { own: () => ({}), changes: false },
   'identity.sessions.end': {
@@ -282,6 +332,7 @@ it('RT-35: has an entry for every route of identity for less than the whole coun
 describe.skipIf(!runs)('RT-35, SR-035: whose things the routes of identity reach', () => {
   const bench = staffBench('scope_matrix');
   const { clock, db, call, member, actorOf, grantsOf, allow, invite, asOwner, refusal } = bench;
+  const store = storeBench(bench);
   let service: IdentityService;
   let owner: AccountRecord;
   beforeEach(() => {
@@ -409,6 +460,142 @@ describe.skipIf(!runs)('RT-35, SR-035: whose things the routes of identity reach
         for (const type of ['state', 'district', 'subDistrict', 'hub', 'warehouse'] as const) {
           const grants = [{ role: 'test', permission: permission.name, scope: { type, id: '27' } }];
           const answer = await ask(route, { ...asker.actor, grants }, entry.own(asker));
+          expect(refusal(answer), type).toEqual([403, 'FORBIDDEN']);
+        }
+        expect(await records()).toEqual(before);
+      });
+      return;
+    }
+
+    if ('adds' in entry) {
+      it('is of the asker’s own account, and goes on with no step of another’s', async () => {
+        const mine = await store.storeOf('bela');
+        const people = [];
+        for (const name of ['mohan', 'meghna']) {
+          const person = await store.joined(mine, name);
+          const device = await store.signInByEmail(person.email);
+          people.push({ person, device, as: await store.actorOfPerson(person) });
+        }
+        const [asker, other] = people;
+        if (asker === undefined || other === undefined) throw new Error('Nobody joined.');
+        const at = (device: string) => ({ cookies: { [SESSION_COOKIES.device]: device } });
+        const start = (one: typeof asker, device = one.device) =>
+          call('POST', '/authenticator/new', {
+            as: one.as,
+            body: { password: PHRASE },
+            ...at(device),
+          });
+        const marks = [other.person.accountId, other.as.sessionId];
+
+        // In the other's own browser, so that nothing but the account keeps the two apart.
+        const theirs = await start(other);
+        expect(theirs.status, JSON.stringify(theirs.json)).toBe(200);
+        const before = await records();
+        const code = store.codeNow(String(theirs.json['secret']));
+        const taken = await call('POST', '/authenticator', {
+          as: asker.as,
+          body: { challengeId: theirs.json['challengeId'], code },
+          ...at(other.device),
+        });
+        expect(refusal(taken)).toEqual([400, 'IDENTITY_CHALLENGE_EXPIRED']);
+        expect(await records()).toEqual(before);
+
+        const mineOwn = await start(asker);
+        expect(mineOwn.json).toMatchObject({ email: asker.person.email });
+        if (entry.adds === 'add') {
+          const done = await call('POST', '/authenticator', {
+            as: asker.as,
+            body: {
+              challengeId: mineOwn.json['challengeId'],
+              code: store.codeNow(String(mineOwn.json['secret'])),
+            },
+            ...at(asker.device),
+          });
+          expect(done.status, JSON.stringify(done.json)).toBe(route.status);
+        }
+        expect(naming(before, marks)).not.toEqual([]);
+        expect(naming(await records(), marks)).toEqual(naming(before, marks));
+      });
+      return;
+    }
+
+    if ('store' in entry) {
+      /** Two stores with the same in each. */
+      async function twoStores(): Promise<[StoreThere, StoreThere]> {
+        const made = [];
+        for (const [name, person, over, waits] of [
+          ['bela', 'mohan', 'lata', 'mira'],
+          ['dev', 'gopal', 'hari', 'indu'],
+        ] as const) {
+          const of = await store.storeOf(name);
+          const there = await store.joined(of, person);
+          const gone = await store.joined(of, over);
+          const removed = await call('DELETE', `/store/staff/${gone.accountId}`, {
+            as: await store.as(of),
+          });
+          expect(removed.status).toBe(204);
+          const { id } = await store.invited(of, waits);
+          const list = await call('GET', '/store/staff', { as: await store.as(of) });
+          const found = (list.json['people'] as { accountId: string; updatedAt: string }[]).find(
+            ({ accountId }) => accountId === there.accountId,
+          );
+          made.push({
+            owner: of,
+            person: there.accountId,
+            seen: String(found?.updatedAt),
+            over: gone.accountId,
+            inviteId: id,
+          });
+        }
+        await allow('uma@example.com');
+        const [one, two] = made;
+        if (one === undefined || two === undefined) throw new Error('There are no two stores.');
+        return [one, two];
+      }
+      const marksOf = ({ owner: of, person, over, inviteId }: StoreThere) => [
+        of.sellerId,
+        of.account._id.toHexString(),
+        person,
+        over,
+        inviteId,
+      ];
+
+      it('SR-034: reaches the store of the owner who asks, and leaves the other as it is', async () => {
+        const [mine, other] = await twoStores();
+        const marks = marksOf(other);
+        const before = await records();
+        const answer = await ask(route, await store.as(mine.owner), entry.store(mine));
+        expect(answer.status, JSON.stringify(answer.json)).toBe(route.status);
+        for (const mark of marks) expect(JSON.stringify(answer.json)).not.toContain(mark);
+        expect(naming(before, marks)).not.toEqual([]);
+        expect(naming(await records(), marks)).toEqual(naming(before, marks));
+      });
+
+      if (/:\w+Id\b/.test(route.path)) {
+        it('SR-034: finds nothing at an id of another store', async () => {
+          const [mine, other] = await twoStores();
+          const before = await records();
+          const answer = await ask(route, await store.as(mine.owner), entry.store(other));
+          expect(refusal(answer)).toEqual([404, 'NOT_FOUND']);
+          expect((answer.json['error'] as { message: string }).message).toBe('This was not found.');
+          expect(await records()).toEqual(before);
+        });
+      }
+
+      it('is not for a person of the store, or for a grant that is not of a store', async () => {
+        const [mine] = await twoStores();
+        const asked = entry.store(mine);
+        const owners = await store.as(mine.owner);
+        const { permission } = route;
+        if (permission === 'public') throw new Error(`${id} is public.`);
+        const before = await records();
+        const person = await store.actorOfPerson({ accountId: mine.person });
+        const full = { ...person, authenticator: true, stepUpUntil: owners.stepUpUntil };
+        expect(refusal(await ask(route, full, asked))).toEqual([403, 'FORBIDDEN']);
+        for (const type of ['self', 'state', 'district', 'subDistrict', 'hub'] as const) {
+          const scope = type === 'self' ? { type } : { type, id: mine.owner.sellerId };
+          const grants = [{ role: 'test', permission: permission.name, scope }];
+          const answer = await ask(route, { ...owners, grants }, asked);
           expect(refusal(answer), type).toEqual([403, 'FORBIDDEN']);
         }
         expect(await records()).toEqual(before);
