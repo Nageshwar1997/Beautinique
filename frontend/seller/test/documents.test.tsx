@@ -31,6 +31,7 @@ beforeEach(() => {
   sendFile.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => {
+  MotionGlobalConfig.skipAnimations = true;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -85,6 +86,57 @@ describe('adding a document (D-552 rule 8)', () => {
     expect(field.getByText('Added 30 Dec 2026')).toBeInTheDocument();
     expect(field.queryByText('card.pdf')).toBeNull();
     expect(fake.inputs('documentAdd')).toEqual([{ params: { documentId: ID } }]);
+  });
+
+  it('one card goes from the file to the document: never two of them, and never none', async () => {
+    MotionGlobalConfig.skipAnimations = false;
+    let join: (answer: Awaited<ReturnType<typeof adds>>) => void = () => {};
+    const { field, choose } = await openPan({
+      documentUpload: signs,
+      documentAdd: () =>
+        new Promise((resolve) => {
+          join = resolve;
+        }),
+    });
+    choose();
+    await field.findByRole('progressbar', { name: 'Checking the file' });
+    const card = field.getByRole('listitem');
+    const counts = new Set<number>();
+    const watch = new MutationObserver(() => {
+      counts.add(field.queryAllByRole('listitem').length);
+    });
+    watch.observe(field.getByRole('list').parentElement ?? card, {
+      childList: true,
+      subtree: true,
+    });
+    act(() => {
+      join({ added: true, application: withPan });
+    });
+    expect(await field.findByText('Added 30 Dec 2026')).toBeInTheDocument();
+    // A card on its way out would still be there a moment longer.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    watch.disconnect();
+    expect([...counts]).toEqual([1]);
+    expect(field.getByRole('listitem')).toBe(card);
+  });
+
+  it('one that was just added is removed by its document, and its card goes', async () => {
+    const { fake, user, field, choose } = await openPan({
+      documentUpload: signs,
+      documentAdd: adds,
+      documentRemove: () => Promise.resolve(application({ version: 3 })),
+    });
+    choose();
+    await user.click(await field.findByRole('button', { name: 'Remove PDF, 1.2 MB' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }),
+    );
+    await waitFor(() => {
+      expect(field.queryByRole('listitem')).toBeNull();
+    });
+    expect(fake.inputs('documentRemove')).toEqual([
+      { params: { documentId: withPan.documents[0]?.id } },
+    ]);
   });
 
   it('asks again about an image that is still being made ready', async () => {
