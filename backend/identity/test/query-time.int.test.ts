@@ -566,6 +566,22 @@ describe.skipIf(!runs)(
       });
       expect(late).toMatchObject({ error: { code: 'IDENTITY_CHALLENGE_EXPIRED' } });
 
+      // The store closes with its people (D-554 rules 9, 12 and 13), and their last email's address.
+      const { closing } = service;
+      const from = { system: 'laptop', requestId: 'close-1' } as const;
+      expect(await timed('storesOf', () => closing.storesOf(ownerId))).toEqual([sellerId]);
+      expect(await timed('roleOf', () => closing.roleOf(his.params.accountId))).toBeDefined();
+      await timed('invitesOf', () => closing.invitesOf([sellerId]));
+      expect(await timed('closeEnded', () => closing.closeEnded('daily-1'))).toBe(0);
+      const owner = { _id: ObjectId.createFromHexString(ownerId) };
+      expect(await timed('closeWithStore', () => closing.closeWithStore(owner, from))).toEqual({
+        closed: true,
+        staff: 1,
+      });
+      expect(
+        await timed('closedEmail', () => consents.emailOf({ accountId: ownerId }, asked)),
+      ).toBe('shop@example.com');
+
       // A route that is added is called here too.
       expect([...called].sort()).toEqual([...ROUTES.keys()].sort());
     });
