@@ -4,6 +4,7 @@ import {
   catalogRoutes,
   SELLER_QUEUES,
   type SellerStore,
+  type StoreContacts,
   type StoreStateReview,
 } from '@beautinique/shared-contracts';
 import type { CommandStartedEvent } from 'mongodb';
@@ -175,6 +176,14 @@ describe.skipIf(!runs)(
       // Its store, and one more state of it: sent, taken back, sent back and approved.
       const owner = ownerOf('c', NOW, (made as { sellerId: string }).sellerId);
       await call('catalog.store.mine', owner);
+      const contacts = await call('catalog.store_contacts.mine', owner);
+      const { version: opened, value } = contacts.body as StoreContacts;
+      await call('catalog.store_contacts.change', owner, {
+        body: {
+          version: opened,
+          value: { ...value, customerCare: { ...value.customerCare, phone: '02024260009' } },
+        },
+      });
       const state = { stateCode: String(ANDHRA) };
       const signed = await call('catalog.store_state.upload', owner, {
         params: state,

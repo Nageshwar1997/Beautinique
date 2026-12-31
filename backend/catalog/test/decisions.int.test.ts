@@ -157,7 +157,8 @@ describe.skipIf(!runs)('the answer to an application (D-084, D-552 rules 4, 5 an
       const no = {
         status: 403,
         code: 'FORBIDDEN',
-        message: 'You applied to sell on Beautinique, so you cannot answer for a seller.',
+        message:
+          'You applied to sell on Beautinique, or work for a seller here, so you cannot answer for a seller.',
       };
       await bench.sent(TWO, { brand: { name: 'Nila', relation: 'owner' } });
       expect(await approve(sent, seller)).toMatchObject(no);

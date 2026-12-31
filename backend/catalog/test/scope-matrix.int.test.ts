@@ -101,6 +101,10 @@ const NEW_GSTINS = new Map([
   [SELLER.accountId, gstOf(KERALA).registrations[0]?.gstin],
   [OTHER.accountId, '32DUMMY0001Z1ZB'],
 ]);
+const NEW_CONTACTS = {
+  ...CONTACTS,
+  customerCare: { email: 'help@kavya.example', phone: '02024260001' },
+};
 const approved: Ready = async (bench, who) => {
   const letter = who.accountId[0] ?? '';
   const { owner } = await bench.store(letter, PARTS.get(who.accountId));
@@ -152,6 +156,11 @@ const MATRIX: Readonly<Record<string, Ready>> = {
   'catalog.appeal.send': rejected,
   'catalog.appeal.take_back': appealed,
   'catalog.store.mine': approved,
+  'catalog.store_contacts.mine': approved,
+  'catalog.store_contacts.change': async (bench, who) => ({
+    ...(await approved(bench, who)),
+    body: { version: 1, value: NEW_CONTACTS },
+  }),
   'catalog.store_state.upload': newState,
   'catalog.store_state.document': newDocument,
   'catalog.store_state.send': certified,

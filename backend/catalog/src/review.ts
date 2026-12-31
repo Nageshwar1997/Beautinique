@@ -17,7 +17,7 @@ import {
 import { ObjectId, type Db, type Filter, type MongoClient, type Sort } from 'mongodb';
 import type { output } from 'zod';
 
-import { appliedToSell, gaveAnswer } from './answerers.ts';
+import { appliedToSell, gaveAnswer, type WorksInStore } from './answerers.ts';
 import { viewOfDocument, type LogisticsClient } from './applications.ts';
 import {
   appendAudit,
@@ -175,8 +175,9 @@ export function createReview(options: {
   logistics: LogisticsClient;
   lateDays: () => number;
   openDocument: OpenDocument;
+  worksInStore: WorksInStore;
 }): Review {
-  const { db, clock, documents, logistics, lateDays, openDocument } = options;
+  const { db, clock, documents, logistics, lateDays, openDocument, worksInStore } = options;
   const applications = db.collection<ApplicationRecord>(APPLICATIONS);
   const sellers = db.collection<SellerRecord>(SELLERS);
   const brands = db.collection<BrandRecord>(BRANDS);
@@ -323,11 +324,12 @@ export function createReview(options: {
 
     async read(ask: Ask, applicationId: string) {
       const record = await toRead(applicationId);
-      const [markOf, attached, states, related] = await Promise.all([
+      const [markOf, attached, states, applied, works] = await Promise.all([
         marksOf([record]),
         sentFilesOf(record),
         logistics.states({}, { actor: ask.actor, requestId: ask.requestId }),
         appliedToSell(db, ask.actor),
+        worksInStore(ask),
       ]);
       const { status, decision, appeal } = record;
       const waiting = waitingOf(record);
@@ -344,7 +346,7 @@ export function createReview(options: {
       const stop: SellerAnswerStop | null =
         waiting === undefined
           ? null
-          : related
+          : applied || works
             ? 'relatedToSeller'
             : waiting.of === 'appeal' && gaveAnswer(ask.actor, decision)
               ? 'ownRejection'

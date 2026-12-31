@@ -51,11 +51,15 @@ const appealAnswer = definePermission({
   subRoleAllowed: false,
 });
 
-/** An approved seller's own record, for its own people (SR-034, D-553 rule 7). */
+/**
+ * An approved seller's own record, for its own people (SR-034, D-553 rule 7). Without an authenticator:
+ * three of the store's roles sign in with a code by email (D-554 rule 4), and the record has only what
+ * the business is, its brands, its states and their GSTINs.
+ */
 const storeRead = definePermission({
   name: 'catalog.store.read',
   scope: 'seller',
-  authenticator: true,
+  authenticator: false,
   stepUp: false,
   subRoleAllowed: false,
 });
@@ -63,6 +67,18 @@ const storeRead = definePermission({
 /** Sending the GSTIN of one more state for the store (D-553 rule 10): the Account Owner's. */
 const storeStateAdd = definePermission({
   name: 'catalog.store_state.add',
+  scope: 'seller',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/**
+ * Reading and changing who customers reach at an approved store (D-554 rule 1): at once, with an audit
+ * entry. The Account Owner's: the name and the phone in it are of a person.
+ */
+const storeContactsChange = definePermission({
+  name: 'catalog.store_contacts.change',
   scope: 'seller',
   authenticator: true,
   stepUp: false,
@@ -86,6 +102,7 @@ export const catalogPermissions = Object.freeze({
   appealAnswer,
   storeRead,
   storeStateAdd,
+  storeContactsChange,
   settingsChange,
 });
 
@@ -138,6 +155,11 @@ export const catalogAuditActions = defineAuditActions('catalog', {
   'storeState.rejected': {
     description: 'The GSTIN of one more state was sent back, with a reason.',
     shown: ['state', 'status', 'reason'],
+  },
+  'storeContacts.changed': {
+    description:
+      'An Account Owner changed who customers reach at their store: which part, and never a name, an email or a phone.',
+    shown: [],
   },
   'setting.changed': {
     description: 'A setting of catalog was changed from Master, with the reason.',

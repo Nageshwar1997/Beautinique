@@ -13,7 +13,12 @@ import {
 import { ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import type { output } from 'zod';
 
-import { appliedToSell, assertMayAnswer } from './answerers.ts';
+import {
+  appliedToSell,
+  assertMayAnswer,
+  assertNoStoreStaff,
+  type WorksInStore,
+} from './answerers.ts';
 import { viewOfDocument, type LogisticsClient } from './applications.ts';
 import { appendAudit, auditAction, sellerTarget, type Ask } from './audit-entry.ts';
 import { gstinTaken, storeStateClosed, storeStateNotSent } from './errors.ts';
@@ -56,8 +61,9 @@ export function createStateAnswers(options: {
   logistics: LogisticsClient;
   lateDays: () => number;
   openDocument: OpenDocument;
+  worksInStore: WorksInStore;
 }): StateAnswers {
-  const { client, db, clock, outbox, logistics, lateDays, openDocument } = options;
+  const { client, db, clock, outbox, logistics, lateDays, openDocument, worksInStore } = options;
   const requests = db.collection<StoreStateRecord>(STORE_STATES);
   const sellers = db.collection<SellerRecord>(SELLERS);
   const brands = db.collection<BrandRecord>(BRANDS);
@@ -99,6 +105,7 @@ export function createStateAnswers(options: {
       { projection: { _id: 1 }, ...timeOf() },
     );
     if (before !== null) return decision;
+    await assertNoStoreStaff(worksInStore, ask);
     const names = await namesFor(ask);
     return withTransaction(
       client,
@@ -192,7 +199,7 @@ export function createStateAnswers(options: {
       const last = page.at(-1);
       if (last === undefined) return { items: [], next: null };
       const sellerIds = [...new Set(page.map(({ sellerId }) => sellerId))];
-      const [names, asked, sold, certificates, related] = await Promise.all([
+      const [names, asked, sold, certificates, applied, works] = await Promise.all([
         namesFor(ask),
         sellers
           .find(
@@ -208,6 +215,7 @@ export function createStateAnswers(options: {
           )
           .toArray(),
         appliedToSell(db, ask.actor),
+        worksInStore(ask),
       ]);
       const sellerOf = new Map(asked.map((seller) => [seller._id.toHexString(), seller]));
       const brandsOf = Map.groupBy(sold, ({ sellerId }) => sellerId);
@@ -233,7 +241,7 @@ export function createStateAnswers(options: {
             sentAt: sentAt.toISOString(),
             ...waitOf(sentAt, now, lateDays()),
             version: request.version,
-            stop: related ? 'relatedToSeller' : null,
+            stop: applied || works ? 'relatedToSeller' : null,
           };
         }),
         next:

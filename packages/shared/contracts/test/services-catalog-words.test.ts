@@ -437,6 +437,8 @@ describe('each route', () => {
       'catalog.appeal.send': { CATALOG_APPEAL_CLOSED: 409 },
       'catalog.appeal.take_back': { CATALOG_APPEAL_NOT_SENT: 409 },
       'catalog.store.mine': {},
+      'catalog.store_contacts.mine': {},
+      'catalog.store_contacts.change': {},
       'catalog.store_state.upload': { ...state, ...upload },
       'catalog.store_state.document': { ...state, ...uploaded },
       'catalog.store_state.send': { ...state, CATALOG_GSTIN_TAKEN: 409 },

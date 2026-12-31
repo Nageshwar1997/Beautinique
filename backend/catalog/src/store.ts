@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { timeOf, withTransaction } from '@beautinique/backend-mongo';
 import { AppError, notFound } from '@beautinique/backend-server-kit';
 import type { Outbox } from '@beautinique/backend-events';
@@ -8,6 +10,7 @@ import {
   type SellerDocument,
   type sellerDocumentUploadSchema,
   type SellerStore,
+  type StoreContacts,
   type StoreState,
 } from '@beautinique/shared-contracts';
 import { ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
@@ -45,6 +48,10 @@ const PURPOSE = catalogMediaPurposes[CERTIFICATE].name;
 export interface Store {
   /** The asker's own seller: its brands, its states, and those it can add. */
   mine(ask: Ask): Promise<SellerStore>;
+  /** Who customers reach at it, for its owner alone. */
+  contacts(ask: Ask): Promise<StoreContacts>;
+  /** Changes them at once, as its form was opened (D-554 rule 1). */
+  changeContacts(ask: Ask, form: StoreContacts): Promise<StoreContacts>;
   /** A signed upload for the certificate of one more state. */
   upload(
     ask: Ask,
@@ -85,6 +92,7 @@ export function createStore(options: {
   const files = db.collection<DocumentRecord>(SELLER_DOCUMENTS);
   const sent = auditAction('catalog.storeState.sent');
   const takenBack = auditAction('catalog.storeState.takenBack');
+  const contactsChanged = auditAction('catalog.storeContacts.changed');
 
   const contextOf = ({ actor, requestId }: Ask) => ({ actor, requestId });
   const statesFor = (ask: Ask): Promise<StateOfStore[]> => logistics.states({}, contextOf(ask));
@@ -202,6 +210,38 @@ export function createStore(options: {
         states,
         gstinCheck,
       };
+    },
+
+    async contacts(ask: Ask) {
+      const { version, contacts } = await own(ask);
+      return { version, value: contacts };
+    },
+
+    async changeContacts(ask: Ask, { version, value }: StoreContacts) {
+      return withTransaction(
+        client,
+        async (session) => {
+          const seller = await own(ask, session);
+          // The same save again (its answer was lost) changes nothing, and audit has it once.
+          if (isDeepStrictEqual(seller.contacts, value)) {
+            return { version: seller.version, value };
+          }
+          if (seller.version !== version) throw formChanged();
+          await sellers.updateOne(
+            { _id: seller._id },
+            { $set: { contacts: value }, $inc: { version: 1 } },
+            { session },
+          );
+          await appendAudit(outbox, db, session, contactsChanged, {
+            ask,
+            target: sellerTarget(seller._id.toHexString()),
+            before: { ...seller.contacts },
+            after: { ...value },
+          });
+          return { version: version + 1, value };
+        },
+        { clock },
+      );
     },
 
     async upload(

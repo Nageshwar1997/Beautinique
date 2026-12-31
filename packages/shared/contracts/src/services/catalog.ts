@@ -34,6 +34,7 @@ const {
   appealAnswer,
   storeRead,
   storeStateAdd,
+  storeContactsChange,
 } = catalogPermissions;
 
 /** The life of an application (D-552 rule 3): `rejected` may be put right and sent again. */
@@ -512,8 +513,8 @@ export const sellerQueueCountsSchema = strictObject({
 });
 
 /**
- * Why the one who reads cannot answer (D-553 rules 3 and 11): the appeal is of their own rejection, or
- * they have a seller themself, whose application was sent or approved.
+ * Why the one who reads cannot answer (D-553 rules 3 and 11, D-554 rule 11): the appeal is of their own
+ * rejection, or they have a seller themself, whose application was sent or approved, or work for one.
  */
 export const SELLER_ANSWER_STOPS = ['ownRejection', 'relatedToSeller'] as const;
 export type SellerAnswerStop = (typeof SELLER_ANSWER_STOPS)[number];
@@ -589,6 +590,14 @@ export const sellerStoreSchema = strictObject({
   gstinCheck: enumOf(GSTIN_CHECKS),
 });
 export type SellerStore = output<typeof sellerStoreSchema>;
+
+/** Who customers reach at an approved store (D-554 rule 1), as its owner reads and changes it. */
+export const storeContactsSchema = strictObject({
+  /** Counts the changes of the store's record: a save names the one its form was opened with. */
+  version: version('version'),
+  value: sellerContactsSchema,
+});
+export type StoreContacts = output<typeof storeContactsSchema>;
 
 /** One state's GSTIN that waits for Seller Ops, or that was answered. */
 export const storeStateReviewSchema = strictObject({
@@ -936,6 +945,28 @@ export const catalogRoutes = Object.freeze({
     permission: storeRead,
     rateLimit: 'read',
     response: sellerStoreSchema,
+  }),
+  storeContacts: defineRoute({
+    id: 'catalog.store_contacts.mine',
+    method: 'GET',
+    path: '/api/v1/catalog/store/contacts',
+    summary: "Who customers reach at the asker's own approved store.",
+    apps: ['seller'],
+    permission: storeContactsChange,
+    rateLimit: 'read',
+    response: storeContactsSchema,
+  }),
+  storeContactsChange: defineRoute({
+    id: 'catalog.store_contacts.change',
+    method: 'PUT',
+    path: '/api/v1/catalog/store/contacts',
+    summary:
+      'Changes who customers reach at an approved store, at once, unless it was changed since its form opened.',
+    apps: ['seller'],
+    permission: storeContactsChange,
+    rateLimit: 'write',
+    body: { ...formVersion, value: sellerContactsSchema },
+    response: storeContactsSchema,
   }),
   storeStateUpload: defineRoute({
     id: 'catalog.store_state.upload',

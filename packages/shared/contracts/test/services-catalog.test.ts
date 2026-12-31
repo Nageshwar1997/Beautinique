@@ -392,11 +392,13 @@ describe('who may do what', () => {
   });
 
   it('those of an approved store are the grant’s, and a change of it has a permission of its own', () => {
-    const { storeRead, storeStateAdd } = catalogPermissions;
+    const { storeRead, storeStateAdd, storeContactsChange } = catalogPermissions;
     const ofStore = { scope: 'seller', authenticator: true, stepUp: false, subRoleAllowed: false };
-    expect([storeRead, storeStateAdd]).toEqual([
-      { name: 'catalog.store.read', ...ofStore },
+    expect([storeRead, storeStateAdd, storeContactsChange]).toEqual([
+      // D-554 rule 4: three roles of a store have no authenticator, and each reads its record.
+      { name: 'catalog.store.read', ...ofStore, authenticator: false },
       { name: 'catalog.store_state.add', ...ofStore },
+      { name: 'catalog.store_contacts.change', ...ofStore },
     ]);
     const own = CATALOG_ROUTES.filter(
       ({ permission }) => permission !== 'public' && permission.scope === 'seller',
@@ -404,14 +406,19 @@ describe('who may do what', () => {
     expect(
       own.map((route) => [
         `${route.method} ${route.path} ${route.rateLimit}`,
-        route.permission === storeRead ? 'read' : 'add',
+        route.permission === 'public' ? 'public' : route.permission.name,
       ]),
     ).toEqual([
-      ['GET /api/v1/catalog/store read', 'read'],
-      ['POST /api/v1/catalog/store/states/:stateCode/document upload', 'add'],
-      ['PUT /api/v1/catalog/store/states/:stateCode/document/:documentId write', 'add'],
-      ['POST /api/v1/catalog/store/states/:stateCode/send write', 'add'],
-      ['POST /api/v1/catalog/store/states/:stateCode/take-back write', 'add'],
+      ['GET /api/v1/catalog/store read', storeRead.name],
+      ['GET /api/v1/catalog/store/contacts read', storeContactsChange.name],
+      ['PUT /api/v1/catalog/store/contacts write', storeContactsChange.name],
+      ['POST /api/v1/catalog/store/states/:stateCode/document upload', storeStateAdd.name],
+      [
+        'PUT /api/v1/catalog/store/states/:stateCode/document/:documentId write',
+        storeStateAdd.name,
+      ],
+      ['POST /api/v1/catalog/store/states/:stateCode/send write', storeStateAdd.name],
+      ['POST /api/v1/catalog/store/states/:stateCode/take-back write', storeStateAdd.name],
     ]);
     for (const route of own) expect(route.apps, route.id).toEqual(['seller']);
   });
@@ -423,7 +430,7 @@ describe('who may do what', () => {
       expect(route.permission).toBe(catalogPermissions.sellerDecide);
       expect(messages(route.params, { applicationId: 'x' })).toEqual(['applicationId is an id.']);
     }
-    expect(CATALOG_ROUTES).toHaveLength(32);
+    expect(CATALOG_ROUTES).toHaveLength(34);
     for (const route of CATALOG_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
   });
 
@@ -523,6 +530,7 @@ describe('what others hear', () => {
       ['catalog.storeState.takenBack', ['state', 'status']],
       ['catalog.storeState.approved', ['state', 'status']],
       ['catalog.storeState.rejected', ['state', 'status', 'reason']],
+      ['catalog.storeContacts.changed', []],
       ['catalog.setting.changed', ['value', 'usesDefault']],
     ]);
   });

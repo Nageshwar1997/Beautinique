@@ -14,7 +14,7 @@ import {
 import { MongoServerError, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import type { output } from 'zod';
 
-import { assertMayAnswer, gaveAnswer } from './answerers.ts';
+import { assertMayAnswer, assertNoStoreStaff, gaveAnswer, type WorksInStore } from './answerers.ts';
 import { appendAudit, applicationTarget, auditAction, type Ask } from './audit-entry.ts';
 import { brandNameKey } from './brand-name.ts';
 import {
@@ -91,8 +91,9 @@ export function createSellers(options: {
   outbox: Outbox;
   /** The states with an open warehouse now, by their code: what a new seller knows of. */
   openStates: (requestId: string) => Promise<number[]>;
+  worksInStore: WorksInStore;
 }): Sellers {
-  const { client, db, clock, outbox, openStates } = options;
+  const { client, db, clock, outbox, openStates, worksInStore } = options;
   const applications = db.collection<ApplicationRecord>(APPLICATIONS);
   const sellers = db.collection<SellerRecord>(SELLERS);
   const brands = db.collection<BrandRecord>(BRANDS);
@@ -224,6 +225,7 @@ export function createSellers(options: {
   ): Promise<Decision> {
     const before = await answered(ask, applicationId, version, 'approved');
     if (before !== undefined) return before;
+    await assertNoStoreStaff(worksInStore, ask);
     const statesTold = await openStates(ask.requestId);
     return againAfterTwin(() =>
       withTransaction(
@@ -328,6 +330,7 @@ export function createSellers(options: {
     async reject(ask: Ask, applicationId: string, version: number, problems: SellerProblem[]) {
       const before = await answered(ask, applicationId, version, 'rejected');
       if (before !== undefined) return before;
+      await assertNoStoreStaff(worksInStore, ask);
       const toFix = [...new Set(problems.map((problem) => problem.section))];
       return withTransaction(
         client,
@@ -384,6 +387,7 @@ export function createSellers(options: {
         { projection: { _id: 1 }, ...timeOf() },
       );
       if (before !== null) return kept;
+      await assertNoStoreStaff(worksInStore, ask);
       return withTransaction(
         client,
         async (session) => {

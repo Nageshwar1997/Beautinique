@@ -36,7 +36,7 @@ export const MARK_WORDS: Readonly<Record<SellerMark, { short: string; about: str
     },
   });
 
-/** Why the person cannot give the answer (D-553 rules 3 and 11). */
+/** Why the person cannot give the answer (D-553 rules 3 and 11, D-554 rule 11). */
 export const STOP_WORDS: Readonly<Record<SellerAnswerStop, { title: string; about: string }>> =
   Object.freeze({
     ownRejection: {
@@ -45,7 +45,8 @@ export const STOP_WORDS: Readonly<Record<SellerAnswerStop, { title: string; abou
     },
     relatedToSeller: {
       title: 'You cannot answer sellers',
-      about: 'You applied to sell here yourself. Another person of Seller Ops answers this one.',
+      about:
+        'You applied to sell here yourself, or work for a seller. Another person of Seller Ops answers this one.',
     },
   });
 

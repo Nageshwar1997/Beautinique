@@ -81,6 +81,10 @@ export function catalogRegistrations(
     kit.route(routes.appealSend, (context) => applications.appeal(askOf(context), context.body)),
     kit.route(routes.appealTakeBack, (context) => applications.takeAppealBack(askOf(context))),
     kit.route(routes.store, (context) => store.mine(askOf(context))),
+    kit.route(routes.storeContacts, (context) => store.contacts(askOf(context))),
+    kit.route(routes.storeContactsChange, (context) =>
+      store.changeContacts(askOf(context), context.body),
+    ),
     kit.route(routes.storeStateUpload, (context) =>
       store.upload(askOf(context), Number(context.params.stateCode), context.body),
     ),

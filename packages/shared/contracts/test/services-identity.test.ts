@@ -51,6 +51,7 @@ import {
   SETUP_TOKEN_HOURS,
   SIGN_UP_APPS,
   SIGN_UP_FINISH_MINUTES,
+  SIGN_IN_STEPS,
   signInTicketSchema,
   STAFF_ACCOUNT_ROLES,
   STAFF_APPS,
@@ -64,6 +65,7 @@ import {
   staffMemberSchema,
   staffPageSchema,
   stateStaffSchema,
+  STORE_ROLES,
   SUB_ROLE_NAME,
   subRoleSchema,
   subRolesSchema,
@@ -86,8 +88,8 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(42);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(42);
+    expect(IDENTITY_ROUTES).toHaveLength(54);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(54);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
@@ -96,6 +98,9 @@ describe("identity's routes (D-488)", () => {
       'identity.password_reset.finish',
       'identity.sign_in.password',
       'identity.sign_in.authenticator',
+      'identity.sign_in.email',
+      'identity.sign_in.send_code',
+      'identity.sign_in.enroll',
       'identity.sign_up.state',
       'identity.sign_up.code',
       'identity.sign_up.email',
@@ -104,6 +109,8 @@ describe("identity's routes (D-488)", () => {
       'identity.setup.finish',
       'identity.authenticator.step_up',
       'identity.authenticator.recovery_codes',
+      'identity.authenticator.start',
+      'identity.authenticator.add',
       'identity.authenticator.reset',
       'identity.session.refresh',
       'identity.session.current',
@@ -128,6 +135,13 @@ describe("identity's routes (D-488)", () => {
       'identity.sub_roles.change',
       'identity.sub_roles.remove',
       'identity.sellers.list',
+      'identity.store_staff.list',
+      'identity.store_staff.change',
+      'identity.store_staff.remove',
+      'identity.store_staff.give_again',
+      'identity.store_staff.invite',
+      'identity.store_staff.send_again',
+      'identity.store_staff.cancel',
       'identity.policy.get',
       'identity.policy.agree',
       'identity.seller_notice.agree',
@@ -140,6 +154,9 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/password-reset',
         '/api/v1/identity/sign-in',
         '/api/v1/identity/sign-in/authenticator',
+        '/api/v1/identity/sign-in/email',
+        '/api/v1/identity/sign-in/email/send',
+        '/api/v1/identity/sign-in/new-authenticator',
         '/api/v1/identity/sign-up',
         '/api/v1/identity/sign-up/code',
         '/api/v1/identity/sign-up/email',
@@ -168,6 +185,12 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/sub-roles',
         '/api/v1/identity/sub-roles/{subRoleId}',
         '/api/v1/identity/sellers',
+        '/api/v1/identity/store/staff',
+        '/api/v1/identity/store/staff/{accountId}',
+        '/api/v1/identity/store/staff/{accountId}/role',
+        '/api/v1/identity/store/invites',
+        '/api/v1/identity/store/invites/{inviteId}',
+        '/api/v1/identity/store/invites/{inviteId}/send',
       ]),
     );
   });
@@ -185,6 +208,9 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/password-reset sign-in 204',
       'POST /api/v1/identity/sign-in sign-in 200',
       'POST /api/v1/identity/sign-in/authenticator sign-in 200',
+      'POST /api/v1/identity/sign-in/email sign-in 200',
+      'POST /api/v1/identity/sign-in/email/send code 204',
+      'POST /api/v1/identity/sign-in/new-authenticator sign-in 200',
       'GET /api/v1/identity/sign-up read 200',
       'POST /api/v1/identity/sign-up/code code 200',
       'POST /api/v1/identity/sign-up/email sign-in 200',
@@ -193,6 +219,8 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/setup/finish sign-in 200',
       'POST /api/v1/identity/step-up sign-in 200',
       'POST /api/v1/identity/authenticator/recovery-codes sign-in 200',
+      'POST /api/v1/identity/authenticator/new sign-in 200',
+      'POST /api/v1/identity/authenticator sign-in 200',
       'POST /api/v1/identity/accounts/:accountId/authenticator/reset write 200',
       'POST /api/v1/identity/session/refresh write 204',
       'GET /api/v1/identity/me read 200',
@@ -217,6 +245,13 @@ describe("identity's routes (D-488)", () => {
       'PUT /api/v1/identity/sub-roles/:subRoleId write 200',
       'DELETE /api/v1/identity/sub-roles/:subRoleId write 204',
       'GET /api/v1/identity/sellers read 200',
+      'GET /api/v1/identity/store/staff read 200',
+      'PUT /api/v1/identity/store/staff/:accountId write 200',
+      'DELETE /api/v1/identity/store/staff/:accountId write 204',
+      'POST /api/v1/identity/store/staff/:accountId/role write 201',
+      'POST /api/v1/identity/store/invites write 201',
+      'POST /api/v1/identity/store/invites/:inviteId/send write 200',
+      'DELETE /api/v1/identity/store/invites/:inviteId write 204',
       'GET /api/v1/identity/policies/:policy read 200',
       'POST /api/v1/identity/policies/:policy/agree write 204',
       'POST /api/v1/identity/seller-notice/agree write 204',
@@ -242,6 +277,14 @@ describe("identity's routes (D-488)", () => {
         authenticator: true,
         stepUp: false,
         subRoleAllowed: true,
+      },
+      // By choice, by an account that has none: nothing to ask it for (D-554 rule 7).
+      authenticatorAdd: {
+        name: 'identity.authenticator.add',
+        scope: 'self',
+        authenticator: false,
+        stepUp: false,
+        subRoleAllowed: false,
       },
       authenticatorReset: { name: 'identity.authenticator.reset', ...owner },
       sessionRead: {
@@ -269,6 +312,14 @@ describe("identity's routes (D-488)", () => {
       staffAppoint: { name: 'identity.staff.appoint', ...owner, scope: 'subDistrict' },
       subRoleManage: { name: 'identity.sub_role.manage', ...owner },
       sellerRead: { name: 'identity.seller.read', ...owner, stepUp: false },
+      // Of one's own store alone (SR-034, D-554).
+      storeStaffRead: {
+        name: 'identity.store_staff.read',
+        ...owner,
+        scope: 'seller',
+        stepUp: false,
+      },
+      storeStaffManage: { name: 'identity.store_staff.manage', ...owner, scope: 'seller' },
     });
     for (const route of Object.values(identityRoutes.allowlist))
       expect(route.apps, route.id).toEqual(['master']);
@@ -315,6 +366,10 @@ describe("identity's routes (D-488)", () => {
       IDENTITY_SUB_ROLE_NOT_FOUND: 422,
       IDENTITY_SIGN_UPS_PAUSED: 503,
       IDENTITY_POLICY_CHANGED: 409,
+      IDENTITY_EMAIL_NOT_INVITABLE: 409,
+      IDENTITY_STORE_FULL: 409,
+      IDENTITY_STORE_INVITES_USED_UP: 409,
+      IDENTITY_AUTHENTICATOR_EXISTS: 409,
     });
   });
 
@@ -386,7 +441,7 @@ describe("identity's routes (D-488)", () => {
 });
 
 describe("identity's sign-in and session routes (D-489)", () => {
-  it('Q-413: the sign-in is public, in the apps with a password only, and answers a ticket for the authenticator', () => {
+  it('Q-413: the sign-in is public, in the apps with a password only, and answers a ticket and what it asks for next', () => {
     const route = identityRoutes.signIn.password;
     expect(route.permission).toBe('public');
     expect(route.apps).toEqual(PASSWORD_APPS);
@@ -395,10 +450,12 @@ describe("identity's sign-in and session routes (D-489)", () => {
       IDENTITY_NOT_ALLOWLISTED: 403,
       IDENTITY_SIGN_IN_FAILED: 401,
       IDENTITY_PASSWORD_RESET_REQUIRED: 403,
+      // A known browser of an account with no authenticator opens the session here (D-554 rule 7).
+      IDENTITY_NO_ROLE_HERE: 403,
     });
-    expect(
-      messages(signInTicketSchema, { challengeId: 'c', next: 'authenticator' }),
-    ).toBeUndefined();
+    expect(SIGN_IN_STEPS).toEqual(['authenticator', 'emailCode', 'done']);
+    for (const next of SIGN_IN_STEPS)
+      expect(messages(signInTicketSchema, { challengeId: 'c', next }), next).toBeUndefined();
     expect(signInTicketSchema.safeParse({ challengeId: 'c', next: 'session' }).success).toBe(false);
     expect(signInTicketSchema.safeParse({ challengeId: 'c' }).success).toBe(false);
     expect(
@@ -607,6 +664,7 @@ describe("identity's authenticator routes (D-491)", () => {
       IDENTITY_SETUP_INVALID: 400,
       IDENTITY_INVITE_OTHER_APP: 400,
       IDENTITY_NOT_ALLOWLISTED: 403,
+      IDENTITY_SIGN_UPS_PAUSED: 503,
     });
     // The apps send it since the release before this one, so now it is asked for (D-544 rule 11).
     for (const wrong of [undefined, 'customer']) {
@@ -616,7 +674,12 @@ describe("identity's authenticator routes (D-491)", () => {
     }
     const done = { token, password: 'p', code: '000000', app: 'master' };
     expect(messages(finish.body, done)).toBeUndefined();
-    expect(messages(finish.body, { ...done, code: undefined })).toEqual(['code is required.']);
+    // An invite to a role with no authenticator has no code (D-554): the service asks for one where
+    // the first step gave a secret.
+    expect(messages(finish.body, { ...done, code: undefined })).toBeUndefined();
+    expect(messages(finish.body, { ...done, code: '12345' })).toEqual([
+      'code is the 6 digits of the authenticator app.',
+    ]);
     expect(messages(finish.body, { ...done, password: undefined })).toEqual([
       'password is required.',
     ]);
@@ -630,6 +693,7 @@ describe("identity's authenticator routes (D-491)", () => {
       IDENTITY_CODE_WRONG: 400,
       IDENTITY_INVITE_OTHER_APP: 400,
       IDENTITY_NOT_ALLOWLISTED: 403,
+      IDENTITY_SIGN_UPS_PAUSED: 503,
     });
     expect(SETUP_TOKEN_HOURS).toBe(72);
     expect(RECOVERY_CODE_COUNT).toBe(10);
@@ -836,12 +900,18 @@ describe('the sellers’ accounts on Master’s Staff page (D-551 rule 5)', () =
     ]);
   });
 
-  it('a seller has a name, an email and the day the account was made, and no more', () => {
+  it('a seller has a name, an email, the day the account was made and its role in a store, and no more', () => {
     expect(list.response).toBe(sellerAccountsSchema);
     expect(messages(sellerAccountsSchema, { sellers: [seller], next: ID })).toBeUndefined();
     expect(messages(sellerAccountsSchema, { sellers: [], next: null })).toBeUndefined();
     expect(messages(sellerAccountSchema, { ...seller, name: null })).toBeUndefined();
+    // D-554: an owner's own account, and one of a store's staff.
+    for (const storeRole of [null, ...STORE_ROLES]) {
+      const one = { ...seller, storeRole, authenticator: storeRole === null };
+      expect(messages(sellerAccountSchema, one), String(storeRole)).toBeUndefined();
+    }
     for (const wrong of [
+      { ...seller, storeRole: 'accountOwner' },
       { ...seller, accountId: 'x' },
       { ...seller, phone: '1' },
       { ...seller, joinedAt: 'today' },

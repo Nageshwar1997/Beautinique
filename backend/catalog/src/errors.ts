@@ -90,9 +90,11 @@ export const storeStateNotSent = (): AppError =>
 const mayNot = (message: string): AppError =>
   new AppError({ status: COMMON_ERRORS.FORBIDDEN, code: 'FORBIDDEN', message });
 
-/** D-553 rule 11: who applied to sell, from any account of theirs, answers no seller. */
+/** D-553 rule 11, D-554 rule 11: who applied to sell, or works for a seller, answers no seller. */
 export const relatedToSeller = (): AppError =>
-  mayNot('You applied to sell on Beautinique, so you cannot answer for a seller.');
+  mayNot(
+    'You applied to sell on Beautinique, or work for a seller here, so you cannot answer for a seller.',
+  );
 
 /** D-553 rule 3: the appeal of a rejection is answered by another one than who gave it. */
 export const ownRejection = (): AppError =>

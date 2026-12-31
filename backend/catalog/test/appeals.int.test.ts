@@ -268,7 +268,8 @@ describe.skipIf(!runs)('the appeal of a rejection (D-084, D-553 rule 6)', () => 
       await bench.sent(OTHER, { brand: { name: 'Nila', relation: 'owner' } });
       expect(await keep(sent, leadOf('d', NOW, OTHER.personId))).toMatchObject({
         status: 403,
-        message: 'You applied to sell on Beautinique, so you cannot answer for a seller.',
+        message:
+          'You applied to sell on Beautinique, or work for a seller here, so you cannot answer for a seller.',
       });
       // An application that waits for its first answer has no appeal, and the other way round.
       expect(await approve(await bench.read(OTHER))).toMatchObject(NOT_SENT);

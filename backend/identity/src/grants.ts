@@ -266,13 +266,14 @@ export const SELLER_ROLE = 'seller';
 
 /**
  * What the Account Owner does in their own store (D-553 rule 7), beside what every seller's account
- * does with its own: reading the store's record, sending the GSTIN of one more state, and the
- * store's people (D-554). The rest of the store joins with its work, here and in the role whose it is:
+ * does with its own: reading the store's record, sending the GSTIN of one more state, who customers
+ * reach, and the store's people (D-554). The rest of the store joins with its work, here and in the role whose it is:
  * an owner does all that their people do.
  */
 const ACCOUNT_OWNER_PERMISSIONS = namesOf([
   catalogPermissions.storeRead,
   catalogPermissions.storeStateAdd,
+  catalogPermissions.storeContactsChange,
   identityPermissions.storeStaffRead,
   identityPermissions.storeStaffManage,
 ]);

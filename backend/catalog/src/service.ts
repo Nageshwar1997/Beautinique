@@ -32,6 +32,7 @@ import type { Clock } from '@beautinique/shared-clock';
 import { catalogAuditActions, type GstinCheck } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
+import { createWorksInStore } from './answerers.ts';
 import { createApplications } from './applications.ts';
 import { catalogCollections } from './collections.ts';
 import type { CatalogKeys } from './config.ts';
@@ -142,6 +143,8 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
   const gstinCheck = options.gstinCheck ?? GSTIN_CHECK.defaultValue;
   const media = options.facades(mediaFacade);
   const logistics = options.facades(logisticsFacade);
+  const identity = options.facades(identityFacade);
+  const worksInStore = createWorksInStore(identity);
   const documents = createDocuments({ db, clock, media });
   const sellers = createSellers({
     client,
@@ -152,6 +155,7 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
       (await logistics.states({}, { actor: undefined, requestId })).flatMap((state) =>
         state.warehouse ? [state.code] : [],
       ),
+    worksInStore,
   });
   const applications = createApplications({
     client,
@@ -160,7 +164,7 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
     outbox,
     documents,
     sellers,
-    identity: options.facades(identityFacade),
+    identity,
     logistics,
     media,
     days,
@@ -179,7 +183,15 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
     logger,
   });
   const openDocument = createOpenDocument({ client, db, clock, outbox, media });
-  const review = createReview({ db, clock, documents, logistics, lateDays, openDocument });
+  const review = createReview({
+    db,
+    clock,
+    documents,
+    logistics,
+    lateDays,
+    openDocument,
+    worksInStore,
+  });
   const stateAnswers = createStateAnswers({
     client,
     db,
@@ -188,6 +200,7 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
     logistics,
     lateDays,
     openDocument,
+    worksInStore,
   });
   const parts: CatalogParts = { applications, sellers, store, review, stateAnswers };
   const retention = createRetention({ client, db, clock, documents, days, logger });

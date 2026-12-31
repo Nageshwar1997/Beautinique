@@ -81,15 +81,27 @@ export const sellerOf = (letter: string, now: Date, personId?: string): Actor =>
 /** The same with the role in their approved store (D-553 rule 7). */
 export const ownerOf = (letter: string, now: Date, sellerId: string): Actor => {
   const seller = sellerOf(letter, now);
-  const inStore = [catalogPermissions.storeRead, catalogPermissions.storeStateAdd].map(
-    ({ name }) => ({
-      role: 'accountOwner',
-      permission: name,
-      scope: { type: 'seller' as const, id: sellerId },
-    }),
-  );
+  const { storeRead, storeStateAdd, storeContactsChange } = catalogPermissions;
+  const inStore = [storeRead, storeStateAdd, storeContactsChange].map(({ name }) => ({
+    role: 'accountOwner',
+    permission: name,
+    scope: { type: 'seller' as const, id: sellerId },
+  }));
   return { ...seller, grants: [...seller.grants, ...inStore] };
 };
+
+/** One of the store's people whose role asks for no authenticator (D-554 rule 4). */
+export const storeStaffOf = (letter: string, now: Date, sellerId: string): Actor => ({
+  ...actorOf('seller', letter, now, [
+    {
+      role: 'catalogManager',
+      permission: catalogPermissions.storeRead.name,
+      scope: { type: 'seller' as const, id: sellerId },
+    },
+  ]),
+  authenticator: false,
+  stepUpUntil: 0,
+});
 
 const inIndia = (role: string, permissions: readonly { name: string }[]) =>
   permissions.map(({ name }) => ({
@@ -184,6 +196,8 @@ export interface Bench {
     notice: Set<string>;
     agreed: Map<string, { version: string; at: string }>;
     current: string;
+    /** The persons who work in a store, as identity knows them (D-554 rule 11). */
+    storeStaff: Set<string>;
     down: Set<'setDeleteAt' | 'attach' | 'confirmUpload'>;
     /** What happens while media attaches a file: another call, at that moment. */
     whileAttaching: (() => Promise<unknown>) | undefined;
@@ -247,6 +261,7 @@ export async function openBench(
     notice: new Set(),
     agreed: new Map(),
     current: AGREEMENT,
+    storeStaff: new Set(),
     down: new Set(),
     whileAttaching: undefined,
   };
@@ -279,6 +294,8 @@ export async function openBench(
             agreement: { current: others.current, agreed: others.agreed.get(accountId) ?? null },
             noticeAgreed: others.notice.has(accountId),
           }),
+        isStoreStaff: ({ personId }: { personId: string }) =>
+          Promise.resolve(others.storeStaff.has(personId)),
       } as never),
     ),
     logistics: createFacadeClient(

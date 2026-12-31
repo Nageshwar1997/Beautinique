@@ -2,6 +2,8 @@ import { timeOf } from '@beautinique/backend-mongo';
 import type { Actor } from '@beautinique/backend-server-kit';
 import type { ClientSession, Db } from 'mongodb';
 
+import type { IdentityClient } from './applications.ts';
+import type { Ask } from './audit-entry.ts';
 import { relatedToSeller } from './errors.ts';
 import { APPLICATIONS, type ApplicationDecision, type ApplicationRecord } from './records.ts';
 
@@ -21,6 +23,23 @@ export async function appliedToSell(
       { projection: { _id: 1 }, ...timeOf(session) },
     );
   return sent !== null;
+}
+
+/** Whether the asker is of a store's own people, now or not long ago (D-554 rule 11). */
+export type WorksInStore = (ask: Pick<Ask, 'actor' | 'requestId'>) => Promise<boolean>;
+
+/** Identity knows them, by the person: any account of theirs. */
+export const createWorksInStore =
+  (identity: Pick<IdentityClient, 'isStoreStaff'>): WorksInStore =>
+  ({ actor, requestId }) =>
+    identity.isStoreStaff({ personId: actor.personId }, { actor, requestId });
+
+/**
+ * No answer to any seller by one who works for one: a 403 with the reason. Asked before the
+ * transaction of the answer, which waits for no other service.
+ */
+export async function assertNoStoreStaff(worksInStore: WorksInStore, ask: Ask): Promise<void> {
+  if (await worksInStore(ask)) throw relatedToSeller();
 }
 
 /** No answer to any seller by one who applied to sell: a 403 with the reason, which audit has. */
