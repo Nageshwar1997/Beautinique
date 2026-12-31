@@ -76,37 +76,45 @@ export function partSchema<T extends FieldValues, V extends FieldValues>({
   });
 }
 
-export interface SectionFormProps<T extends FieldValues, V extends FieldValues> {
-  section: SellerFormSection;
-  application: SellerApplication;
+/** A value with the count of its changes, as its form was opened with it. */
+interface Saved<V> {
+  version: number;
+  value: V | null;
+}
+
+export interface ValueFormProps<T extends FieldValues, V extends FieldValues> {
+  title: string;
+  /** What is saved now. */
+  record: Saved<V>;
   part: PartForm<T, V>;
   valuesOf: (value: V | null) => T;
   /** The field that has the focus once new values are in. */
   first: Path<T>;
-  save: (body: { version: number; value: V }) => Promise<SellerApplication>;
-  title: string;
+  route: Parameters<typeof toUiError>[1];
+  /** Saves it, puts it on every page, and says so. */
+  save: (body: { version: number; value: V }) => Promise<Saved<V>>;
+  readAgain: () => Promise<void>;
   children: (form: UseFormReturn<T, unknown, V>) => ReactNode;
 }
 
-export function SectionForm<T extends FieldValues, V extends FieldValues>({
-  section,
-  application,
+/** A form with its own Save, which stays open after it for the next one. */
+export function ValueForm<T extends FieldValues, V extends FieldValues>({
+  title,
+  record,
   part,
   valuesOf,
   first,
+  route,
   save,
-  title,
+  readAgain,
   children,
-}: SectionFormProps<T, V>) {
-  const client = useSellerClient();
-  const { keep, readAgain, say } = useKeep();
-  const savedOf = (one: SellerApplication) => one[section] as { version: number; value: V | null };
+}: ValueFormProps<T, V>) {
   const form = useZodForm<T, V>(partSchema(part), {
-    defaultValues: valuesOf(savedOf(application).value) as DefaultValues<T>,
+    defaultValues: valuesOf(record.value) as DefaultValues<T>,
   });
-  const opened = useOpened<{ version: number; value: V | null }, T, V>({
+  const opened = useOpened<Saved<V>, T, V>({
     form,
-    record: savedOf(application),
+    record,
     changeOf: ({ version }) => String(version),
     valuesOf: ({ value }) => valuesOf(value) as DefaultValues<T>,
     first,
@@ -122,17 +130,10 @@ export function SectionForm<T extends FieldValues, V extends FieldValues>({
         onSubmit={async (value) => {
           try {
             const after = await opened.send((seen) => save({ version: Number(seen), value }));
-            keep(after);
-            opened.saved(savedOf(after));
-            form.reset(valuesOf(savedOf(after).value));
-            say(
-              'Saved',
-              after.sections[section] === 'done'
-                ? `${SECTION[section].title} is done.`
-                : `${SECTION[section].title} still needs its documents.`,
-            );
+            opened.saved(after);
+            form.reset(valuesOf(after.value));
           } catch (error) {
-            const failure = toUiError(error, client.applicationBusiness.route);
+            const failure = toUiError(error, route);
             // The save may have been made all the same.
             if (NO_WORD_KINDS.has(failure.kind)) void readAgain();
             const typed = form.getValues();
@@ -158,5 +159,45 @@ export function SectionForm<T extends FieldValues, V extends FieldValues>({
         </SubmitButton>
       </Form>
     </Card>
+  );
+}
+
+export interface SectionFormProps<T extends FieldValues, V extends FieldValues> extends Pick<
+  ValueFormProps<T, V>,
+  'title' | 'part' | 'valuesOf' | 'first' | 'children'
+> {
+  section: SellerFormSection;
+  application: SellerApplication;
+  save: (body: { version: number; value: V }) => Promise<SellerApplication>;
+}
+
+/** The form of a part of the application, whose save gives the whole of it back. */
+export function SectionForm<T extends FieldValues, V extends FieldValues>({
+  section,
+  application,
+  save,
+  ...form
+}: SectionFormProps<T, V>) {
+  const client = useSellerClient();
+  const { keep, readAgain, say } = useKeep();
+  const savedOf = (one: SellerApplication) => one[section] as Saved<V>;
+  return (
+    <ValueForm<T, V>
+      {...form}
+      record={savedOf(application)}
+      route={client.applicationBusiness.route}
+      save={async (body) => {
+        const after = await save(body);
+        keep(after);
+        say(
+          'Saved',
+          after.sections[section] === 'done'
+            ? `${SECTION[section].title} is done.`
+            : `${SECTION[section].title} still needs its documents.`,
+        );
+        return savedOf(after);
+      }}
+      readAgain={readAgain}
+    />
   );
 }

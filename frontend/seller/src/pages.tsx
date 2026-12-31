@@ -8,22 +8,32 @@ import {
   type CurrentSession,
 } from '@beautinique/frontend-auth-ui';
 import { Link } from '@beautinique/frontend-components';
-import { HomeIcon, MailIcon, SecurityIcon } from '@beautinique/frontend-icons';
+import { HomeIcon, MailIcon, SecurityIcon, UserIcon } from '@beautinique/frontend-icons';
 import { INBOX_PATH, INBOX_PERMISSION, OwnInbox, OwnInboxBell } from '@beautinique/frontend-inbox';
+import { STAFF_PATH } from '@beautinique/frontend-staff';
 import { formatDate, formatTime } from '@beautinique/shared-clock';
+import { identityPermissions, STORE_STAFF_KEPT_DAYS } from '@beautinique/shared-contracts';
 import type { ReactNode } from 'react';
 
 import { APP_NAME, HOST } from './app.ts';
 import { SELLER_ROUTES } from './client.ts';
 import { ApplicationOnHome } from './onboarding/home.tsx';
 import { SellerProvider } from './seller.tsx';
+import { StoreStaffHome } from './store/staff-home.tsx';
 
 // The pages inside the session: one chunk of their own, which a visit that starts at sign-in loads
 // only after it (DS-10.9, D-505).
 
-/** Seller's nav (DS-5.5): Home, the Inbox (D-553) and Security; each phase adds its own pages. */
+/** Seller's nav (DS-5.5): Home, the store's staff (D-554), the Inbox (D-553) and Security. */
 export const NAV: readonly ShellNavItem[] = Object.freeze([
   { id: 'home', label: 'Home', href: '/', icon: <HomeIcon size={20} /> },
+  {
+    id: 'staff',
+    label: 'Staff',
+    href: STAFF_PATH,
+    icon: <UserIcon size={20} />,
+    permission: identityPermissions.storeStaffRead.name,
+  },
   {
     id: 'inbox',
     label: 'Inbox',
@@ -88,7 +98,7 @@ export function HomeView({
       <Card title="Your session" index={1} headingLevel={2}>
         <p className="text-foreground-muted">
           It ends by {sessionEnd(session.endsAt)} at the latest, and sooner if you do not open{' '}
-          {APP_NAME} for 7 days. Your devices and your recovery codes are on the{' '}
+          {APP_NAME} for 7 days. Your devices, and how you sign in, are on the{' '}
           <Link href={AUTH_PATHS.security}>Security</Link> page.
         </p>
       </Card>
@@ -98,9 +108,10 @@ export function HomeView({
 
 export function Home() {
   const { session } = useDashboardSession();
+  const { storeRole } = session;
   return (
     <HomeView session={session}>
-      <ApplicationOnHome />
+      {storeRole === undefined ? <ApplicationOnHome /> : <StoreStaffHome {...storeRole} />}
     </HomeView>
   );
 }
@@ -122,8 +133,17 @@ export function SellerHelp() {
         send it, and the answer comes here. You can take it back until then. If it is sent back, put
         right what it says and send it again; or, if you find the answer wrong, &quot;Appeal&quot;
         it once: the Lead of Seller Ops, who did not give it, looks at it. Once you are approved,
-        Home shows your store and its states. Where we open a warehouse, you can add the state with
-        its GSTIN and certificate whenever you like.
+        Home shows your store and its states, and leads to who customers reach, which you change
+        whenever you like. Where we open a warehouse, you can add the state with its GSTIN and
+        certificate. If you work in the store of someone else, Home shows your role and the record
+        of that store.
+      </HelpTopic>
+      <HelpTopic title="Staff">
+        For the Account Owner of an approved store. Invite someone with a name, an email that has no
+        account in this app, one role and its last day: the code goes to that email. Change the role
+        or the last day later, or take the role away: it works at once. For {STORE_STAFF_KEPT_DAYS}{' '}
+        days after a role ends you can give one again, then the account is deleted. Every change
+        asks for a fresh code from your authenticator.
       </HelpTopic>
       <HelpTopic title="Inbox">
         The answers of Seller Ops to your application, your appeal and your states, and the states
@@ -132,8 +152,8 @@ export function SellerHelp() {
       </HelpTopic>
       <HelpTopic title="Security">
         &quot;My devices&quot; shows where you are signed in, in every app, and signs out one of
-        them or all the others. Below it are your recovery codes; new ones need a fresh code from
-        the authenticator.
+        them or all the others. Below it are your recovery codes, and new ones need a fresh code
+        from the authenticator. If you sign in without an authenticator app, you can add one there.
       </HelpTopic>
       <HelpTopic title="Your data">
         What this app keeps about you, why, for how long, and your rights are in the{' '}

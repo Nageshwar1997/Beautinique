@@ -1,7 +1,7 @@
 import { Card, NotFoundState, ReadProblem } from '@beautinique/frontend-app-shell';
 import { NO_WORD_KINDS, toUiError } from '@beautinique/frontend-api-client';
 import { useDashboardAuth } from '@beautinique/frontend-auth-ui';
-import { Alert, Badge, Button, Link, Skeleton } from '@beautinique/frontend-components';
+import { Alert, Badge, Button, Skeleton } from '@beautinique/frontend-components';
 import {
   Form,
   FormError,
@@ -9,7 +9,6 @@ import {
   applyServerErrors,
   useZodForm,
 } from '@beautinique/frontend-forms';
-import { BackIcon } from '@beautinique/frontend-icons';
 import { Detail, Details, DocumentList, reasonWords } from '@beautinique/frontend-sellers';
 import type { GstinCheck, StoreState } from '@beautinique/shared-contracts';
 import { useParams } from 'react-router';
@@ -21,6 +20,7 @@ import { GstinField, gstinProblem } from '../onboarding/gstin.tsx';
 import { HoldProvider, useHold } from '../onboarding/hold.tsx';
 import { ProblemAlert } from '../onboarding/section-page.tsx';
 import { useFocusOnNew } from '../focus.ts';
+import { SubPage } from '../page.tsx';
 import { useSellerClient } from '../seller.tsx';
 import { STATE_WORDS, useKeepState, useStore } from './store.ts';
 
@@ -200,27 +200,17 @@ export function StatePage() {
   const part = useFocusOnNew(state?.status);
   if (page.data !== undefined && state === undefined) return <NotFoundState />;
   return (
-    <div className="mx-auto flex w-full max-w-reading flex-col gap-6 px-gutter py-8">
-      <Link href="/" variant="standalone" className="inline-flex items-center gap-2 self-start">
-        <BackIcon size={20} />
-        Home
-      </Link>
-      <header className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h1
-            tabIndex={-1}
-            className="min-w-0 font-display text-3xl font-semibold wrap-anywhere focus:outline-none"
-          >
-            {state?.name ?? 'One more state'}
-          </h1>
-          {state === undefined ? null : (
-            <Badge tone={STATE_WORDS[state.status].tone} dot>
-              {STATE_WORDS[state.status].label}
-            </Badge>
-          )}
-        </div>
-        <p className="text-foreground-muted">{ABOUT}</p>
-      </header>
+    <SubPage
+      title={state?.name ?? 'One more state'}
+      about={ABOUT}
+      aside={
+        state === undefined ? null : (
+          <Badge tone={STATE_WORDS[state.status].tone} dot>
+            {STATE_WORDS[state.status].label}
+          </Badge>
+        )
+      }
+    >
       {isOpening ? (
         <Alert tone="info" title="Your store is not open yet">
           A state is added to the store of an approved seller. Home shows where yours is.
@@ -247,6 +237,6 @@ export function StatePage() {
           </div>
         </HoldProvider>
       )}
-    </div>
+    </SubPage>
   );
 }

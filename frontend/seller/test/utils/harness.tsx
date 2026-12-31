@@ -4,6 +4,7 @@ import {
   DashboardAuthProvider,
   createSessionEvents,
   dashboardAuthRoutes,
+  type CurrentSession,
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
@@ -29,6 +30,8 @@ import { ContactsPage } from '../../src/onboarding/contacts.tsx';
 import { GstPage } from '../../src/onboarding/gst.tsx';
 import { ReviewPage } from '../../src/onboarding/review.tsx';
 import { Home, Inbox, SellerSession } from '../../src/pages.tsx';
+import { StaffPage } from '../../src/staff/staff.tsx';
+import { StoreContactsPage } from '../../src/store/contacts.tsx';
 import { StatePage } from '../../src/store/state.tsx';
 
 export const MAHARASHTRA = { code: 27, name: 'Maharashtra', gstCode: '27', warehouse: true };
@@ -59,6 +62,8 @@ export interface OpenOptions {
   application?: SellerApplication | null;
   isAgreed?: boolean;
   permissions?: readonly string[];
+  /** More of the session, such as the role of one of a store's own staff. */
+  session?: Partial<CurrentSession>;
   replies?: Parameters<typeof fakeApiClient<typeof SELLER_ROUTES>>[1];
 }
 
@@ -68,6 +73,7 @@ export function openSeller({
   application: its = application(),
   isAgreed = true,
   permissions = [],
+  session,
   replies,
 }: OpenOptions = {}) {
   const fake = fakeApiClient(SELLER_ROUTES, {
@@ -80,6 +86,7 @@ export function openSeller({
         stepUpUntil: null,
         idleExpiresAt: '2099-01-01T00:30:00.000Z',
         endsAt: '2099-01-01T12:00:00.000Z',
+        ...session,
       }),
     application: () =>
       Promise.resolve({
@@ -138,6 +145,8 @@ export function openSeller({
                   page('application/agreement', 'Agreement', <AgreementPage />),
                   page('application/review', 'Your application', <ReviewPage />),
                   page('states/:stateCode', 'One more state', <StatePage />),
+                  page('store/contacts', 'Who customers reach', <StoreContactsPage />),
+                  page('staff', 'Staff', <StaffPage />),
                   page('inbox', 'Inbox', <Inbox />),
                 ],
               },
@@ -169,6 +178,7 @@ export function openSeller({
     fake,
     user,
     where: () => router.state.location.pathname,
+    toasts: () => toasts.getSnapshot().map(({ title }) => title),
     /** Reads everything again behind the page, as coming back to the tab does. */
     readAgain: () => act(() => queryClient.invalidateQueries()),
   };

@@ -1,7 +1,14 @@
 import { toUiError, type UiErrorKind } from '@beautinique/frontend-api-client';
+import { useCan } from '@beautinique/frontend-authz';
 import type { BadgeTone } from '@beautinique/frontend-components';
-import type { SellerStore, StoreState, StoreStateStatus } from '@beautinique/shared-contracts';
+import {
+  catalogPermissions,
+  type SellerStore,
+  type StoreState,
+  type StoreStateStatus,
+} from '@beautinique/shared-contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 
 import { useSellerClient } from '../seller.tsx';
 
@@ -20,6 +27,20 @@ export function useStore() {
     refetchInterval: (query) => (isNotYet(query.state.error) ? ASK_AGAIN_MS : false),
   });
   return { page, isOpening: page.isLoadingError && isNotYet(page.error) };
+}
+
+/**
+ * The store opens while its owner has the app open, and what it lets them do, such as "Staff" in the
+ * nav, is not in the session that was read before that: it is read again, once.
+ */
+export function useNewRights(hasStore: boolean) {
+  const client = useSellerClient();
+  const queryClient = useQueryClient();
+  const isBehind = !useCan(catalogPermissions.storeContactsChange.name) && hasStore;
+  const { routeKey } = client.currentSession;
+  useEffect(() => {
+    if (isBehind) void queryClient.invalidateQueries({ queryKey: routeKey });
+  }, [isBehind, queryClient, routeKey]);
 }
 
 /** Puts an answer about one state on every page. */
@@ -47,6 +68,8 @@ export function useKeepState() {
   };
 }
 
+/** Who customers reach, once the store is approved (D-554 rule 1). */
+export const STORE_CONTACTS_PATH = '/store/contacts';
 export const statePath = (stateCode: number) => `/states/${String(stateCode)}`;
 
 export const STATE_WORDS: Readonly<Record<StoreStateStatus, { label: string; tone: BadgeTone }>> =

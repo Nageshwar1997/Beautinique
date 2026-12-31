@@ -1,10 +1,10 @@
 import { ReadProblem } from '@beautinique/frontend-app-shell';
-import { Alert, Link, Skeleton } from '@beautinique/frontend-components';
-import { BackIcon } from '@beautinique/frontend-icons';
+import { Alert, Skeleton } from '@beautinique/frontend-components';
 import type { SellerApplication, SellerSection } from '@beautinique/shared-contracts';
 import type { ReactNode } from 'react';
 import { Navigate } from 'react-router';
 
+import { SubPage } from '../page.tsx';
 import { useSellerClient } from '../seller.tsx';
 import {
   SECTION,
@@ -48,23 +48,7 @@ export function ApplicationPage({ title, about, aside, children }: ApplicationPa
   if (page.isSuccess && (application === null || (!page.data.notice.agreed && isOpen(application))))
     return <Navigate to="/" replace />;
   return (
-    <div className="mx-auto flex w-full max-w-reading flex-col gap-6 px-gutter py-8">
-      <Link href="/" variant="standalone" className="inline-flex items-center gap-2 self-start">
-        <BackIcon size={20} />
-        Home
-      </Link>
-      <header className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h1
-            tabIndex={-1}
-            className="min-w-0 font-display text-3xl font-semibold wrap-anywhere focus:outline-none"
-          >
-            {title}
-          </h1>
-          {application === null ? null : aside?.(application)}
-        </div>
-        <p className="text-foreground-muted">{about}</p>
-      </header>
+    <SubPage title={title} about={about} aside={application === null ? null : aside?.(application)}>
       <ReadProblem page={page} route={client.application.route} what="Your application" />
       {page.isPending ? (
         <div aria-busy="true" className="flex flex-col gap-4">
@@ -77,7 +61,7 @@ export function ApplicationPage({ title, about, aside, children }: ApplicationPa
       ) : application === null ? null : (
         <HoldProvider>{children(application)}</HoldProvider>
       )}
-    </div>
+    </SubPage>
   );
 }
 

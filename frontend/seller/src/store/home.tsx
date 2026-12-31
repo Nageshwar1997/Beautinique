@@ -6,7 +6,7 @@ import type { SellerStore, StoreState, StoreStateStatus } from '@beautinique/sha
 
 import { dayOf } from '../onboarding/application.tsx';
 import { useSellerClient } from '../seller.tsx';
-import { STATE_WORDS, statePath, useStore } from './store.ts';
+import { STATE_WORDS, STORE_CONTACTS_PATH, statePath, useNewRights, useStore } from './store.ts';
 
 // The store on Home (D-553 rules 7 and 10): what was approved, and the states that can be added.
 
@@ -45,7 +45,7 @@ const aboutOf = ({ status, rejection }: StoreState): string => {
 
 function MoreStatesCard({ states }: { states: readonly StoreState[] }) {
   return (
-    <Card title="Sell from more states" index={2} headingLevel={2}>
+    <Card title="Sell from more states" index={3} headingLevel={2}>
       <p className="text-foreground-muted">
         We have a warehouse open there. You can add a state whenever you like, or leave it: nothing
         ends.
@@ -82,9 +82,24 @@ function MoreStatesCard({ states }: { states: readonly StoreState[] }) {
   );
 }
 
-export function StoreOnHome() {
+/** Who customers reach: the one part of the store that its owner changes alone (D-554 rule 1). */
+const ContactsCard = () => (
+  <Card title="Who customers reach" index={2} headingLevel={2}>
+    <p className="text-foreground-muted">
+      Customer care and your grievance officer, shown with every product. You can change them
+      whenever you like, and it works at once.
+    </p>
+    <Link href={STORE_CONTACTS_PATH} className="self-start">
+      See or change the contacts
+    </Link>
+  </Card>
+);
+
+/** The store of whoever is signed in: only its Account Owner has something to do there (D-554). */
+export function StoreOnHome({ isOwner }: { isOwner: boolean }) {
   const client = useSellerClient();
   const { page, isOpening } = useStore();
+  useNewRights(isOwner && page.data !== undefined);
   if (page.isPending) {
     return (
       <div aria-busy="true">
@@ -104,11 +119,14 @@ export function StoreOnHome() {
       </Card>
     );
   }
-  const more = page.data?.states.filter(({ status }) => status !== 'approved') ?? [];
+  const more = isOwner
+    ? (page.data?.states.filter(({ status }) => status !== 'approved') ?? [])
+    : [];
   return (
     <>
       <ReadProblem page={page} route={client.store.route} what="Your store" />
       {page.data === undefined ? null : <StoreCard store={page.data} />}
+      {isOwner && page.data !== undefined ? <ContactsCard /> : null}
       {more.length === 0 ? null : <MoreStatesCard states={more} />}
     </>
   );

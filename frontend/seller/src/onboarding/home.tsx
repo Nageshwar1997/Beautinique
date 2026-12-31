@@ -387,7 +387,7 @@ function StatusCard({ application }: { application: SellerApplication }) {
       return (
         <>
           <ApprovedCard application={application} />
-          <StoreOnHome />
+          <StoreOnHome isOwner />
         </>
       );
   }

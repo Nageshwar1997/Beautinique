@@ -1,6 +1,7 @@
 import type * as ApiClient from '@beautinique/frontend-api-client';
 import { INBOX_PERMISSION } from '@beautinique/frontend-inbox';
-import { screen, waitFor, within } from '@testing-library/react';
+import { catalogPermissions } from '@beautinique/shared-contracts';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +14,7 @@ import {
   openSeller,
   stateOf,
   storeOf,
+  whole,
   type OpenOptions,
 } from './utils/harness.tsx';
 
@@ -33,6 +35,7 @@ afterAll(() => {
 const AT = '2026-12-30T06:30:00.000Z';
 const APPROVED = application({ status: 'approved', sections: DONE });
 const GSTIN = '24DUMMY1234A1Z6';
+const CONTACTS_CHANGE = catalogPermissions.storeContactsChange.name;
 const certificate = documentOf({ id: 'c'.repeat(22), kind: 'gstCertificate', stateCode: 24 });
 const openStore = (store: ReturnType<typeof storeOf>, its: OpenOptions = {}) =>
   openSeller({
@@ -209,4 +212,122 @@ it('the Inbox has the answers of Seller Ops, with a bell that counts (D-553 rule
     within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Inbox' }),
   ).toHaveAttribute('aria-current', 'page');
   expect(await screen.findByRole('button', { name: /^You are approved/ })).toBeInTheDocument();
+});
+
+describe('who customers reach (D-554 rule 1)', () => {
+  const value = whole().contacts.value;
+  const openContacts = (its: OpenOptions = {}) =>
+    openStore(storeOf(), {
+      path: '/store/contacts',
+      permissions: [CONTACTS_CHANGE],
+      ...its,
+      replies: { storeContacts: () => Promise.resolve({ version: 3, value }), ...its.replies },
+    });
+  const form = async () =>
+    within(await screen.findByRole('form', { name: 'Contacts for customers' }));
+
+  it('is changed by the owner at once, with the count of the change before it', async () => {
+    if (value === null) throw new Error('The whole application has contacts.');
+    const changed = {
+      ...value,
+      customerCare: { ...value.customerCare, email: 'help@example.com' },
+    };
+    const { fake, user, toasts } = openContacts({
+      replies: {
+        storeContactsChange: () => Promise.resolve({ version: 4, value: changed }),
+      },
+    });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Who customers reach' }),
+    ).toBeInTheDocument();
+    const its = await form();
+    const [email] = its.getAllByRole('textbox', { name: /Email/ });
+    expect(email).toHaveValue(value.customerCare.email);
+    await user.clear(email as HTMLElement);
+    await user.type(email as HTMLElement, 'help@example.com');
+    await user.click(its.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(toasts()).toEqual(['Saved']);
+    });
+    expect(fake.inputs('storeContactsChange')).toEqual([{ body: { version: 3, value: changed } }]);
+    // The next save is of this one.
+    await user.type(email as HTMLElement, '.in');
+    await user.click(its.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(fake.inputs('storeContactsChange')).toHaveLength(2);
+    });
+    expect(fake.inputs('storeContactsChange')[1]).toMatchObject({ body: { version: 4 } });
+  });
+
+  it('says at the field what the server found wrong with it', async () => {
+    const message = 'Write an email that customers can reach.';
+    const { user } = openContacts({
+      replies: {
+        storeContactsChange: fails(
+          apiError(400, 'VALIDATION_FAILED', 'Check what you wrote.', {
+            details: { issues: [{ path: 'value.customerCare.email', message }] },
+          }),
+        ),
+      },
+    });
+    const its = await form();
+    await user.click(its.getByRole('button', { name: 'Save' }));
+    expect((await its.findAllByText(message)).length).toBeGreaterThan(0);
+    expect(its.getAllByRole('textbox', { name: /Email/ })[0]).toBeInvalid();
+  });
+
+  it('that did not load can be read again', async () => {
+    const { fake, user } = openContacts({
+      replies: { storeContacts: fails(apiError(500, 'INTERNAL', 'Something went wrong.')) },
+    });
+    expect(await screen.findByText('The contacts did not load')).toBeInTheDocument();
+    fake.reply('storeContacts', () => Promise.resolve({ version: 3, value }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await form()).toBeTruthy();
+  });
+
+  it('leads there from Home, and from the part of the application once the store is open', async () => {
+    openStore(storeOf(), { permissions: [CONTACTS_CHANGE] });
+    const card = within(await screen.findByRole('region', { name: 'Who customers reach' }));
+    expect(card.getByRole('link', { name: 'See or change the contacts' })).toHaveAttribute(
+      'href',
+      '/store/contacts',
+    );
+    cleanup();
+    openSeller({ path: '/application/contacts', application: whole({ status: 'approved' }) });
+    expect(await screen.findByRole('link', { name: 'Who customers reach' })).toHaveAttribute(
+      'href',
+      '/store/contacts',
+    );
+  });
+
+  it('a store that opened just now brings its rights along: the session is read once more', async () => {
+    const { fake } = openStore(storeOf());
+    await screen.findByText('27DUMMY1234A1Z0');
+    await waitFor(() => {
+      expect(fake.inputs('currentSession')).toHaveLength(2);
+    });
+    cleanup();
+    const { fake: known } = openStore(storeOf(), { permissions: [CONTACTS_CHANGE] });
+    await screen.findByText('27DUMMY1234A1Z0');
+    expect(known.inputs('currentSession')).toHaveLength(1);
+  });
+});
+
+describe("Home of a store's own staff (D-554 rules 3 and 4)", () => {
+  it('has their role, its last day and the record of the store, and nothing to do yet', async () => {
+    const { fake } = openStore(storeOf(stateOf()), {
+      session: { storeRole: { role: 'dispatchInventory', lastDay: '2027-06-30' } },
+    });
+    const role = await card('Your role: Dispatch & Inventory');
+    expect(role.getByText(/The work of this role is not in the app yet/)).toBeInTheDocument();
+    expect(role.getByText(/until the end of 30 Jun 2027/)).toBeInTheDocument();
+    expect(await screen.findByText('27DUMMY1234A1Z0')).toBeInTheDocument();
+    // What is the owner's alone is neither shown nor asked for.
+    expect(screen.queryByRole('region', { name: 'Sell from more states' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Who customers reach' })).toBeNull();
+    expect(fake.inputs('application')).toEqual([]);
+    expect(fake.inputs('storeContacts')).toEqual([]);
+    expect(fake.inputs('currentSession')).toHaveLength(1);
+  });
 });
