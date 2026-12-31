@@ -43,6 +43,12 @@ function authenticatorOfPerson(secret: string) {
   };
 }
 
+/** The person's authenticator app, once it has the key that the page shows. */
+export async function authenticatorOfPage(page: Page): Promise<() => Promise<string>> {
+  const key = await page.getByLabel(/^Key: /).getAttribute('aria-label');
+  return authenticatorOfPerson((key ?? '').replace('Key: ', '').replaceAll(' ', ''));
+}
+
 /** On the narrowest phones nothing of the page is cut off at a side, and it does not scroll sideways. */
 export async function expectFitsPhones(page: Page) {
   const before = page.viewportSize();
@@ -111,8 +117,7 @@ export async function acceptInvite(
   await page.goto('/setup');
   await page.getByLabel('Invite code or setup token').fill(code);
   await page.getByRole('button', { name: 'Continue' }).click();
-  const key = await page.getByLabel(/^Key: /).getAttribute('aria-label');
-  const next = authenticatorOfPerson((key ?? '').replace('Key: ', '').replaceAll(' ', ''));
+  const next = await authenticatorOfPage(page);
   await page.getByLabel('New password', { exact: true }).fill(person.password);
   await page.getByLabel('Code from your authenticator app').fill(await next());
   await page.getByRole('button', { name: 'Finish setup' }).click();

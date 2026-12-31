@@ -1,6 +1,6 @@
 # TASK 17: Seller app (sellers ki team aur Unibelle)
 
-> **Status:** v1.0.11 (2026-12-31). Halat: implementation; charan 4 ka kram aur ST-1 ka roop tay (D-551); ST-1 ka code PR #260 se merge (`49425541`), roop §3 ke neeche, release #266 se live (OT-48); ST-2 ho gaya (D-552): backend `11` ST-1 ke PR #261 se, screens PR #262 se merge (`33666567`), roop §3 ke neeche, release #266 se live, live jaanch Pass (chhoti bachi cheezein OT-50 me); ST-3 (D-554) branch `feat/seller-staff` pe, roop §3 ke neeche. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 8 / 25 points.
+> **Status:** v1.0.12 (2026-12-31). Halat: implementation; charan 4 ka kram aur ST-1 ka roop tay (D-551); ST-1 ka code PR #260 se merge (`49425541`), roop §3 ke neeche, release #266 se live (OT-48); ST-2 ho gaya (D-552): backend `11` ST-1 ke PR #261 se, screens PR #262 se merge (`33666567`), roop §3 ke neeche, release #266 se live, live jaanch Pass (chhoti bachi cheezein OT-50 me); ST-3 (D-554) branch `feat/seller-staff` pe, roop §3 ke neeche. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `17-app-seller`; charan 4 se shuru (D-446). Progress: 8 / 25 points.
 
 ## 1. Lakshya
 
@@ -68,7 +68,7 @@ Pehli load JS 343.2 kB (350 tak, D-506). Tests: app ke 73 (Vitest: pages ke raas
 - **Data notice `v1.0.2`:** naya hissa "The staff of a store" (Account Owner kya dekhta hai, staff kya dekhta hai), sign-in bina authenticator ka, invite, aur kab tak; ab 18 hisse.
 - **Saajha page ka dhaancha:** `page.tsx` ka `SubPage` (Home ki link, title, parichay) onboarding, state aur contacts ke pages me.
 
-Pehli load JS 337.2 kB (350 tak). Tests: app ke 106 (Vitest).
+Pehli load JS 337.2 kB (350 tak). Tests: app ke 106 (Vitest), aur E2E `fl-15-store-staff.spec.ts` (invite, bina authenticator ke judna, naye browser ka email code, role badalna aur authenticator, role hatte hi bahar, dukaan ke contacts, har page pe axe). Ye spec abhi chali nahi: hold keys ki env lines (OT-53) ke bina TEST ka gateway shuru nahi hota.
 
 ## 4. Niyam
 
@@ -119,4 +119,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0  | 2026-11-22 | Module 17 ka pehla spec aur 9 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.2 | 2026-12-29 | §3 niyam 1: ST-1 ka roop (D-551), aur uske code ka roop. |
 | v1.0.3 se v1.0.8 | 2026-12-30 | ST-1 ka code PR #260 se merge. ST-2 ke sawal (G82) aur unka faisla (D-552): §3 niyam 2; uska code ka roop §3 ke neeche. ST-2 ho gaya: PR #262 merge (`33666567`), live nahi; 4 / 25. §3: appeal, dukaan, naya state aur Inbox (D-553), `18` ST-4 ke PR #264 me (merge).  |
-| v1.0.9 se v1.0.11 | 2026-12-31 | ST-1 ho gaya: Vercel project aur release #266 pe live (OT-48); 8 / 25. §3: file judte waqt ek hi card (`documents.tsx`), live ke round me mila. §3 niyam 3: ST-3 ka roop (D-554), aur uska code ka roop §3 ke neeche. |
+| v1.0.9 se v1.0.12 | 2026-12-31 | ST-1 ho gaya: Vercel project aur release #266 pe live (OT-48); 8 / 25. §3: file judte waqt ek hi card (`documents.tsx`), live ke round me mila. §3 niyam 3: ST-3 ka roop (D-554), aur uska code ka roop §3 ke neeche. |
