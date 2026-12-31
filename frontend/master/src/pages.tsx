@@ -181,9 +181,10 @@ export function MasterHelp() {
         them. On the Roles tab you make a role of your own: a part of what an Admin, a Super Admin
         or a State Admin does, given by an invite to someone new. A change of it is at once
         everyone&apos;s who has it, and it can be deleted once nobody has it and no invite to it
-        waits. The Sellers tab has the sellers&apos; own accounts, found by name or email, with the
-        same reset for one who lost both the authenticator and the recovery codes. Every change
-        needs a fresh code and is kept in the audit trail.
+        waits. The Sellers tab has every account of the Seller app, found by name or email: the
+        sellers&apos; own, and those of a store&apos;s staff with their role there. It has the same
+        reset, for one who lost both the authenticator and the recovery codes. Every change needs a
+        fresh code and is kept in the audit trail.
       </HelpTopic>
       <HelpTopic title="Sellers">
         Who wants to sell here, to read only: the applications that wait, the appeals, the ones sent

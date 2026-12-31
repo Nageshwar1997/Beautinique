@@ -805,8 +805,9 @@ export const sellerAccountSchema = strictObject({
   email: string(),
   joinedAt: iso.datetime(),
   /**
-   * Its role in a store it is staff of (D-554); `null` for a seller's own account. A server of before
-   * the stores' staff leaves these two out.
+   * Its role in a store it is staff of (D-554), also once that role has ended and the account waits
+   * to be closed; `null` for a seller's own account. A server of before the stores' staff leaves
+   * these two out.
    */
   storeRole: enumOf(STORE_ROLES).nullable().optional(),
   /** Whether there is an authenticator to take away: a store's staff may have none. */

@@ -43,6 +43,31 @@ describe("the Sellers tab of Master's Staff page (D-551 rule 5)", () => {
     expect(screen.getByRole('link', { name: 'Sellers' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it("D-554: one of a store's staff has the role; with no authenticator there is no reset", async () => {
+    openSellers({
+      sellers: () =>
+        Promise.resolve({
+          sellers: [
+            { ...seller(1), storeRole: null, authenticator: true },
+            { ...seller(2), storeRole: 'catalogManager', authenticator: false },
+            { ...seller(3), storeRole: 'sellerFinance', authenticator: true },
+          ],
+          next: null,
+        }),
+    });
+    const owner = await card('Seller 1');
+    expect(owner.queryByText(/On the staff of a store/)).toBeNull();
+    expect(owner.getByRole('button', { name: /^Reset the authenticator/ })).toBeInTheDocument();
+    const catalog = await card('Seller 2');
+    expect(catalog.getByText('Catalog Manager')).toBeInTheDocument();
+    expect(catalog.getByText(/On the staff of a store/)).toBeInTheDocument();
+    expect(catalog.getByText(/No authenticator app/)).toBeInTheDocument();
+    expect(catalog.queryByRole('button')).toBeNull();
+    const finance = await card('Seller 3');
+    expect(finance.getByText('Finance')).toBeInTheDocument();
+    expect(finance.getByRole('button', { name: /^Reset the authenticator/ })).toBeInTheDocument();
+  });
+
   it('finds a seller by a part of the email, then shows everyone again', async () => {
     const app = openSellers();
     await card('Seller 1');
@@ -66,7 +91,11 @@ describe("the Sellers tab of Master's Staff page (D-551 rule 5)", () => {
     });
     await card('Seller 1');
     await app.user.click(screen.getByRole('button', { name: 'Load more' }));
-    await card('Seller 2');
+    const second = await card('Seller 2');
+    // The button went with the last page: the keyboard is at the first seller that came (DS-8.4).
+    await waitFor(() => {
+      expect(second.getByRole('button', { name: /^Reset the authenticator/ })).toHaveFocus();
+    });
     expect(app.fake.inputs('sellers')).toEqual([{ query: {} }, { query: { cursor: 'next-1' } }]);
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
   });
