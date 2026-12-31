@@ -5,8 +5,10 @@ import { catalogMediaPurposes, type SellerDocumentKind } from '@beautinique/shar
 import type { mediaFacade } from '@beautinique/service-media/facade';
 import type { ClientSession, Db, Filter } from 'mongodb';
 
-import { SELLER_DOCUMENTS, type DocumentRecord } from './records.ts';
+import { SELLER_DOCUMENTS, type DocumentRecord, type DocumentState } from './records.ts';
 
+/** A file that media is to be told of: catalog has no use for it any more. */
+const LEAVING = ['dropped', 'kept'] as const satisfies readonly DocumentState[];
 /** The most of a kind that one call names to media: its own limit of a delete date. */
 export const DROP_BATCH = 100;
 
@@ -17,9 +19,11 @@ export interface Documents {
   attachedOf(applicationId: string, session?: ClientSession): Promise<DocumentRecord[]>;
   /** Takes the documents off, in the change's transaction; their files go after it. */
   drop(filter: Filter<DocumentRecord>, session?: ClientSession): Promise<number>;
+  /** Keeps the file of a closed store until its day, in the closing's transaction. */
+  keep(id: string, deleteAt: Date, session: ClientSession): Promise<void>;
   /**
-   * Tells media to delete the files of the dropped documents, and forgets them. One that media does
-   * not take stays dropped, for the daily job. Gives how many went.
+   * Tells media when the files of the dropped documents (now) and of the kept ones (their day) go,
+   * and forgets them. One that media does not take stays, for the daily job. Gives how many it told.
    */
   finishDrops(applicationId: string | null, requestId: string): Promise<number>;
 }
@@ -46,18 +50,35 @@ export function createDocuments(options: { db: Db; clock: Clock; media: MediaCli
       return dropped.modifiedCount;
     },
 
+    async keep(id: string, deleteAt: Date, session: ClientSession) {
+      await documents.updateOne(
+        { _id: id },
+        { $set: { state: 'kept', deleteAt, changedAt: clock.now() } },
+        { session },
+      );
+    },
+
     async finishDrops(applicationId: string | null, requestId: string) {
       let gone = 0;
       const dropped = documents.aggregate<{
-        _id: { applicationId: string; kind: SellerDocumentKind };
+        _id: { applicationId: string; kind: SellerDocumentKind; deleteAt: Date | null };
         ids: string[];
       }>(
         [
-          { $match: { state: 'dropped', ...(applicationId === null ? {} : { applicationId }) } },
+          {
+            $match: {
+              state: { $in: [...LEAVING] },
+              ...(applicationId === null ? {} : { applicationId }),
+            },
+          },
           { $sort: { _id: 1 } },
           {
             $group: {
-              _id: { applicationId: '$applicationId', kind: '$kind' },
+              _id: {
+                applicationId: '$applicationId',
+                kind: '$kind',
+                deleteAt: { $ifNull: ['$deleteAt', null] },
+              },
               ids: { $push: '$_id' },
             },
           },
@@ -73,13 +94,13 @@ export function createDocuments(options: { db: Db; clock: Clock; media: MediaCli
               purpose: catalogMediaPurposes[of.kind].name,
               recordId: of.applicationId,
               assetIds,
-              deleteAt: clock.now().toISOString(),
+              deleteAt: (of.deleteAt ?? clock.now()).toISOString(),
             },
             { actor: undefined, requestId },
           );
           const forgotten = await documents.deleteMany({
             _id: { $in: assetIds },
-            state: 'dropped',
+            state: { $in: [...LEAVING] },
           });
           gone += forgotten.deletedCount;
         }

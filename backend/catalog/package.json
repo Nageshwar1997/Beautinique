@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-crypto": "^1.0.0",
     "@beautinique/backend-events": "^1.0.0",
     "@beautinique/backend-mongo": "^1.0.0",
     "@beautinique/backend-server-kit": "^1.0.0",

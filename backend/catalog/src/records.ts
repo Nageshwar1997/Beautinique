@@ -25,6 +25,7 @@ export const SELLER_DOCUMENTS = 'seller_documents';
 export const SELLERS = 'sellers';
 export const BRANDS = 'brands';
 export const STORE_STATES = 'store_states';
+export const CLOSED_SELLERS = 'closed_sellers';
 
 /** What each section of the form holds. */
 export interface SectionValues {
@@ -104,8 +105,11 @@ export type ApplicationRecord = {
   erasedAt: Date | null;
 } & { [S in SellerFormSection]: SavedSection<SectionValues[S]> };
 
-/** `signed`: its upload is out; `attached`: on the application; `dropped`: its file is to go. */
-export const DOCUMENT_STATES = ['signed', 'attached', 'dropped'] as const;
+/**
+ * `signed`: its upload is out; `attached`: on the application; `dropped`: its file is to go; `kept`:
+ * of a closed store, its file goes at its `deleteAt`. The last two are told to media and forgotten.
+ */
+export const DOCUMENT_STATES = ['signed', 'attached', 'dropped', 'kept'] as const;
 export type DocumentState = (typeof DOCUMENT_STATES)[number];
 
 export interface DocumentRecord {
@@ -123,6 +127,8 @@ export interface DocumentRecord {
   addedAt: Date | null;
   /** When its state last changed. */
   changedAt: Date;
+  /** Of a `kept` one only: the end of its years (D-227). */
+  deleteAt?: Date;
 }
 
 /** An approved seller (D-075, D-552 rule 4), as Seller Ops read and approved it. */
@@ -162,6 +168,28 @@ export interface StoreStateRecord {
   } | null;
   createdAt: Date;
   touchedAt: Date;
+}
+
+/**
+ * All that stays of a closed store (D-554 rule 13): the name of the business, its GSTINs with their
+ * states, and which files media still has of it, until each one's day. Nobody's name, address,
+ * email or phone, and no id of an account.
+ */
+export interface ClosedSellerRecord {
+  /** The seller's own id: what was sold names it. */
+  _id: ObjectId;
+  name: string;
+  gstins: SellerGst['registrations'];
+  approvedAt: Date;
+  closedAt: Date;
+  files: {
+    assetId: string;
+    /** What media has it on. */
+    recordId: string;
+    kind: SellerDocumentKind;
+    stateCode: number | null;
+    deleteAt: Date;
+  }[];
 }
 
 /** A brand on the store, with its one seller. */
@@ -250,7 +278,7 @@ export const applicationsCollection: CollectionSpec = defineCollection({
     job: 'The daily job deletes a draft that nobody touched for `catalog.application.draftDays`; one that was answered keeps only the answer (D-193, D-552 rule 8).',
   },
   accountDelete: {
-    // An approved one is the seller's record, which closes by its own steps (D-193 rule 2).
+    // An approved one is the seller's record, which closes by its own steps (`closed.ts`).
     run: async ({ db, session, accountId }) => {
       const account = accountId.toHexString();
       const mine = await db
@@ -296,6 +324,7 @@ export const sellerDocumentsCollection: CollectionSpec = defineCollection({
       state: { enum: [...DOCUMENT_STATES] },
       addedAt: orNull('date'),
       changedAt: { bsonType: 'date' },
+      deleteAt: { bsonType: 'date' },
     },
   },
   indexes: [
@@ -304,7 +333,7 @@ export const sellerDocumentsCollection: CollectionSpec = defineCollection({
     { name: 'state_changedAt', key: { state: 1, changedAt: 1 } },
   ],
   expiry: {
-    job: 'The daily job tells media to delete the files that were dropped, and then forgets them (D-552 rule 8).',
+    job: 'The daily job tells media when the files that were dropped, or that a closed store left, go, and then forgets them (D-552 rule 8, D-554 rule 13).',
   },
   accountDelete: { none: 'Dropped with its application, by that collection’s own delete.' },
 });
@@ -352,10 +381,11 @@ export const sellersCollection: CollectionSpec = defineCollection({
     { name: 'gstin', key: { 'gstins.gstin': 1 }, unique: true },
   ],
   expiry: {
-    never: 'A seller stays as long as the account, and for the years after it that the law asks.',
+    never:
+      'A seller stays as long as the account; what the law asks after it is in `closed_sellers`.',
   },
   accountDelete: {
-    none: 'A seller closes by its own steps first (D-193 rule 2): the tax records stay their years.',
+    none: 'A store closes by its own steps (`closed.ts`): the tax records stay their years.',
   },
 });
 
@@ -400,8 +430,55 @@ export const storeStatesCollection: CollectionSpec = defineCollection({
     job: 'The daily job deletes one that is not with Seller Ops and that nobody touched for `catalog.application.draftDays`, with its file; an approved one stays with the store.',
   },
   accountDelete: {
-    none: 'Of an approved seller, who closes by its own steps first (D-193 rule 2).',
+    none: 'Of an approved seller, whose store closes by its own steps (`closed.ts`).',
   },
+});
+
+const text = { bsonType: 'string' } as const;
+
+export const closedSellersCollection: CollectionSpec = defineCollection({
+  name: CLOSED_SELLERS,
+  retention: 'book',
+  schema: {
+    bsonType: 'object',
+    // Nothing more: no address, no contact and no account can come in by mistake.
+    additionalProperties: false,
+    required: ['_id', 'name', 'gstins', 'approvedAt', 'closedAt', 'files'],
+    properties: {
+      _id: { bsonType: 'objectId' },
+      name: text,
+      gstins: {
+        bsonType: 'array',
+        minItems: 1,
+        items: {
+          bsonType: 'object',
+          additionalProperties: false,
+          required: ['stateCode', 'gstin'],
+          properties: { stateCode: { bsonType: 'int' }, gstin: text },
+        },
+      },
+      approvedAt: { bsonType: 'date' },
+      closedAt: { bsonType: 'date' },
+      files: {
+        bsonType: 'array',
+        items: {
+          bsonType: 'object',
+          additionalProperties: false,
+          required: ['assetId', 'recordId', 'kind', 'stateCode', 'deleteAt'],
+          properties: {
+            assetId: text,
+            recordId: id,
+            kind: { enum: [...SELLER_DOCUMENT_KINDS] },
+            stateCode: orNull('int'),
+            deleteAt: { bsonType: 'date' },
+          },
+        },
+      },
+    },
+  },
+  indexes: [],
+  expiry: { never: 'What a closed store sold, and its taxes, name it for the years the law asks.' },
+  accountDelete: { none: 'Only the business and its GSTINs, for the tax records (D-554 rule 13).' },
 });
 
 export const brandsCollection: CollectionSpec = defineCollection({
@@ -424,6 +501,8 @@ export const brandsCollection: CollectionSpec = defineCollection({
     { name: 'nameKey', key: { nameKey: 1 }, unique: true },
     { name: 'sellerId', key: { sellerId: 1 } },
   ],
-  expiry: { never: 'A brand stays: its listings and their orders name it.' },
-  accountDelete: { none: 'The name of a brand, and an id: nothing about a person.' },
+  expiry: { never: 'A brand stays as long as its store: its listings and their orders name it.' },
+  accountDelete: {
+    none: 'Free again when its store closes, by that one’s own steps (`closed.ts`).',
+  },
 });

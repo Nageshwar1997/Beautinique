@@ -39,6 +39,7 @@ describe.skipIf(!runs)('the catalog service in the bundle (docs/ARCHITECTURE.md 
     ]);
     expect(await probe?.()).toEqual({
       outboxAgeSeconds: 0,
+      deadLetters: 0,
       dbPoolWaitMs: expect.any(Number) as number,
     });
     const names = (await bench.db.listCollections({}, { nameOnly: true }).toArray()).map(
@@ -47,6 +48,13 @@ describe.skipIf(!runs)('the catalog service in the bundle (docs/ARCHITECTURE.md 
     expect(names).toEqual(
       expect.arrayContaining(['applications', 'seller_documents', 'sellers', 'brands']),
     );
+  });
+
+  it('takes identity’s news of a closed account, and nothing else (D-554 rule 12)', () => {
+    const [inbox, ...more] = bench.service.inboxes ?? [];
+    expect(more).toEqual([]);
+    expect(inbox?.subscriber).toBe('catalog');
+    expect([...(inbox?.takes ?? [])]).toEqual(['identity.account.erased@1']);
   });
 
   it('a stop ends it, and it is not ready any more', async () => {

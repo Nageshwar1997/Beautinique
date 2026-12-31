@@ -37,6 +37,40 @@ export interface AuditEntry {
 export const applicationTarget = (id: string) => ({ type: 'seller_application' as const, id });
 export const sellerTarget = (id: string) => ({ type: 'seller' as const, id });
 
+/** An entry of a change that nobody asked for: catalog made it by itself. */
+export interface SystemAuditEntry extends Omit<AuditEntry, 'ask'> {
+  /** The request, or the run, that it comes from. */
+  requestId: string;
+}
+
+/** Appends the audit entry of such a change to the outbox, in its transaction. */
+export async function appendSystemAudit(
+  outbox: Outbox,
+  db: Db,
+  session: ClientSession,
+  action: AuditActionOf,
+  { requestId, target, before, after }: SystemAuditEntry,
+): Promise<void> {
+  await outbox.append(db, session, catalogAuditActions.event, {
+    aggregate: { ...target, version: 0 },
+    actor: { type: 'system', id: 'catalog' },
+    correlationId: requestId,
+    causationId: requestId,
+    data: {
+      action: action.id,
+      target,
+      scope: null,
+      changes: auditChanges(action, before, after),
+      reason: null,
+      result: 'succeeded',
+      actor: null,
+      ip: null,
+      browser: null,
+      requestId,
+    },
+  });
+}
+
 /** Appends a change's audit entry to the outbox, in its transaction. */
 export async function appendAudit(
   outbox: Outbox,

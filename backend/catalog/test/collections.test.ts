@@ -10,15 +10,19 @@ import {
 import { catalogCollections } from '../src/collections.ts';
 
 describe('the catalog database (TASK 11 §4)', () => {
-  it('has the applications, their documents, the sellers, the brands and their new states, and the platform’s own', () => {
+  it('has the applications, their documents, the sellers, the brands and their new states, what stays of the closed stores, and the platform’s own', () => {
     expect([...catalogCollections.specs.values()].map(({ name }) => name)).toEqual([
       'applications',
       'seller_documents',
       'sellers',
       'brands',
       'store_states',
+      'closed_sellers',
+      'sealed_records',
       'settings',
       'outbox',
+      'processed_events',
+      'dead_letters',
       'timers',
       'leases',
       'migrations',

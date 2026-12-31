@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
+import type { SealingKey } from '@beautinique/backend-crypto';
 import {
   createDispatcher,
   createOutbox,
   createSettings,
   createTicker,
+  openDeadLetters,
   opsFacadeOf,
   opsImplementation,
   outboxAgeSeconds,
@@ -34,6 +36,7 @@ import type { MongoClient } from 'mongodb';
 
 import { createWorksInStore } from './answerers.ts';
 import { createApplications } from './applications.ts';
+import { createCatalogInbox } from './closed.ts';
 import { catalogCollections } from './collections.ts';
 import type { CatalogKeys } from './config.ts';
 import { createDocuments } from './documents.ts';
@@ -85,6 +88,8 @@ export interface CatalogServiceOptions {
   delivery: DeliveryTransport;
   /** The ops alerts of its ticker. */
   alert: Alert;
+  /** The public key of the legal hold (D-554 rule 15). */
+  holdKey: SealingKey;
   /** Which GSTINs the forms take: the release's own, unless a test gives another. */
   gstinCheck?: GstinCheck;
   /** Who this process is, for the release step's lock and the ticker's lease. */
@@ -109,7 +114,7 @@ export interface CatalogService extends ServiceModule {
  * Seller Ops' lists and answers, which make the seller and their brand, the appeal of one, and the
  * GSTIN of one more state of an approved seller. At start the release step makes its schema with the
  * release user; its daily jobs delete what nobody came back for, and tell of a new state. Its events
- * go out through its outbox.
+ * go out through its outbox, and identity's news of a closed account comes to its inbox (D-554).
  */
 export function createCatalogService(options: CatalogServiceOptions): CatalogService {
   const { client, releaseClient, dbName, clock, logger, alert } = options;
@@ -214,6 +219,16 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
     staysDays: () => days().draft,
     logger,
   });
+  const inbox = createCatalogInbox({
+    client,
+    db,
+    clock,
+    outbox,
+    documents,
+    holdKey: options.holdKey,
+    logger,
+    alert,
+  });
   const jobs = [...retention.jobs, ...newStates.jobs];
   const kit = createServerKit({
     clock,
@@ -253,9 +268,12 @@ export function createCatalogService(options: CatalogServiceOptions): CatalogSer
       { name: 'ticker:catalog', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: [],
-    // Its part of the ops snapshot: its outbox's age and its pool's longest wait (D-494).
+    inboxes: [inbox],
+    // Its part of the ops snapshot: its outbox's age, its dead letters and its pool's longest wait
+    // (D-494).
     probe: async () => ({
       outboxAgeSeconds: await outboxAgeSeconds(db, clock.now()),
+      deadLetters: await openDeadLetters(db),
       dbPoolWaitMs: poolWait.take(),
     }),
     parts,
@@ -331,6 +349,7 @@ export function openCatalogService(config: CatalogKeys, deps: OpenCatalogDeps): 
       socketTimeoutMS: 0,
     }),
     dbName: config.CATALOG_MONGO_DB,
+    holdKey: config.CATALOG_HOLD_PUBLIC_KEY,
     ...deps,
   });
 }

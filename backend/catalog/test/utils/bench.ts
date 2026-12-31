@@ -1,7 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { OUTBOX_COLLECTION } from '@beautinique/backend-events';
-import { createMongoClient } from '@beautinique/backend-mongo';
+import { parseSealingKey } from '@beautinique/backend-crypto';
+import { generateSealingKeyPair, parseOpeningKey } from '@beautinique/backend-crypto/break-glass';
+import { createOutbox, OUTBOX_COLLECTION, type OutboxRecord } from '@beautinique/backend-events';
+import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import {
   AppError,
   createFacadeClient,
@@ -16,6 +18,7 @@ import { logisticsFacade } from '@beautinique/service-logistics/facade';
 import { mediaFacade } from '@beautinique/service-media/facade';
 import type { FakeClock } from '@beautinique/shared-clock';
 import {
+  accountErasedEvent,
   catalogPermissions,
   type GstinCheck,
   type MediaFileType,
@@ -43,6 +46,11 @@ export const KERALA = 32;
 export const AGREEMENT = 'v1.0.0';
 
 const YEAR = 365 * DAY;
+
+const pair = generateSealingKeyPair('h1');
+const TEST_HOLD_KEY = parseSealingKey(pair.publicKey, 'CATALOG_HOLD_PUBLIC_KEY');
+/** Opens what the legal hold sealed: only a test has this key (D-554 rule 15). */
+export const TEST_OPENING_KEY = parseOpeningKey(pair.privateKey);
 
 /** The person of an account: their own, unless a test says another. */
 const actorOf = (
@@ -163,6 +171,8 @@ interface FakeFile {
   bytes: number;
   state: 'uploaded' | 'ready' | 'rejected' | 'attached' | 'deleting';
   recordId: string | null;
+  /** When media deletes it, once it was told. */
+  deleteAt?: string;
 }
 
 export interface Answer {
@@ -176,9 +186,9 @@ export interface Answer {
 
 export interface AuditRead {
   action: string;
-  actor: { accountId: string; role: string };
+  actor: { accountId: string; role: string } | null;
   target: { type: string; id: string };
-  scope: { type: string };
+  scope: { type: string } | null;
   changes: { field: string; shown: boolean; before?: unknown; after?: unknown }[];
 }
 
@@ -230,6 +240,8 @@ export interface Bench {
   ): Promise<{ sellerId: string; owner: Actor; applicationId: string }>;
   /** Uploads the certificate of one more state and adds it; gives its id. */
   certify(owner: Actor, stateCode: number): Promise<string>;
+  /** Identity's news that an account was closed, through catalog's inbox, twice, as it may come. */
+  closeAccount(accountId: string): Promise<void>;
   /** The data of the events of a type in the outbox, in the order they were written. */
   events(type: string): Promise<Record<string, unknown>[]>;
   audits(): Promise<AuditRead[]>;
@@ -369,6 +381,7 @@ export async function openBench(
               file.recordId === input.recordId
             ) {
               file.state = 'deleting';
+              file.deleteAt = input.deleteAt;
               count += 1;
             }
           }
@@ -399,6 +412,7 @@ export async function openBench(
     actorOf: () => undefined,
     facades,
     alert: () => undefined,
+    holdKey: TEST_HOLD_KEY,
     // The events stay in the outbox, for the tests to read.
     delivery: {
       subscribers: new Set(['audit', 'identity', 'notify']),
@@ -536,6 +550,35 @@ export async function openBench(
       });
       if (added.code !== undefined) throw new Error(`The file gave ${added.code}.`);
       return documentId;
+    },
+    async closeAccount(accountId) {
+      const outbox = createOutbox({
+        service: 'identity',
+        subscriptions: { 'identity.account.erased': ['catalog'] },
+        clock,
+      });
+      const payload = await withTransaction(
+        own,
+        async (session) => {
+          await outbox.append(db, session, accountErasedEvent, {
+            aggregate: { type: 'account', id: accountId, version: 0 },
+            actor: { type: 'system', id: 'laptop' },
+            correlationId: `close-${accountId}`,
+            causationId: `close-${accountId}`,
+            data: { accountId, app: 'seller', why: 'asked' },
+          });
+          const mine = { type: 'identity.account.erased', aggregateKey: `account:${accountId}` };
+          const written = db.collection<OutboxRecord>(OUTBOX_COLLECTION);
+          const event = await written.findOneAndDelete(mine, { session });
+          return event?.payload ?? '';
+        },
+        { clock },
+      );
+      const request = { subscriber: 'catalog', payload, attempt: 1, maxAttempts: 5 };
+      for (const attempt of [1, 2]) {
+        const status = await service.inboxes?.[0]?.receive({ ...request, attempt });
+        if (status !== 'delivered') throw new Error(`The closing gave ${String(status)}.`);
+      }
     },
     events,
     audits: async () => (await events('catalog.audit.recorded')) as unknown as AuditRead[],
