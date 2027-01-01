@@ -21,6 +21,6 @@
     "@beautinique/shared-clock": "^1.0.0",
     "@playwright/test": "^1.65.1",
     "ioredis": "^6.1.0",
-    "mongodb": "^7.10.0"
+    "mongodb": "^8.0.0"
   }
 }
