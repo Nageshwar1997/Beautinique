@@ -10,7 +10,7 @@ name: beautinique
 
 services:
   mongo:
-    image: mongo:8.0.38
+    image: mongo:8.0.40
     profiles: [backend]
     # A single-member replica set, since transactions need one. The member's address is the one the
     # laptop's clients use, so mongod listens on the same port inside the container as outside.
@@ -61,7 +61,7 @@ services:
       start_interval: 1s
 
   valkey:
-    image: valkey/valkey:8.1.12
+    image: valkey/valkey:8.1.13
     profiles: [backend]
     # Render Key Value's memory limit and the eviction policy BullMQ needs; nothing is kept on disk.
     command:
