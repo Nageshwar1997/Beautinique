@@ -48,17 +48,17 @@
     "@beautinique/frontend-icons": "^1.0.0",
     "@beautinique/frontend-styles": "^2.0.0",
     "@beautinique/frontend-test-utils": "^1.0.0",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "4.3.5",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.1",
-    "jsdom": "31.0.1",
-    "motion": "^15.0.1",
+    "@vitejs/plugin-react": "6.4.0",
+    "jsdom": "31.3.0",
+    "motion": "^15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.1"
+    "vite": "8.4.6"
   },
   "dependencies": {
     "@beautinique/shared-contracts": "^1.0.0"

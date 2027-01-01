@@ -19,7 +19,7 @@
     "@beautinique/service-gateway": "^1.0.0",
     "@beautinique/service-identity": "^1.0.0",
     "@beautinique/shared-clock": "^1.0.0",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.1",
     "ioredis": "^6.1.0",
     "mongodb": "^7.10.0"
   }
